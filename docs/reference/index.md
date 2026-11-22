@@ -138,6 +138,9 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [Vì sao dùng RS256 thay vì HS256 khi có nhiều service?](/aspnet-core/authentication-jwt#rs256-vs-hs256)
 - [CSRF là gì? Chặn thế nào?](/aspnet-core/authentication-jwt#csrf-question)
 - [SPA nên lưu token ở đâu?](/aspnet-core/authentication-jwt#token-storage-question)
+- [Refresh token rotation là gì, vì sao cần?](/aspnet-core/authentication-jwt#refresh-token-rotation)
+- [API key hay OAuth2 client credentials cho service gọi service?](/aspnet-core/authentication-jwt#api-key-vs-client-credentials)
+- [Azure API Management làm gì? Có nó rồi API còn phải kiểm token không?](/aspnet-core/authentication-jwt#apim-role)
 
 ### [Authorization: policy, requirement, resource](/aspnet-core/authorization#interview)
 
@@ -261,6 +264,9 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 
 - [Thêm function calling cho chatbot: làm sao để an toàn?](/ai/llm-tools#secure-tools)
 - [Model gọi tool với tham số sai. App nên làm gì?](/ai/llm-tools#bad-arguments)
+- [Việc nào nên giao cho AI, việc nào phải là code?](/ai/llm-tools#ai-vs-code-question)
+- [Làm sao đánh giá một feature tool calling ở quy mô lớn?](/ai/llm-tools#eval-at-scale)
+- [Làm sao để agent an toàn khi chạm tới tiền?](/ai/llm-tools#agent-money-safety)
 
 ## Azure
 
@@ -273,6 +279,10 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [Làm sao để pause, resume, override một agent run đang chạy?](/azure/durable-functions#control-agent-run)
 - [Chờ người duyệt nhưng có hạn chót, viết thế nào?](/azure/durable-functions#human-in-the-loop-timeout)
 - [Durable Functions hay queue + worker tự viết?](/azure/durable-functions#durable-vs-queue-worker)
+- [Viết workflow duyệt nhiều cấp, từ chối thì quay về từ đầu, bằng Durable thế nào?](/azure/durable-functions#approval-reject-to-start)
+- [Workflow tự dựng (low-code) hay Durable?](/azure/durable-functions#durable-vs-low-code)
+- [Ngoài Durable Functions còn engine nào? Temporal, Dapr Workflow khác gì?](/azure/durable-functions#temporal-dapr)
+- [Cloudflare Durable Objects có giống Azure Durable Functions không?](/azure/durable-functions#cf-durable-objects)
 - [Deploy code mới khi còn instance đang chạy thì sao?](/azure/durable-functions#orchestration-versioning)
 
 ## Chưa viết

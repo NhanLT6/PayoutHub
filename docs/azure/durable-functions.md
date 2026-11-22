@@ -325,6 +325,122 @@ builder.Build().Run();
 - **Webhook tới trước khi orchestrator kịp chờ cũng không mất**: event được lưu vào hàng đợi của instance, `WaitForExternalEvent` sau đó nhận ngay.
 - Storage mặc định là connection `AzureWebJobsStorage`; chạy local dùng Azurite. Đổi backend cấu hình trong `host.json` (`extensions.durableTask`).
 
+### Ví dụ quen thuộc: duyệt chứng từ nhiều cấp {#approval-example}
+
+**Quy trình duyệt mà app back-office nào cũng có (người đề xuất, mỗi bước một người duyệt, đồng ý thì sang người kế, từ chối thì quay về từ đầu) viết thành một vòng `while` với một biến `i` = đang chờ người duyệt thứ mấy.** Biến `i` chính là cột "bước hiện tại" trong bảng theo dõi tự dựng; khác ở chỗ Durable tự lưu nó qua replay.
+
+::: code-group
+
+```csharp [ApprovalOrchestrator.cs]
+using Microsoft.Azure.Functions.Worker;
+using Microsoft.DurableTask;
+
+namespace PayoutHub.Functions;
+
+public record ApprovalRequest(string DocId, string ProposerId, string[] ApproverIds);
+public record Decision(string ApproverId, bool Approved, string? Comment);
+public record NotifyInput(string DocId, string UserId, int Step, Decision? LastDecision);
+
+public static class ApprovalOrchestrator
+{
+    [Function(nameof(ApprovalOrchestrator))]
+    public static async Task<string> Run([OrchestrationTrigger] TaskOrchestrationContext ctx)
+    {
+        ApprovalRequest req = ctx.GetInput<ApprovalRequest>()!;
+        string docId = req.DocId;
+        int i = 0;                                                    // đang chờ người duyệt thứ i
+        Decision? last = null;                                        // quyết định vừa rồi, để ghi audit
+
+        while (i < req.ApproverIds.Length)
+        {
+            string approverId = req.ApproverIds[i];
+            ctx.SetCustomStatus(new { step = i, waitingFor = approverId });
+            await ctx.CallActivityAsync(nameof(ApprovalActivities.NotifyApprover), new NotifyInput(docId, approverId, i, last));
+
+            Decision d = await ctx.WaitForExternalEvent<Decision>("Decision");   // chờ người bấm nút
+            last = d;
+            i = d.Approved ? i + 1 : 0;                               // từ chối → về người duyệt đầu tiên
+
+            if (!d.Approved)                                          // báo người đề xuất, chờ họ sửa và nộp lại
+            {
+                await ctx.CallActivityAsync(nameof(ApprovalActivities.NotifyApprover), new NotifyInput(docId, req.ProposerId, -1, d));
+                await ctx.WaitForExternalEvent<string>("Resubmitted");
+            }
+        }
+
+        await ctx.CallActivityAsync(nameof(ApprovalActivities.MarkApproved), new NotifyInput(docId, req.ProposerId, i, last));
+        return "Approved";
+    }
+}
+```
+
+```csharp [ApprovalActivities.cs]
+using Microsoft.Azure.Functions.Worker;
+
+namespace PayoutHub.Functions;
+
+// DocumentStore, Mailer: class của bạn, đăng ký trong Program.cs.
+public class ApprovalActivities(DocumentStore docs, Mailer mailer)
+{
+    [Function(nameof(NotifyApprover))]
+    public async Task NotifyApprover([ActivityTrigger] NotifyInput input)
+    {
+        await docs.AppendAuditAsync(input.DocId, input.Step, input.LastDecision); // audit nghiệp vụ: bảng của mình
+        await mailer.SendAsync(input.UserId, $"Chứng từ {input.DocId} cần bạn xử lý");
+    }
+
+    [Function(nameof(MarkApproved))]
+    public async Task MarkApproved([ActivityTrigger] NotifyInput input)
+    {
+        await docs.AppendAuditAsync(input.DocId, input.Step, input.LastDecision);
+        await docs.SetStatusAsync(input.DocId, "Approved");          // bảng nghiệp vụ, cho báo cáo và màn hình
+    }
+}
+```
+
+```csharp [DecisionHttp.cs]
+using System.Net;
+using Microsoft.Azure.Functions.Worker;
+using Microsoft.Azure.Functions.Worker.Http;
+using Microsoft.DurableTask.Client;
+
+namespace PayoutHub.Functions;
+
+public static class DecisionHttp
+{
+    [Function("Decide")]
+    public static async Task<HttpResponseData> Decide(
+        [HttpTrigger(AuthorizationLevel.Function, "post", Route = "documents/{docId}/decision")] HttpRequestData req,
+        string docId, [DurableClient] DurableTaskClient client)
+    {
+        Decision d = (await req.ReadFromJsonAsync<Decision>())!;   // thật: ApproverId lấy từ token, không tin body
+        await client.RaiseEventAsync($"approval-{docId}", "Decision", d);
+        return req.CreateResponse(HttpStatusCode.Accepted);
+    }
+}
+```
+
+:::
+
+- Nút "Duyệt" / "Từ chối" trên UI chỉ gọi `RaiseEventAsync($"approval-{docId}", "Decision", ...)`; endpoint nên kiểm người bấm đúng là `waitingFor` (đọc từ `GetInstanceAsync`) trước khi gửi.
+- Bị từ chối nhiều vòng thì history dài thêm mỗi vòng; vài vòng không sao, còn vòng lặp không giới hạn thì `ContinueAsNew` ([monitor](#monitor)).
+- Muốn có hạn chót cho mỗi người duyệt thì đua event với timer như [human interaction](#human-interaction).
+
+**Ánh xạ một tính năng workflow tự dựng sang Durable:**
+
+| Tự dựng trong DB | Durable |
+|---|---|
+| Bảng định nghĩa workflow (các bước, ai duyệt, chuyển trạng thái) | Code C# của orchestrator (vòng `while`, `if`) |
+| Bảng liên kết chứng từ ↔ workflow đang chạy | `instanceId`; đặt theo id nghiệp vụ (`approval-DOC-17`, `payout-123`) để tìm lại không cần bảng nối |
+| Bảng theo dõi tiến độ (đang ở bước nào) | Bảng **History + Instances** trong storage, **dùng chung cho mọi instance** (không phải một DB mỗi instance), cộng `SetCustomStatus` cho UI |
+| Job quét hạn chót, nhắc việc | Durable timer |
+
+Độ linh hoạt suy ra từ một điểm: **workflow của Durable là code**.
+
+- **Vì là code**, logic linh hoạt như C#: điều kiện theo số tiền, song song, vòng lặp, retry.
+- **Vì là code**, nó cứng khi **người dùng nghiệp vụ phải tự định nghĩa workflow lúc chạy** (low-code: các bước và chuyển "duyệt / từ chối" lưu trong DB, consultant cấu hình cho từng khách). Đó là một state machine data-driven bạn tự dựng; đổi workflow Durable là deploy, kèm [versioning](#versioning) cho instance đang chạy.
+- **Vì History là log kỹ thuật**, nó yếu cho báo cáo nghiệp vụ ("bao nhiêu chứng từ đang kẹt ở cấp 2"). Nguyên tắc: **Durable lo chạy, bảng nghiệp vụ của mình lo xem**: activity cập nhật `Payout.Status`, bảng audit; báo cáo query các bảng đó.
+
 ## 4. Cơ chế: event sourcing và replay {#replay}
 
 **Durable không lưu biến cục bộ hay stack của orchestrator; nó lưu một danh sách sự kiện (history), và mỗi khi có tin mới thì chạy lại orchestrator từ dòng đầu, trả kết quả cũ từ history cho các `await` đã xong.** Đây là <T>Durable Task Framework</T> bên dưới Durable Functions. Theo payout ở mục 3 qua bốn chặng:
@@ -544,38 +660,83 @@ sequenceDiagram
 
 ## 8. Điều khiển instance đang chạy: runtime cho AI agent {#control-api}
 
-**Một agent run dài (model → tool → model, có lúc chờ người) chính là một orchestrator; pause, resume, đổi hướng, dừng là các lệnh `DurableTaskClient` gửi vào instance qua control queue.**
+**Có đúng hai cách can thiệp vào một workflow đang chạy: bật công tắc framework có sẵn, hoặc gửi thư vào hộp thư của instance.** Công tắc (Suspend, Resume, Terminate) tác động lên cả instance, nên code orchestrator không phải viết gì. Thư (`RaiseEventAsync`) chỉ là một message nằm trong hộp thư, nên chỉ có tác dụng khi orchestrator đã viết sẵn **chỗ chờ thư** (`WaitForExternalEvent`); không có chỗ chờ thì không ai đọc.
 
-| Động từ | API trên `DurableTaskClient` | Chuyện xảy ra |
-|---|---|---|
-| pause | `SuspendInstanceAsync(id, reason)` | status `Suspended`; orchestrator không xử lý message mới tới khi resume. Activity **đang chạy vẫn chạy xong**, kết quả chờ trong queue |
-| resume | `ResumeInstanceAsync(id, reason)` | xử lý các message đã dồn, chạy tiếp |
-| override, redirect | `RaiseEventAsync(id, "Instruction", payload)` | chỉ có tác dụng nếu orchestrator **có chờ hoặc kiểm tra** event đó; không thì event nằm yên |
-| stop | `TerminateInstanceAsync(id, ...)` | status `Terminated`; activity đang chạy không bị huỷ, kết quả bị bỏ |
-| xem trạng thái | `GetInstanceAsync(id, getInputsAndOutputs: true)` | `RuntimeStatus`, input/output, custom status do `context.SetCustomStatus` đặt |
+Ví dụ: một agent trả lời ticket hỗ trợ, mỗi ticket là một instance `ticket-123`.
 
-Override hay redirect là phần phải thiết kế: orchestrator đăng ký chờ event một lần, rồi kiểm tra **giữa hai bước**.
+```mermaid
+flowchart TB
+    SW["Công tắc có sẵn<br/>Suspend · Resume · Terminate"] -. "tác động cả instance,<br/>orchestrator không viết gì" .-> I
+    subgraph I["instance ticket-123"]
+        direction LR
+        R["Đọc ticket"] --> D["Soạn email nháp"] --> W{{"chờ thư Review"}} --> S["Gửi email"]
+    end
+    UI["UI: user sửa nháp, bấm Gửi"] -- "RaiseEventAsync(Review, nháp đã sửa)" --> W
+    classDef wait fill:#f59e0b24,stroke:#f59e0b,stroke-width:2px
+    class W wait
+```
+
+- **Override** = thư có nội dung. Orchestrator chờ thư `"Review"` sau bước soạn nháp; user sửa nháp trên UI, API gửi bản đã sửa làm payload của event; orchestrator gửi bản đó thay cho bản của model.
+- **Redirect** (đổi mục tiêu giữa chừng): cách đơn giản nhất là **Terminate + start instance mới** với mục tiêu mới. Cách khó hơn: orchestrator kiểm tra thư `"Redirect"` giữa các bước (vòng lặp agent bên dưới).
+- **Pause chỉ có hiệu lực ở ranh giới activity**: activity đang chạy (một lời gọi model 40 giây) vẫn chạy xong, nên **kích thước activity = độ hạt của pause**. Instance đang Suspended hay đang chờ thư chỉ là vài dòng trong storage, **không tốn compute**.
 
 ```csharp
-var instruction = context.WaitForExternalEvent<string>("Instruction");
-for (var step = 0; step < 20; step++)                       // trần số vòng của agent
+string draft = await ctx.CallActivityAsync<string>("DraftEmail", ticket);
+ctx.SetCustomStatus(new { step = "WaitingReview", draft });                     // UI đọc bản nháp từ đây
+ReviewResult review = await ctx.WaitForExternalEvent<ReviewResult>("Review");    // chỗ chờ thư
+string finalText = review.EditedDraft ?? draft;                                  // override: dùng bản user sửa
+await ctx.CallActivityAsync("SendEmail", new SendEmailInput(ticket.Id, finalText));
+// phía API: await client.RaiseEventAsync("ticket-123", "Review", new ReviewResult(editedDraft));
+```
+
+::: tip Một câu khi phỏng vấn
+"Pause/resume/stop là công tắc có sẵn; override/redirect là thư gửi vào, nên workflow phải thiết kế sẵn chỗ chờ thư."
+:::
+
+| Động từ | API trên `DurableTaskClient` | Loại | Chuyện xảy ra |
+|---|---|---|---|
+| pause | `SuspendInstanceAsync(id, reason)` | công tắc | status `Suspended`; không xử lý message mới tới khi resume. Activity **đang chạy vẫn chạy xong**, kết quả chờ trong queue |
+| resume | `ResumeInstanceAsync(id, reason)` | công tắc | xử lý các message đã dồn, chạy tiếp |
+| stop | `TerminateInstanceAsync(id, ...)` | công tắc | status `Terminated`; activity đang chạy không bị huỷ, kết quả bị bỏ |
+| override, redirect | `RaiseEventAsync(id, "Review", payload)` | thư | chỉ có tác dụng nếu orchestrator **có chờ hoặc kiểm tra** event đó; không thì event nằm yên |
+| xem trạng thái | `GetInstanceAsync(id, getInputsAndOutputs: true)` | | `RuntimeStatus`, input/output, custom status do `context.SetCustomStatus` đặt |
+
+Redirect kiểu "kiểm tra thư giữa các bước": orchestrator đăng ký chờ event một lần, rồi nhìn xem thư đã tới chưa **giữa hai bước**, không đứng chờ.
+
+```csharp
+Task<string> instruction = context.WaitForExternalEvent<string>("Redirect");
+for (int step = 0; step < 20; step++)                       // trần số vòng của agent
 {
-    if (instruction.IsCompleted)                            // có lệnh mới giữa hai bước
+    if (instruction.IsCompleted)                            // có thư mới giữa hai bước
     {
         state = state with { Goal = instruction.Result };   // redirect: đổi mục tiêu
-        instruction = context.WaitForExternalEvent<string>("Instruction"); // chờ lệnh kế
+        instruction = context.WaitForExternalEvent<string>("Redirect"); // chờ thư kế
     }
     context.SetCustomStatus(new { step, state.Goal });
-    var next = await context.CallActivityAsync<AgentStep>("CallModel", state);
+    AgentStep next = await context.CallActivityAsync<AgentStep>("CallModel", state);
     if (next.IsFinal) return next.Answer;
-    var output = await context.CallActivityAsync<string>("RunTool", next);
+    string output = await context.CallActivityAsync<string>("RunTool", next);
     state = state.With(next, output);
 }
 ```
 
 - Kiểm tra `IsCompleted` là deterministic: event đã nằm ở một vị trí cố định trong history, nên replay thấy đúng như lần đầu.
-- Pause có độ hạt **bước**: không cắt ngang được một lời gọi model đang chạy. Muốn dừng nhanh hơn thì activity tự kiểm tra cờ huỷ (DB, cache) giữa các chunk.
+- Muốn dừng nhanh hơn một bước thì activity tự kiểm tra cờ huỷ (DB, cache) giữa các chunk.
 - Agent chạy hàng trăm vòng thì `ContinueAsNew` mỗi N vòng, mang state tóm tắt sang lần mới.
+
+### Agent run ánh xạ vào Durable {#agent-run-mapping}
+
+**Một agent run là một quy trình nhiều bước có chờ người, nên nó khớp từng mảnh với Durable**: mỗi run một instance, mỗi lời gọi model hay tool một activity, bước rủi ro là chỗ chờ thư có hạn chót.
+
+| Agent | Durable |
+|---|---|
+| Một agent run | Một orchestration instance (`instanceId` = run id) |
+| Một lời gọi model, một tool call | Một activity (retry, chạy lại an toàn nhờ idempotency key) |
+| Bước rủi ro cần người duyệt | External event + durable timer ([human interaction](#human-interaction)) |
+| Operator pause, override | `SuspendInstanceAsync`, `RaiseEventAsync` |
+| Audit từng bước | Activity `WriteAudit` append-only ([audit](#audit)) |
+
+Ví dụ agent xử lý yêu cầu hoàn tiền: đọc yêu cầu → model lập kế hoạch → tool tra đơn hàng trong ERP → số tiền vượt ngưỡng thì **chờ người duyệt** (có hạn chót, quá hạn thì từ chối) → tool hoàn tiền (idempotency key = id yêu cầu) → báo cáo. Mỗi mũi tên là một `await`; nếu process chết lúc đang chờ duyệt 2 ngày, replay đưa run về đúng chỗ đó. Luật an toàn cho bước tiền: [AI đề xuất, code chặn, người duyệt](/ai/llm-tools#high-risk-actions).
 
 ### Audit: history không phải audit log {#audit}
 
@@ -623,7 +784,41 @@ Bản thật không throw: nó trả một task chưa hoàn thành để orchest
 
 - Việc một bước, ngắn: một Service Bus trigger + consumer [idempotent](/architecture/messaging#idempotent-consumer) là đủ, rẻ hơn và throughput cao hơn.
 - Rất nhiều event đơn giản (telemetry, click): mỗi event một instance là lãng phí history.
-- Cần chạy ngoài Azure Functions hoặc nhiều ngôn ngữ trên nhiều cloud: **Temporal** (cùng ý replay, tự host hoặc cloud, SDK .NET), **Dapr Workflow** (dựng trên Durable Task, chạy trên Kubernetes), **MassTransit saga** (state machine trên broker, không replay code). Talksum (API TypeScript) muốn cùng ý thì Durable Functions có SDK JavaScript/TypeScript, hoặc Temporal.
+- Cần chạy ngoài Azure Functions hoặc nhiều ngôn ngữ trên nhiều cloud: Temporal, Dapr Workflow ([engine khác](#other-engines)), hoặc **MassTransit saga** (state machine trên broker, không replay code). Talksum (API TypeScript) muốn cùng ý thì Durable Functions có SDK JavaScript/TypeScript, hoặc Temporal.
+
+### Một câu hỏi để chọn: Durable hay queue + worker {#durable-vs-queue}
+
+**Câu hỏi duy nhất: việc này có nhiều bước và phải nhớ đang ở bước nào qua một thời gian dài (chờ người, chờ webhook, chờ hết hạn) không?** Vì Durable bán đúng một thứ là "nhớ đang ở đâu", nên không cần nhớ thì nó chỉ thêm luật mà không thêm giá trị.
+
+- **Không** → queue + worker. Ví dụ email xác nhận đơn hàng: một message, một handler [idempotent](/architecture/messaging#idempotent-consumer), xong là quên.
+- **Có** → Durable. Ví dụ payout: gửi sang bank, chờ webhook tối đa 24 giờ không thì huỷ, user được pause giữa chừng.
+
+Tự dựng cái "có" bằng queue nghĩa là logic của **một** quy trình rải ra 4–5 chỗ, so với một function đọc từ trên xuống:
+
+```text
+bảng Payouts.Status                ← "đang ở bước nào"
+endpoint webhook                   ← tìm dòng theo BankRef, đẩy bước kế vào queue
+job định kỳ                        ← quét dòng quá hạn 24h → Failed
+cột Attempts, NextAttemptAt        ← retry
+cột IsPaused + mọi worker kiểm nó  ← pause
+```
+
+Cái giá của Durable, cũng suy ra từ replay: luật [deterministic](#determinism); [versioning](#versioning) instance đang chạy (deploy đổi thứ tự bước trong lúc một instance chờ 2 ngày → replay không khớp history); debug khó hơn; gắn với Azure.
+
+### Engine khác: Temporal, Dapr, tự dựng, Medusa, Cloudflare {#other-engines}
+
+**Mọi engine workflow chọn một trong hai cách nhớ "đang ở đâu": replay code trên history (Durable, Temporal, Dapr Workflow), hoặc lưu trạng thái của một đồ thị bước khai báo trước (Medusa, state machine tự dựng).** Cách thứ nhất cho viết code thường nhưng bắt tuân luật replay; cách thứ hai dễ nhìn, dễ cho người dùng cấu hình, nhưng logic bị gò vào đồ thị.
+
+| Engine | Mô hình | Dùng khi | Tránh khi |
+|---|---|---|---|
+| **Temporal** | Như Durable: workflow code + activity + history replay + deterministic. Server riêng, tự host hoặc Temporal Cloud; có SDK .NET | Quy trình dài, quan trọng, khối lượng lớn; không muốn gắn Azure; nhiều ngôn ngữ | Team nhỏ, việc đơn giản: phải vận hành một cluster |
+| **Dapr Workflow** | Cùng mô hình lập trình như Durable, chạy trong sidecar Dapr (cạnh các building block state, pub/sub, service invocation) | Đã chạy Kubernetes + Dapr, đa cloud | Không có K8s hay Dapr |
+| **Tự dựng trên DB** | State machine data-driven: bảng bước, bảng chuyển trạng thái | Ít bước; workflow do người dùng cấu hình; cần báo cáo nghiệp vụ mạnh | Nhiều timer, retry, pause |
+| **Medusa workflows** (framework commerce JS) | Đồ thị bước khai báo trước, mỗi bước có compensation (saga) | Commerce trên Medusa | Logic rẽ nhánh phức tạp |
+
+- **Medusa vs Durable/Temporal**: theo tài liệu Medusa, hàm dựng workflow chỉ chạy một lần để **dựng đồ thị**, nên rẽ nhánh dùng `when(...)` thay vì `if` thường; đổi lại mỗi bước khai báo sẵn compensation, lỗi thì tự chạy ngược. Durable/Temporal là code thường + replay, compensation tự viết bằng `try/catch`.
+- **Cloudflare Durable Objects ≠ Azure Durable Functions**, trùng chữ "Durable". CF Durable Object là **một object có ID và storage gắn liền**, xử lý request lần lượt từng cái (phòng chat, bộ đếm, rate limiter). Azure Durable Functions là **điều phối workflow bằng replay**. Bản tương ứng của Azure Durable Functions bên Cloudflare là **Cloudflare Workflows**; thứ của Azure gần CF Durable Objects nhất là [Durable Entities](#durable-entities).
+- **Giữ khả năng đổi engine**: logic nghiệp vụ nằm trong service thường (activity chỉ gọi service), orchestrator chỉ sắp thứ tự lời gọi. **Đừng** dựng một interface che mọi engine: luật replay mỗi engine khác nhau, nên abstraction đó rò rỉ và là over-engineering.
 
 ## Câu hỏi phỏng vấn {#interview}
 
@@ -726,7 +921,7 @@ Lỗi tạm thời ngắn (vài trăm ms) trong một lời gọi HTTP: Polly / 
 ### Làm sao để pause, resume, override một agent run đang chạy? <Badge type="warning" text="câu của vị trí" /> {#control-agent-run}
 
 ::: tip Trả lời nhanh
-Agent run là một orchestrator instance. Pause/resume: `SuspendInstanceAsync` / `ResumeInstanceAsync`. Override/redirect: `RaiseEventAsync(id, "Instruction", payload)`, và orchestrator phải chủ động kiểm tra event đó giữa hai bước. Dừng hẳn: `TerminateInstanceAsync`. Trạng thái: `GetInstanceAsync` + `SetCustomStatus`. Audit: activity append-only mỗi bước + ghi ai ra lệnh ở endpoint điều khiển. Xem [điều khiển instance](#control-api).
+Pause/resume/stop là công tắc có sẵn; override/redirect là thư gửi vào, nên workflow phải thiết kế sẵn chỗ chờ thư. Agent run là một orchestrator instance. Công tắc: `SuspendInstanceAsync` / `ResumeInstanceAsync` / `TerminateInstanceAsync`, code orchestrator không viết gì. Thư: `RaiseEventAsync(id, "Review", nháp đã sửa)`, orchestrator phải có `WaitForExternalEvent` chờ hoặc kiểm tra nó giữa hai bước; redirect đơn giản nhất là Terminate rồi start instance mới. Trạng thái: `GetInstanceAsync` + `SetCustomStatus`. Audit: activity append-only mỗi bước + ghi ai ra lệnh ở endpoint điều khiển. Xem [điều khiển instance](#control-api).
 :::
 
 ::: details Câu trả lời mẫu (English)
@@ -779,7 +974,7 @@ Lần hai là event thứ hai, không ai chờ thì nằm yên; nhưng endpoint 
 ### Durable Functions hay queue + worker tự viết? <Badge type="warning" text="câu trade-off" /> {#durable-vs-queue-worker}
 
 ::: tip Trả lời nhanh
-Một bước, ngắn, throughput cao: Service Bus trigger + consumer idempotent. Nhiều bước, có chờ (webhook, người, hạn chót), cần trạng thái và retry dài: Durable, vì state, timer, retry, status API có sẵn. Giá: luật deterministic, versioning, chi phí storage, gắn với Azure. Thẳng thắn: chưa chạy Durable ở production; PayoutHub dùng `Channel` + `BackgroundService` và thấy rõ chỗ nó mất việc khi restart. Xem [trade-off](#trade-offs).
+Một câu hỏi: có nhiều bước và phải nhớ đang ở bước nào qua thời gian dài không? Không (vd email xác nhận đơn hàng): Service Bus trigger + consumer idempotent. Có (vd payout chờ webhook 24h, user được pause), nhiều bước, có chờ (webhook, người, hạn chót), cần trạng thái và retry dài: Durable, vì state, timer, retry, status API có sẵn. Giá: luật deterministic, versioning, chi phí storage, gắn với Azure. Thẳng thắn: chưa chạy Durable ở production; PayoutHub dùng `Channel` + `BackgroundService` và thấy rõ chỗ nó mất việc khi restart. Xem [một câu hỏi để chọn](#durable-vs-queue).
 :::
 
 ::: details Câu trả lời mẫu (English)
@@ -799,6 +994,78 @@ Temporal (cùng ý replay), Dapr Workflow (dựng trên Durable Task), MassTrans
 **"Durable có thay được Service Bus không?"**
 
 Không thay; bên dưới nó cũng là queue. Durable là lớp điều phối, Service Bus vẫn là kênh giữa các service.
+:::
+
+### Viết workflow duyệt nhiều cấp, từ chối thì quay về từ đầu, bằng Durable thế nào? <Badge type="warning" text="câu thực tế" /> {#approval-reject-to-start}
+
+::: tip Trả lời nhanh
+Một orchestrator, một vòng `while` với `int i` = đang chờ người duyệt thứ mấy. Mỗi vòng: activity `NotifyApprover` (gửi mail, ghi audit), `Decision d = await ctx.WaitForExternalEvent<Decision>("Decision")`, rồi `i = d.Approved ? i + 1 : 0`. Nút trên UI gọi `RaiseEventAsync("approval-{docId}", "Decision", ...)`. Instance id theo id chứng từ; trạng thái cho UI bằng `SetCustomStatus`; báo cáo đọc bảng nghiệp vụ do activity cập nhật. Xem [ví dụ duyệt chứng từ](#approval-example).
+:::
+
+::: details Câu trả lời mẫu (English)
+- One orchestration per document, instance id derived from the document id.
+- A while loop with an index of the current approver; notify via an activity, then wait for a "Decision" external event.
+- Approve moves the index forward; reject resets it to zero (optionally waiting for the proposer to resubmit).
+- The UI button raises the event; the endpoint takes the approver id from the token and checks it matches who we're waiting for.
+- Durable runs the flow; my own tables hold status and audit for reporting.
+- Many reject cycles grow history, so I'd ContinueAsNew if the loop is unbounded.
+:::
+
+::: warning Bẫy & follow-up
+**"Người duyệt cần hạn chót 48 giờ?"** Đua event với durable timer bằng `Task.WhenAny`, huỷ bên thua. Xem [human interaction](#human-interaction).
+
+**"Khách hàng muốn tự cấu hình số bước và người duyệt?"** Danh sách người duyệt là input thì vẫn được; còn tự vẽ chuyển trạng thái lúc chạy thì Durable cứng, xem câu dưới.
+:::
+
+### Workflow tự dựng (low-code) hay Durable? {#durable-vs-low-code}
+
+::: tip Trả lời nhanh
+Durable workflow là **code**: logic linh hoạt như C#, nhưng đổi workflow là deploy + versioning. Khi người dùng nghiệp vụ hay consultant phải tự định nghĩa bước và chuyển "duyệt / từ chối" lúc chạy, thì cần state machine data-driven lưu trong DB, tự dựng. Báo cáo nghiệp vụ trong cả hai trường hợp đọc bảng của mình, không đọc History. Xem [ánh xạ sang Durable](#approval-example).
+:::
+
+::: details Câu trả lời mẫu (English)
+- Durable workflows are code, so they're as flexible as C# but change only through deployments, with versioning for in-flight instances.
+- If business users configure steps and transitions at runtime, that's a data-driven state machine stored in the database; I'd build that, not force Durable.
+- Mapping: workflow definition table ↔ orchestrator code; item-to-workflow link ↔ instance id; progress table ↔ Durable history plus custom status.
+- Durable history is a technical log, so reporting stays on my own status and audit tables either way.
+:::
+
+::: warning Bẫy & follow-up
+**"Kết hợp được không?"** Được: state machine đọc định nghĩa từ DB để quyết bước kế, Durable lo phần chờ, timer, retry. Nhưng đó là hai lớp phải bảo trì; chỉ làm khi thật sự cần cả hai.
+:::
+
+### Ngoài Durable Functions còn engine nào? Temporal, Dapr Workflow khác gì? {#temporal-dapr}
+
+::: tip Trả lời nhanh
+Temporal cùng mô hình (workflow code + activity + replay history + deterministic), chạy trên server riêng tự host hoặc Temporal Cloud, có SDK .NET: hợp quy trình dài, quan trọng, không gắn Azure; giá là vận hành cluster. Dapr Workflow dùng cùng mô hình lập trình, chạy trong sidecar Dapr: hợp khi đã có Kubernetes + Dapr. Tự dựng trên DB: ít bước, workflow do người dùng cấu hình. Xem [engine khác](#other-engines).
+:::
+
+::: details Câu trả lời mẫu (English)
+- Same core idea in Temporal and Dapr Workflow: workflow as code, activities for I/O, history replay, determinism rules.
+- Temporal: separate server, self-hosted or Temporal Cloud, polyglot SDKs including .NET; great for critical, high-volume, long-running flows, but I'd be operating a cluster.
+- Dapr Workflow: runs in the Dapr sidecar alongside state, pub/sub and service invocation; fits if we're already on Kubernetes with Dapr.
+- Graph-based engines (e.g. Medusa's) declare steps and compensations up front instead of replaying code.
+- I keep business logic in plain services so the orchestrator is thin, but I wouldn't build one abstraction over all engines.
+:::
+
+::: warning Bẫy & follow-up
+**"Viết một interface chung để đổi engine sau này?"** Không: luật replay và API khác nhau, abstraction sẽ rò rỉ. Giữ orchestrator mỏng là đủ.
+:::
+
+### Cloudflare Durable Objects có giống Azure Durable Functions không? {#cf-durable-objects}
+
+::: tip Trả lời nhanh
+Không, chỉ trùng chữ. CF Durable Object là một object có ID với storage gắn liền, xử lý request lần lượt (phòng chat, bộ đếm, rate limiter). Azure Durable Functions là điều phối workflow bằng replay. Bản tương ứng của Durable Functions bên Cloudflare là Cloudflare Workflows; thứ gần CF Durable Objects nhất bên Azure là Durable Entities. Xem [engine khác](#other-engines).
+:::
+
+::: details Câu trả lời mẫu (English)
+- Cloudflare Durable Objects: a single-threaded, addressable object with its own storage; good for coordination like chat rooms, counters, rate limiters.
+- Azure Durable Functions: workflow orchestration via event-sourced history and replay.
+- Closest equivalents: Cloudflare Workflows for orchestration; Durable Entities on Azure for the stateful-object model.
+:::
+
+::: warning Bẫy & follow-up
+**"Vậy dựng workflow bằng Durable Entities được không?"** Được về kỹ thuật nhưng sai công cụ: entity giữ state nhỏ, orchestrator mới là chỗ viết luồng nhiều bước.
 :::
 
 ### Deploy code mới khi còn instance đang chạy thì sao? <Badge type="warning" text="câu senior" /> {#orchestration-versioning}
@@ -853,4 +1120,12 @@ Lời gọi model chạy xong (activity không bị dừng). Orchestrator không
 
 ::: details 8. Agent chạy 500 vòng, mỗi vòng hai activity. Vì sao càng về sau mỗi bước càng chậm, và sửa thế nào?
 History khoảng vài nghìn sự kiện, mỗi lần chạy phải replay hết. `ContinueAsNew` mỗi N vòng với state tóm tắt để history về rỗng.
+:::
+
+::: details 9. Workflow duyệt 3 cấp: cấp 2 từ chối. Biến i thành bao nhiêu, và ai nhận thông báo tiếp theo?
+`i = 0`. Người đề xuất được báo để sửa; sau khi nộp lại, người duyệt cấp 1 nhận thông báo lại từ đầu.
+:::
+
+::: details 10. Gửi RaiseEventAsync "Review" vào một orchestrator không có WaitForExternalEvent nào. Chuyện gì xảy ra?
+Event được lưu cho instance nhưng không ai đọc: workflow chạy như không có gì. Override cần chỗ chờ thư viết sẵn; còn pause thì không, vì nó là công tắc của framework.
 :::

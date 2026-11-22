@@ -354,6 +354,20 @@ const terms: Record<string, TermDef> = {
     def: '[[Token]] sống lâu (vài giờ tới 90 ngày), chỉ gửi tới IdP hoặc auth server để **đổi lấy access token mới** mà không bắt user đăng nhập lại. Thường là chuỗi ngẫu nhiên server lưu trong DB, nên **thu hồi được** (logout, đổi mật khẩu). Mỗi lần đổi nên cấp refresh token mới (rotation).',
     link: '/aspnet-core/authentication-jwt#expiry',
   },
+  'client credentials': {
+    title: 'Client credentials',
+    full: 'OAuth 2.0 client credentials grant',
+    group: security,
+    def: 'Luồng OAuth cho **máy gọi máy**, không có user: service trình `client_id` + secret hoặc certificate **chỉ cho token endpoint**, nhận access token ngắn hạn mang app role. Không có [[refresh token]]: hết hạn thì xin lại.',
+    link: '/aspnet-core/authentication-jwt#machine-to-machine',
+  },
+  pkce: {
+    title: 'PKCE',
+    full: 'Proof Key for Code Exchange',
+    group: security,
+    def: 'Bổ sung cho authorization code flow: app gửi hash của một chuỗi bí mật khi redirect đi login, lúc đổi code lấy token phải trình chuỗi gốc. Kẻ chặn được code không có chuỗi gốc nên không đổi được.',
+    link: '/aspnet-core/authentication-jwt#machine-to-machine',
+  },
   authorization: {
     title: 'Authorization',
     full: 'AuthZ, phân quyền',

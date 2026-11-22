@@ -2,6 +2,12 @@
 import type { TermDef } from './types'
 
 const terms: Record<string, TermDef> = {
+  'llm-as-judge': {
+    title: 'LLM-as-judge',
+    group: 'Quy trình & khác',
+    def: 'Dùng một model khác chấm câu trả lời của model theo rubric (đúng dữ liệu, không bịa). Chấm được số lượng lớn nhưng chính giám khảo cũng sai, nên vẫn cần người chấm mẫu.',
+    link: '/ai/llm-tools#testing',
+  },
   sdk: {
     title: 'SDK',
     full: 'Software Development Kit',
