@@ -4,126 +4,71 @@ title: "Azure Functions và Durable Functions"
 
 # Azure Functions và Durable Functions
 
-<T>Azure Functions</T> chạy một đoạn code mỗi khi có một trigger (HTTP, timer, message), và mỗi lần chạy phải xong trong vài phút. <T>Durable Functions</T> là phần mở rộng cho phép viết một quy trình dài hàng giờ, hàng ngày (gọi ngân hàng, chờ webhook, chờ người duyệt) thành **code async tuần tự bình thường**, mà vẫn sống sót qua restart. Cơ chế đứng sau là <T>event sourcing</T> + <T>replay</T>: mỗi `await` được ghi thành sự kiện trong history, và code được chạy lại từ đầu để dựng lại trạng thái. Trang đi qua Functions cơ bản, cái đau khi tự dựng workflow dài, cơ chế replay và hệ quả của nó (deterministic, idempotent), các pattern, rồi cách điều khiển một instance đang chạy (pause, resume, đổi hướng), đúng thứ một runtime cho AI agent cần. Đọc trước: [at-least-once và idempotent consumer](/architecture/messaging#at-least-once), [saga và orchestration](/architecture/messaging#saga).
+<T>Azure Functions</T> chạy code khi có một trigger, chẳng hạn HTTP, timer hoặc message. Mỗi lần thực thi chịu giới hạn của hosting plan. <T>Durable Functions</T> là phần mở rộng cho workflow nhiều bước có thể chờ hàng giờ hoặc hàng ngày, kể cả qua lần khởi động lại worker.
+
+Một **orchestration instance** là một lượt chạy workflow có ID riêng. **Orchestrator** điều phối các bước. **Activity** thực hiện công việc như gọi API hoặc ghi DB. Runtime lưu các sự kiện của instance vào **history**, rồi dùng <T>replay</T> để dựng lại tiến độ khi có việc mới.
+
+Nếu mới học, hãy đi từ [ví dụ payout](#evolution) đến [replay](#replay), rồi đối chiếu hai quy tắc [determinism](#determinism) và [idempotency](#activities). Các phần sau mở rộng sang pattern, điều khiển instance và versioning.
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="dfInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="dfOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="dfBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker><marker id="dfAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
 ## Bản đồ chủ đề {#topic-map}
 
 <div class="fig">
-<svg viewBox="0 0 780 565" role="img" aria-label="Bản đồ chủ đề, chín ô. Hàng 1: function gồm trigger và code chạy trong isolated worker; tự dựng workflow là bốn mảnh rời; history và replay. Hàng 2: orchestrator phải deterministic; activity chạy ít nhất một lần; các pattern. Hàng 3: điều khiển instance bằng Suspend, Resume, RaiseEvent, Terminate; audit log do bạn tự ghi; trade-off. Bẫy đỏ: đổi code khi instance đang chạy, giờ máy và Guid trong orchestrator, activity không idempotent, Suspend không dừng activity đang chạy, history không phải audit log.">
-<!-- A: functions basics -->
-<a href="#functions-basics" style="text-decoration:none">
-<rect class="box" x="15" y="15" width="240" height="165" rx="12"/>
-<text x="29" y="38" font-size="13" font-weight="600">Function = trigger + code</text>
-<path class="boxAcc" d="M49 56 L35 84 L46 84 L39 112 L60 76 L48 76 L56 56 Z"/>
-<text x="22" y="130" font-size="10.5" class="muted">HTTP, Timer, Queue</text>
-<line class="ln" x1="62" y1="70" x2="122" y2="70" marker-end="url(#dfInk)"/>
-<rect class="box" x="126" y="54" width="116" height="30" rx="6"/><text x="184" y="74" font-size="11.5" text-anchor="middle">Functions host</text>
-<line class="lnAcc" x1="184" y1="88" x2="184" y2="110" marker-start="url(#dfAcc)" marker-end="url(#dfAcc)"/><text x="192" y="103" font-size="10" class="mono muted">gRPC</text>
-<rect class="boxAcc" x="126" y="114" width="116" height="30" rx="6"/><text x="184" y="134" font-size="11.5" text-anchor="middle" class="accT">code của bạn</text>
-<text x="29" y="166" font-size="11" class="muted">Consumption: tối đa 10 phút</text>
-</a>
-<!-- B: problem -->
-<a href="#problem" style="text-decoration:none">
-<rect class="box" x="270" y="15" width="240" height="165" rx="12"/>
-<text x="284" y="38" font-size="13" font-weight="600">Tự dựng: 4 mảnh rời</text>
-<rect class="box" x="286" y="54" width="84" height="28" rx="6"/><text x="328" y="72" font-size="11" text-anchor="middle">queue</text>
-<rect class="box" x="410" y="54" width="86" height="28" rx="6"/><text x="453" y="72" font-size="11" text-anchor="middle">bảng status</text>
-<rect class="box" x="286" y="112" width="84" height="28" rx="6"/><text x="328" y="130" font-size="11" text-anchor="middle">timer job</text>
-<rect class="box" x="410" y="112" width="86" height="28" rx="6"/><text x="453" y="130" font-size="11" text-anchor="middle">webhook</text>
-<path class="lnMuted" d="M370 70 C 400 120, 390 60, 410 126"/><path class="lnMuted" d="M370 126 C 395 70, 400 130, 410 68"/><path class="lnMuted" d="M328 82 C 360 100, 300 100, 328 112"/><path class="lnMuted" d="M453 82 C 420 98, 486 100, 453 112"/>
-<text x="284" y="166" font-size="11" class="muted">restart giữa chừng: rơi một bước</text>
-</a>
-<!-- C: replay -->
-<a href="#replay" style="text-decoration:none">
-<rect class="box" x="525" y="15" width="240" height="165" rx="12"/>
-<text x="539" y="38" font-size="13" font-weight="600">History + replay</text>
-<rect class="boxOk" x="539" y="50" width="96" height="20" rx="4"/><text x="547" y="64" font-size="10" class="mono">Scheduled A</text>
-<rect class="boxOk" x="539" y="74" width="96" height="20" rx="4"/><text x="547" y="88" font-size="10" class="mono">Completed A</text>
-<rect class="boxAcc" x="539" y="98" width="96" height="20" rx="4"/><text x="547" y="112" font-size="10" class="mono">Scheduled B</text>
-<line class="ln" x1="637" y1="84" x2="651" y2="84" marker-end="url(#dfInk)"/>
-<rect class="box" x="655" y="50" width="72" height="68" rx="6"/><text x="664" y="72" font-size="10.5" class="mono muted">await A</text><text x="664" y="94" font-size="10.5" class="mono accT" font-weight="600">await B</text><text x="664" y="112" font-size="9.5" class="muted">dừng</text>
-<path class="lnAcc" d="M727 108 C 752 108, 752 58, 731 58" marker-end="url(#dfAcc)"/><text x="691" y="136" font-size="10" text-anchor="middle" class="accT">chạy lại từ đầu</text>
-<circle class="dotBad" cx="543" cy="162" r="4"/><text x="552" y="166" font-size="11" class="badT">đổi code khi instance đang chạy</text>
-</a>
-<!-- D: determinism -->
-<a href="#determinism" style="text-decoration:none">
-<rect class="box" x="15" y="200" width="240" height="165" rx="12"/>
-<text x="29" y="223" font-size="13" font-weight="600">Orchestrator: deterministic</text>
-<text x="29" y="256" font-size="11.5" class="mono badT">DateTime.UtcNow</text><line class="lnBad" x1="27" y1="252" x2="141" y2="252"/>
-<line class="lnOk" x1="60" y1="264" x2="60" y2="290" marker-end="url(#dfOk)"/>
-<text x="29" y="308" font-size="11.5" class="mono okT" font-weight="600">context.CurrentUtcDateTime</text>
-<text x="29" y="326" font-size="10.5" class="muted">replay ra cùng giá trị</text>
-<circle class="dotBad" cx="33" cy="347" r="4"/><text x="42" y="351" font-size="11" class="badT">giờ máy, Guid, I/O trong orchestrator</text>
-</a>
-<!-- E: activities -->
-<a href="#activities" style="text-decoration:none">
-<rect class="box" x="270" y="200" width="240" height="165" rx="12"/>
-<text x="284" y="223" font-size="13" font-weight="600">Activity: at-least-once</text>
-<text x="286" y="254" font-size="10.5" class="muted">lần 1</text><line class="lnBad" x1="318" y1="250" x2="390" y2="268" marker-end="url(#dfBad)"/>
-<path class="lnBad" d="M345 249 l8 8 M353 249 l-8 8"/><text x="349" y="245" font-size="9.5" text-anchor="middle" class="badT">crash</text>
-<text x="286" y="300" font-size="10.5" class="muted">lần 2</text><line class="lnOk" x1="318" y1="296" x2="390" y2="282" marker-end="url(#dfOk)"/>
-<rect class="boxAcc" x="394" y="258" width="102" height="34" rx="6"/><text x="445" y="279" font-size="11" text-anchor="middle" class="mono accT">SendToBank</text>
-<text x="284" y="326" font-size="10.5" class="muted">việc chạy lại: phải idempotent</text>
-<circle class="dotBad" cx="288" cy="347" r="4"/><text x="297" y="351" font-size="11" class="badT">không idempotent: trả tiền 2 lần</text>
-</a>
-<!-- F: patterns -->
-<a href="#patterns" style="text-decoration:none">
-<rect class="box" x="525" y="200" width="240" height="165" rx="12"/>
-<text x="539" y="223" font-size="13" font-weight="600">Pattern</text>
-<circle class="box" cx="548" cy="270" r="7"/><circle class="box" cx="574" cy="270" r="7"/><circle class="box" cx="600" cy="270" r="7"/><line class="ln" x1="555" y1="270" x2="567" y2="270"/><line class="ln" x1="581" y1="270" x2="593" y2="270"/>
-<text x="574" y="300" font-size="10" text-anchor="middle" class="muted">chaining</text>
-<circle class="box" cx="626" cy="270" r="6"/><circle class="boxAcc" cx="650" cy="252" r="5"/><circle class="boxAcc" cx="650" cy="270" r="5"/><circle class="boxAcc" cx="650" cy="288" r="5"/><circle class="box" cx="674" cy="270" r="6"/>
-<path class="ln" d="M632 268 L645 253 M632 270 L645 270 M632 272 L645 287 M655 253 L668 268 M655 270 L668 270 M655 287 L668 272"/>
-<text x="650" y="310" font-size="10" text-anchor="middle" class="muted">fan-out/in</text>
-<circle class="box" cx="712" cy="264" r="12"/><path class="ln" d="M712 256 V264 L718 268"/>
-<rect class="box" x="729" y="258" width="24" height="16" rx="2"/><path class="ln" d="M729 258 L741 268 L753 258"/>
-<text x="732" y="300" font-size="10" text-anchor="middle" class="muted">chờ người</text>
-<text x="539" y="340" font-size="10.5" class="muted">+ async HTTP, monitor, entity</text>
-</a>
-<!-- G: control -->
-<a href="#control-api" style="text-decoration:none">
-<rect class="box" x="15" y="385" width="240" height="165" rx="12"/>
-<text x="29" y="408" font-size="13" font-weight="600">Điều khiển instance</text>
-<rect class="boxAcc" x="37" y="432" width="7" height="24" rx="1"/><rect class="boxAcc" x="49" y="432" width="7" height="24" rx="1"/>
-<path class="boxAcc" d="M93 432 L113 444 L93 456 Z"/>
-<rect class="boxAcc" x="143" y="434" width="30" height="20" rx="2"/><path class="lnAcc" d="M143 434 L158 446 L173 434"/>
-<rect class="boxBad" x="204" y="433" width="22" height="22" rx="2"/>
-<text x="47" y="476" font-size="9.5" text-anchor="middle">Suspend</text>
-<text x="102" y="476" font-size="9.5" text-anchor="middle">Resume</text>
-<text x="158" y="476" font-size="9.5" text-anchor="middle">RaiseEvent</text>
-<text x="215" y="476" font-size="9.5" text-anchor="middle">Terminate</text>
-<text x="29" y="506" font-size="10.5" class="muted">pause, resume, đổi hướng, dừng</text>
-<circle class="dotBad" cx="33" cy="532" r="4"/><text x="42" y="536" font-size="11" class="badT">Suspend không dừng activity</text>
-</a>
-<!-- H: audit -->
-<a href="#audit" style="text-decoration:none">
-<rect class="box" x="270" y="385" width="240" height="165" rx="12"/>
-<text x="284" y="408" font-size="13" font-weight="600">Audit do bạn ghi</text>
-<rect class="box" x="290" y="424" width="88" height="70" rx="6"/><text x="334" y="440" font-size="10.5" text-anchor="middle" class="mono">History</text>
-<line class="lnMuted" x1="298" y1="452" x2="370" y2="452"/><line class="lnMuted" x1="298" y1="466" x2="370" y2="466"/><line class="lnMuted" x1="298" y1="480" x2="370" y2="480"/>
-<text x="334" y="510" font-size="10" text-anchor="middle" class="muted">của framework</text>
-<rect class="boxOk" x="402" y="424" width="88" height="70" rx="6"/><text x="446" y="440" font-size="10.5" text-anchor="middle" class="mono okT">AuditLog</text>
-<text x="410" y="458" font-size="9.5">ai · bước nào</text><text x="410" y="474" font-size="9.5">lý do · lúc nào</text>
-<text x="446" y="510" font-size="10" text-anchor="middle" class="muted">của bạn</text>
-<circle class="dotBad" cx="288" cy="532" r="4"/><text x="297" y="536" font-size="11" class="badT">history không phải audit log</text>
-</a>
-<!-- I: trade-offs -->
-<a href="#trade-offs" style="text-decoration:none">
-<rect class="box" x="525" y="385" width="240" height="165" rx="12"/>
-<text x="539" y="408" font-size="13" font-weight="600">Trade-off</text>
-<line class="ln" x1="645" y1="430" x2="645" y2="486"/><path class="box" d="M633 492 L657 492 L645 480 Z"/>
-<line class="ln" x1="585" y1="440" x2="705" y2="432"/>
-<path class="boxOk" d="M565 452 Q585 470 605 452 Z"/><line class="lnMuted" x1="585" y1="440" x2="568" y2="452"/><line class="lnMuted" x1="585" y1="440" x2="602" y2="452"/>
-<path class="boxBad" d="M685 444 Q705 462 725 444 Z"/><line class="lnMuted" x1="705" y1="432" x2="688" y2="444"/><line class="lnMuted" x1="705" y1="432" x2="722" y2="444"/>
-<text x="585" y="486" font-size="10" text-anchor="middle" class="okT">state, timer,</text><text x="585" y="499" font-size="10" text-anchor="middle" class="okT">retry sẵn</text>
-<text x="705" y="478" font-size="10" text-anchor="middle" class="badT">luật replay,</text><text x="705" y="491" font-size="10" text-anchor="middle" class="badT">lock-in</text>
-<text x="539" y="530" font-size="10.5" class="muted">khi nào queue + worker là đủ</text>
-</a>
+<svg viewBox="0 0 720 468" role="img" aria-labelledby="dfMapTitle dfMapDesc">
+<title id="dfMapTitle">Azure Durable Functions: một instance, runtime replay, tín hiệu đầu tiên</title>
+<desc id="dfMapDesc">HTTP function ApprovePayout khởi động một instance Durable. Instance gồm Orchestrator (code), History (sổ ghi kết quả) và Durable timer. Runtime replay Orchestrator từ đầu bằng History. Orchestrator lên lịch activity SendToBank để gọi FakeBank và activity MarkPayout để ghi Paid hoặc Failed. FakeBank gửi webhook về BankWebhook, endpoint này dùng RaiseEvent để đưa BankConfirmed vào instance. Timer hết hạn hoặc BankConfirmed, tín hiệu nào tới trước sẽ đánh thức Orchestrator.</desc>
+  <rect class="box" x="8" y="8" width="704" height="452" rx="12"/>
+  <rect class="boxAcc" x="24" y="128" width="536" height="302" rx="12" fill-opacity="0.42" stroke-opacity="0.55"/>
+  <text x="28" y="37" font-size="17" font-weight="700">Azure Durable Functions · Một lượt payout</text>
+  <g transform="translate(347 58) scale(1)" aria-hidden="true"><rect class="box" x="0" y="0" width="70" height="48" rx="6"/><path class="lnMuted" d="M0 12h70"/><circle class="dotBad" cx="8" cy="6" r="2"/><path class="boxAcc" d="M37 16 23 32h12l-4 12 17-19H36z"/></g>
+  <text x="432" y="78" font-size="15" font-weight="700">HTTP function</text>
+  <text x="432" y="96" font-size="12" class="muted">ApprovePayout</text>
+  <path class="lnAcc" d="M382 110 V198" marker-end="url(#dfAcc)"/>
+  <text x="394" y="165" font-size="13" class="accT">Khởi động instance</text>
+  <text x="42" y="156" font-size="17" font-weight="700" class="accT">Instance · PayoutOrchestrator</text>
+  <text x="42" y="176" font-size="13" class="muted">Một lượt payout, có ID riêng</text>
+  <g transform="translate(89 205) scale(1)" aria-hidden="true"><path class="boxAcc" d="M7 4h51v58H7z"/><path class="box" d="M0 10h51v58H0z"/><path class="lnMuted" d="M9 22h32M9 32h32M9 42h32M9 52h24"/><circle class="boxOk" cx="49" cy="53" r="13"/><path class="lnOk" d="m43 53 4 4 7-9"/></g>
+  <text x="120" y="292" text-anchor="middle" font-size="16" font-weight="700">History</text>
+  <text x="120" y="310" text-anchor="middle" font-size="13" class="muted">Lưu kết quả SendToBank</text>
+  <path class="lnAcc" d="M160 240 H344" marker-end="url(#dfAcc)"/>
+  <text x="252" y="228" text-anchor="middle" font-size="13" class="accT">Runtime replay từ đầu</text>
+  <g transform="translate(346 205) scale(1.08)" aria-hidden="true"><rect class="boxAcc" x="6" y="5" width="55" height="57" rx="7"/><rect class="box" x="21" y="0" width="25" height="13" rx="5"/><path class="lnAcc" d="m16 25 4 4 7-8m-11 18 4 4 7-8m-11 18 4 4 7-8"/><path class="lnMuted" d="M33 26h19M33 40h19M33 54h19"/></g>
+  <text x="382" y="292" text-anchor="middle" font-size="16" font-weight="700">Orchestrator</text>
+  <text x="382" y="310" text-anchor="middle" font-size="13" class="muted">Code workflow</text>
+  <path class="lnAcc" d="M420 215 H578" marker-end="url(#dfAcc)"/>
+  <text x="480" y="187" text-anchor="middle" font-size="13" class="accT">Activity</text>
+  <text x="480" y="202" text-anchor="middle" font-size="13" class="accT">SendToBank</text>
+  <path class="lnAcc" d="M420 262 H472" marker-end="url(#dfAcc)"/>
+  <g transform="translate(476 236) scale(0.85)" aria-hidden="true"><path class="box" d="M8 1h59v66l-10-6-10 6-10-6-10 6-10-6-9 6z"/><path class="lnMuted" d="M18 13h38M18 19h23"/><path class="lnOk" d="m18 31 4 4 8-8m7 5h19"/><path class="lnBad" d="m19 44 9 9m0-9-9 9m18-5h19"/></g>
+  <text x="508" y="316" text-anchor="middle" font-size="14" font-weight="700">MarkPayout</text>
+  <text x="508" y="333" text-anchor="middle" font-size="13" class="muted">Paid / Failed</text>
+  <g transform="translate(585 190) scale(1)" aria-hidden="true"><path class="boxOk" d="M0 19 36 0l36 19zM6 52h60v8H6z"/><path class="lnOk" d="M16 24v24m13-24v24m14-24v24m13-24v24"/><circle class="box" cx="67" cy="51" r="14"/><path class="lnOk" d="m61 51 4 4 8-9"/></g>
+  <g transform="translate(658 184) scale(0.56)" aria-hidden="true"><rect class="boxOk" x="0" y="6" width="57" height="40" rx="5"/><path class="lnOk" d="m1 8 27 21L56 8M2 43l17-17m36 17L38 26"/></g>
+  <text x="621" y="283" text-anchor="middle" font-size="15" font-weight="700">FakeBank</text>
+  <path class="lnOk" d="M621 292 V344" marker-end="url(#dfOk)"/>
+  <text x="633" y="322" font-size="12" class="okT">Webhook</text>
+  <g transform="translate(586 350) scale(1)" aria-hidden="true"><rect class="box" x="0" y="0" width="70" height="48" rx="6"/><path class="lnMuted" d="M0 12h70"/><circle class="dotBad" cx="8" cy="6" r="2"/><path class="boxOk" d="M37 16 23 32h12l-4 12 17-19H36z"/></g>
+  <text x="621" y="420" text-anchor="middle" font-size="15" font-weight="700" class="okT">BankWebhook</text>
+  <text x="621" y="437" text-anchor="middle" font-size="12" class="muted">Endpoint nhận webhook</text>
+  <path class="lnOk" d="M582 374 H390" marker-end="url(#dfOk)"/>
+  <text x="475" y="397" text-anchor="middle" font-size="12" class="okT">RaiseEvent</text>
+  <text x="475" y="412" text-anchor="middle" font-size="12" class="okT">BankConfirmed</text>
+  <g transform="translate(40 359) scale(0.55)" aria-hidden="true"><circle class="boxBad" cx="27" cy="27" r="23"/><path class="lnBad" d="M27 11v16l10 6M22 0h10"/><circle class="dotBad" cx="27" cy="27" r="2"/></g>
+  <text x="78" y="379" font-size="13" font-weight="700">Timer hết hạn</text>
+  <path class="lnBad" d="M190 374 H376"/>
+  <circle class="boxAcc" cx="382" cy="374" r="5"/>
+  <path class="lnAcc" d="M382 369 V324" marker-end="url(#dfAcc)"/>
+  <text x="372" y="352" text-anchor="end" font-size="13" class="accT">Tín hiệu đầu tiên</text>
 </svg>
-<p class="fig-caption">Bấm vào ô để tới mục. Tự hỏi: vì sao code orchestrator được chạy lại nhiều lần mà không gọi ngân hàng nhiều lần? Vậy vì sao activity vẫn phải idempotent?</p>
+<p class="fig-caption">ApprovePayout khởi động một instance. Instance gồm Orchestrator (code, bảng checklist), History (cuốn sổ ghi kết quả) và Timer; runtime là bên chạy và replay chúng, dùng chung cho mọi instance. Khi replay, lần gọi SendToBank đã hoàn thành lấy kết quả từ sổ. BankWebhook đưa BankConfirmed vào đúng instance qua RaiseEvent; timer hết hạn hoặc BankConfirmed, tín hiệu nào tới trước sẽ đánh thức Orchestrator. Nếu activity bị giao lại trước khi runtime lưu kết quả, FakeBank cần nhận ra cùng khóa PayoutId để tránh chuyển tiền hai lần.</p>
 </div>
+
+[History và replay](#replay) · [Orchestrator và determinism](#determinism) · [Activity và idempotency](#activities) · [Chờ event và timer](#human-interaction)
+
+[Trigger và worker](#functions-basics) · [Ví dụ payout](#evolution)
+
+[Workflow tự dựng](#problem) · [Các pattern](#patterns) · [Điều khiển instance](#control-api) · [Audit](#audit) · [Versioning](#versioning) · [Trade-off](#trade-offs)
 
 ## 1. Azure Functions: trigger, host, isolated worker {#functions-basics}
 
@@ -321,8 +266,11 @@ builder.Build().Run();
 
 :::
 
+> Ví dụ gán `Failed` khi hết 24 giờ để minh họa nhánh timeout. Trong hệ thống thanh toán thật, hết hạn chỉ có nghĩa là chưa nhận được xác nhận. Cần đối soát kết quả với ngân hàng trước khi kết luận giao dịch thất bại hoặc gửi lại. Nếu workflow trả về chuỗi `Failed` bình thường, runtime status của instance vẫn là `Completed`.
+
 - **Ba loại function**: client (`[DurableClient]`, start và điều khiển instance), <T>orchestrator function</T> (`[OrchestrationTrigger]`, chỉ điều phối), <T>activity function</T> (`[ActivityTrigger]`, làm I/O thật).
-- **Webhook tới trước khi orchestrator kịp chờ cũng không mất**: event được lưu vào hàng đợi của instance, `WaitForExternalEvent` sau đó nhận ngay.
+- **Webhook gọi vào một HTTP function của ứng dụng.** `BankWebhook` dùng `RaiseEventAsync` để báo sự kiện cho instance đã được `ApprovePayout` tạo trước đó. [Webhook: nhận sự kiện qua HTTP](/aspnet-core/rest-api#webhook) · [Microsoft Learn về external events](https://learn.microsoft.com/en-us/azure/azure-functions/durable/durable-functions-external-events)
+- **Webhook đến sớm**: nếu instance đã tồn tại, runtime có thể đệm event cho tới khi `WaitForExternalEvent` chờ đúng tên. Event gửi sai instance ID có thể bị bỏ và cùng một event có thể được giao nhiều lần. Với workflow cần xử lý từng event một lần, truyền ID sự kiện và khử trùng theo ID đó. [Microsoft Learn](https://learn.microsoft.com/en-us/azure/azure-functions/durable/durable-functions-external-events)
 - Storage mặc định là connection `AzureWebJobsStorage`; chạy local dùng Azurite. Đổi backend cấu hình trong `host.json` (`extensions.durableTask`).
 
 ### Ví dụ quen thuộc: duyệt chứng từ nhiều cấp {#approval-example}
@@ -465,7 +413,7 @@ sequenceDiagram
     O->>H: ghi TaskCompleted, chờ BankConfirmed + timer
 ```
 
-Backend mặc định là **Azure Storage** (table cho history và trạng thái instance, queue cho message, blob cho lease). Có thể đổi sang MSSQL, Netherite, hoặc **Durable Task Scheduler** (backend do Azure quản lý, có dashboard). Tất cả instance của một app nằm chung một <T>task hub</T>.
+Hình sequence và bốn chặng dưới đây dùng **Azure Storage** để minh họa: table lưu history và trạng thái, queue chuyển message, blob quản lý lease. <T>Task hub</T> là nơi backend giữ dữ liệu và công việc của các instance. Các backend khác, như **Durable Task Scheduler** hoặc MSSQL, có cách lưu và chuyển việc riêng. [Microsoft Learn](https://learn.microsoft.com/en-us/azure/azure-functions/durable/durable-functions-storage-providers)
 
 ### Chặng 1: start ghi một message, không chạy code ngay {#stage-start}
 
@@ -473,7 +421,7 @@ Backend mặc định là **Azure Storage** (table cho history và trạng thái
 
 ### Chặng 2: chạy tới await đầu, ghi history, unload {#stage-checkpoint}
 
-**Khi orchestrator gặp một `await` trên task chưa có kết quả, framework ghi các sự kiện mới vào history, gửi message cho activity, rồi bỏ orchestrator khỏi memory.**
+**Khi orchestrator nhường lượt vì đang chờ một durable task, runtime checkpoint các sự kiện và việc mới cần lên lịch. Worker có thể giải phóng trạng thái trong bộ nhớ.** Trong lần chạy đầu của ví dụ, việc mới là lên lịch `SendToBank`.
 
 ```text
 History sau lần chạy 1 (rút gọn)
@@ -482,7 +430,7 @@ History sau lần chạy 1 (rút gọn)
 1  TaskScheduled         SendToBank
 ```
 
-- Vì không có gì giữ trong memory, nên chờ 24 giờ không tốn thread, không tốn tiền compute (trên Consumption), và không chạm `functionTimeout`: mỗi lần chạy orchestrator chỉ vài mili giây.
+- Khoảng chờ 24 giờ không giữ thread và không tính vào `functionTimeout`. Trên Consumption, thời gian chờ đó không tính phí thực thi orchestrator. Mỗi lượt thực thi và mỗi activity vẫn chịu timeout của plan.
 - Process chết lúc này cũng không sao: message vẫn nằm trong queue, history vẫn trong table.
 
 ### Chặng 3: activity chạy, kết quả quay về như một message {#stage-activity}
@@ -491,17 +439,17 @@ History sau lần chạy 1 (rút gọn)
 
 ### Chặng 4: replay, các await đã xong trả kết quả từ history {#stage-replay}
 
-**Có message mới thì orchestrator chạy lại từ dòng đầu; mỗi `await` tra history theo thứ tự: có kết quả thì trả ngay, gặp chỗ chưa có thì ghi sự kiện mới và dừng lần nữa.**
+**Khi replay, runtime chạy lại orchestrator từ đầu và dùng history để dựng lại kết quả của các durable task.** Nếu activity đã hoàn thành, lời gọi nhận lại kết quả đã lưu. Nếu activity đã được lên lịch nhưng chưa hoàn thành, instance tiếp tục chờ. Khi code đi tới một bước mới, runtime có thể lên lịch việc mới ở checkpoint tiếp theo. [Microsoft Learn](https://learn.microsoft.com/en-us/azure/durable-task/common/durable-task-orchestrations)
 
 <div class="fig">
-<svg viewBox="0 0 780 342" role="img" aria-label="Ba lần chạy của cùng một orchestrator. Lần 1 do ExecutionStarted: dòng await SendToBank chạy thật, ghi TaskScheduled, dừng; hai dòng sau chưa tới. Lần 2 do TaskCompleted: dòng 1 lấy kết quả từ history, dòng 2 đăng ký chờ BankOk, dừng. Lần 3 do EventRaised: dòng 1 và 2 lấy từ history, dòng 3 schedule MarkPaid. History lớn dần bên dưới mỗi cột.">
+<svg viewBox="0 0 780 342" role="img" aria-label="Ba lần chạy của cùng một orchestrator. Lần 1 do ExecutionStarted: lên lịch SendToBank, ghi TaskScheduled, dừng; hai dòng sau chưa tới. Lần 2 do TaskCompleted: dòng 1 lấy kết quả từ history, dòng 2 đăng ký chờ BankConfirmed, dừng. Lần 3 do EventRaised: dòng 1 và 2 lấy từ history, dòng 3 schedule MarkPayout. History lớn dần bên dưới mỗi cột.">
 <!-- column 1 -->
 <circle cx="30" cy="22" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="30" cy="22" r="12"/><text x="30" y="26.5" font-size="13" text-anchor="middle" font-weight="700" class="accT">1</text>
 <text x="50" y="20" font-size="12.5" font-weight="600">Lần chạy 1</text><text x="50" y="35" font-size="10.5" class="muted mono">← ExecutionStarted</text>
 <rect class="box" x="15" y="46" width="240" height="106" rx="8"/>
 <text x="27" y="72" font-size="11.5" class="mono accT" font-weight="700">await Call("SendToBank")</text>
-<text x="27" y="88" font-size="10" class="accT">chạy thật: ghi TaskScheduled, dừng</text>
-<g style="opacity:.35"><text x="27" y="112" font-size="11.5" class="mono">await WaitEvent("BankOk")</text><text x="27" y="132" font-size="11.5" class="mono">await Call("MarkPaid")</text></g>
+<text x="27" y="88" font-size="10" class="accT">lên lịch activity, ghi TaskScheduled</text>
+<g style="opacity:.35"><text x="27" y="112" font-size="11.5" class="mono">await WaitEvent("BankConfirmed")</text><text x="27" y="132" font-size="11.5" class="mono">await Call("MarkPayout")</text></g>
 <text x="15" y="176" font-size="11" font-weight="600" class="muted">History sau lần 1</text>
 <rect class="boxAcc" x="15" y="184" width="240" height="22" rx="4"/><text x="25" y="199" font-size="10.5" class="mono">ExecutionStarted</text>
 <rect class="boxAcc" x="15" y="210" width="240" height="22" rx="4"/><text x="25" y="225" font-size="10.5" class="mono">TaskScheduled SendToBank</text>
@@ -511,36 +459,36 @@ History sau lần chạy 1 (rút gọn)
 <rect class="box" x="270" y="46" width="240" height="106" rx="8"/>
 <text x="282" y="68" font-size="11.5" class="mono muted">await Call("SendToBank")</text>
 <text x="282" y="82" font-size="10" class="okT">lấy từ history, không gọi bank</text>
-<text x="282" y="106" font-size="11.5" class="mono accT" font-weight="700">await WaitEvent("BankOk")</text>
+<text x="282" y="106" font-size="11.5" class="mono accT" font-weight="700">await WaitEvent("BankConfirmed")</text>
 <text x="282" y="120" font-size="10" class="accT">đăng ký chờ + timer, dừng</text>
-<g style="opacity:.35"><text x="282" y="136" font-size="11.5" class="mono">await Call("MarkPaid")</text></g>
+<g style="opacity:.35"><text x="282" y="136" font-size="11.5" class="mono">await Call("MarkPayout")</text></g>
 <text x="270" y="176" font-size="11" font-weight="600" class="muted">History sau lần 2</text>
 <rect class="box" x="270" y="184" width="240" height="22" rx="4"/><text x="280" y="199" font-size="10.5" class="mono muted">ExecutionStarted</text>
 <rect class="box" x="270" y="210" width="240" height="22" rx="4"/><text x="280" y="225" font-size="10.5" class="mono muted">TaskScheduled SendToBank</text>
 <rect class="boxAcc" x="270" y="236" width="240" height="22" rx="4"/><text x="280" y="251" font-size="10.5" class="mono">TaskCompleted SendToBank</text>
 <!-- column 3 -->
 <circle cx="540" cy="22" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="540" cy="22" r="12"/><text x="540" y="26.5" font-size="13" text-anchor="middle" font-weight="700" class="accT">3</text>
-<text x="560" y="20" font-size="12.5" font-weight="600">Lần chạy 3</text><text x="560" y="35" font-size="10.5" class="muted mono">← EventRaised BankOk</text>
+<text x="560" y="20" font-size="12.5" font-weight="600">Lần chạy 3</text><text x="560" y="35" font-size="10.5" class="muted mono">← EventRaised BankConfirmed</text>
 <rect class="box" x="525" y="46" width="240" height="106" rx="8"/>
 <text x="537" y="68" font-size="11.5" class="mono muted">await Call("SendToBank")</text>
-<text x="537" y="92" font-size="11.5" class="mono muted">await WaitEvent("BankOk")</text>
+<text x="537" y="92" font-size="11.5" class="mono muted">await WaitEvent("BankConfirmed")</text>
 <text x="537" y="106" font-size="10" class="okT">cả hai lấy từ history</text>
-<text x="537" y="126" font-size="11.5" class="mono accT" font-weight="700">await Call("MarkPaid")</text>
-<text x="537" y="138" font-size="10" class="accT">chạy thật: schedule, dừng</text>
+<text x="537" y="126" font-size="11.5" class="mono accT" font-weight="700">await Call("MarkPayout")</text>
+<text x="537" y="138" font-size="10" class="accT">lên lịch MarkPayout</text>
 <text x="525" y="176" font-size="11" font-weight="600" class="muted">History sau lần 3</text>
 <rect class="box" x="525" y="184" width="240" height="22" rx="4"/><text x="535" y="199" font-size="10.5" class="mono muted">ExecutionStarted</text>
 <rect class="box" x="525" y="210" width="240" height="22" rx="4"/><text x="535" y="225" font-size="10.5" class="mono muted">TaskScheduled SendToBank</text>
 <rect class="box" x="525" y="236" width="240" height="22" rx="4"/><text x="535" y="251" font-size="10.5" class="mono muted">TaskCompleted SendToBank</text>
-<rect class="boxAcc" x="525" y="262" width="240" height="22" rx="4"/><text x="535" y="277" font-size="10.5" class="mono">EventRaised BankOk</text>
-<rect class="boxAcc" x="525" y="288" width="240" height="22" rx="4"/><text x="535" y="303" font-size="10.5" class="mono">TaskScheduled MarkPaid</text>
+<rect class="boxAcc" x="525" y="262" width="240" height="22" rx="4"/><text x="535" y="277" font-size="10.5" class="mono">EventRaised BankConfirmed</text>
+<rect class="boxAcc" x="525" y="288" width="240" height="22" rx="4"/><text x="535" y="303" font-size="10.5" class="mono">TaskScheduled MarkPayout</text>
 <!-- arrows between columns -->
 <line class="lnMuted dash" x1="258" y1="94" x2="266" y2="94"/><line class="lnMuted dash" x1="513" y1="94" x2="521" y2="94"/>
-<text x="390" y="332" font-size="11" text-anchor="middle" class="muted">giữa các lần chạy, orchestrator không nằm trong memory; chỉ còn history</text>
+<text x="390" y="332" font-size="11" text-anchor="middle" class="muted">history cho phép dựng lại tiến độ qua restart</text>
 </svg>
-<p class="fig-caption">Đậm = dòng chạy thật ở lần này; xám = trả kết quả từ history; mờ = chưa tới. Code rút gọn tên method. Tự hỏi: ở lần 3, nếu dòng 1 đọc <code>DateTime.UtcNow</code> và rẽ nhánh khác lần 1 thì history còn khớp không?</p>
+<p class="fig-caption">Đậm = bước mới trong lượt này; xám = dùng kết quả đã có; mờ = chưa tới. Code rút gọn tên method. Tự hỏi: ở lần 3, nếu dòng 1 đọc <code>DateTime.UtcNow</code> và rẽ nhánh khác lần 1 thì history còn khớp không?</p>
 </div>
 
-- **Replay chỉ đúng nếu code đi đúng đường cũ**: framework so lệnh `await` thứ n với sự kiện thứ n trong history. Đây là gốc của [luật deterministic](#determinism).
+- **Replay chỉ đúng nếu code đi đúng đường cũ**: chuỗi thao tác durable khi replay phải khớp với các thao tác đã được ghi trong history. Đây là gốc của [luật deterministic](#determinism).
 - Vì history chỉ tăng, nên instance chạy rất nhiều vòng sẽ replay chậm dần: dùng [`ContinueAsNew`](#monitor) để bắt đầu lại với history rỗng.
 - `context.IsReplaying` cho biết đang replay hay chạy thật; logger tạo từ `CreateReplaySafeLogger` dựa vào đó để không in lặp log.
 
@@ -551,7 +499,7 @@ History sau lần chạy 1 (rút gọn)
 | Đừng viết trong orchestrator | Thay bằng | Vì sao |
 |---|---|---|
 | `DateTime.UtcNow` | `context.CurrentUtcDateTime` | giờ máy mỗi lần replay một khác; giờ của context lấy từ history |
-| `Guid.NewGuid()`, `Random` | `context.NewGuid()`, hoặc sinh trong activity | id phải giống nhau ở mọi lần replay |
+| `Guid.NewGuid()`, `Random` | `context.NewGuid()` cho GUID, activity cho số ngẫu nhiên | replay cần nhận lại cùng giá trị |
 | HTTP, DB, đọc file, đọc config thay đổi | `CallActivityAsync` | I/O chạy lại mỗi lần replay, và kết quả có thể khác |
 | `Task.Delay`, `Thread.Sleep` | `context.CreateTimer` | timer bền được ghi vào history, sống qua restart |
 | `Task.Run`, `ConfigureAwait(false)`, thread riêng | chỉ await task do context tạo | orchestrator chạy trên một thread do framework điều khiển |
@@ -678,7 +626,7 @@ flowchart TB
 
 - **Override** = thư có nội dung. Orchestrator chờ thư `"Review"` sau bước soạn nháp; user sửa nháp trên UI, API gửi bản đã sửa làm payload của event; orchestrator gửi bản đó thay cho bản của model.
 - **Redirect** (đổi mục tiêu giữa chừng): cách đơn giản nhất là **Terminate + start instance mới** với mục tiêu mới. Cách khó hơn: orchestrator kiểm tra thư `"Redirect"` giữa các bước (vòng lặp agent bên dưới).
-- **Pause chỉ có hiệu lực ở ranh giới activity**: activity đang chạy (một lời gọi model 40 giây) vẫn chạy xong, nên **kích thước activity = độ hạt của pause**. Instance đang Suspended hay đang chờ thư chỉ là vài dòng trong storage, **không tốn compute**.
+- **Suspend tạm ngừng xử lý instance khi runtime nhận lệnh.** Activity đã chạy có thể tiếp tục và hoàn thành. Vì vậy, pause một agent run vẫn có thể để lời gọi model đã bắt đầu chạy xong. [Microsoft Learn](https://learn.microsoft.com/en-us/azure/azure-functions/durable/durable-functions-instance-management)
 
 ```csharp
 string draft = await ctx.CallActivityAsync<string>("DraftEmail", ticket);
@@ -777,7 +725,7 @@ Bản thật không throw: nó trả một task chưa hoàn thành để orchest
 
 - **Vì history + replay lưu sẵn mọi bước**, nên state, retry có backoff, timer dài, trạng thái cho UI, pause/resume đều có sẵn; so với `Channel` + `BackgroundService` của PayoutHub (M4), mất process là mất việc đang làm dở, còn Durable thì chạy tiếp.
 - **Vì code được replay**, mỗi dev phải thuộc luật deterministic, deploy phải tính [versioning](#versioning), debug khó hơn (breakpoint dừng nhiều lần cho cùng một dòng).
-- **Vì backend Azure Storage poll queue và ghi table cho từng sự kiện**, chi phí storage transaction tăng theo số bước, kể cả lúc rảnh; throughput cao cần Netherite hoặc Durable Task Scheduler.
+- **Vì backend Azure Storage poll queue và ghi table cho từng sự kiện**, chi phí storage transaction tăng theo số bước, kể cả lúc rảnh; với throughput cao, đo tải thực tế rồi so sánh các backend. Netherite kết thúc hỗ trợ ngày 31/03/2028. [Microsoft Learn](https://learn.microsoft.com/en-us/azure/azure-functions/durable/durable-functions-storage-providers)
 - **Vì API gắn với Durable Task Framework**, đổi cloud nghĩa là viết lại orchestrator.
 
 **Khi nào không dùng:**
@@ -825,7 +773,7 @@ Cái giá của Durable, cũng suy ra từ replay: luật [deterministic](#deter
 ### Isolated worker và in-process khác nhau thế nào? <Badge type="warning" text="hay bị hỏi" /> {#isolated-vs-in-process}
 
 ::: tip Trả lời nhanh
-In-process: DLL của bạn chạy chung process với Functions host, phải dùng đúng version .NET host hỗ trợ. Isolated: code chạy ở process .NET riêng, nói chuyện với host qua gRPC; chọn version .NET tự do, có DI, middleware, `FunctionsApplication.CreateBuilder` như ASP.NET Core. In-process đã hết hỗ trợ ngày 10/11/2026. Xem [isolated worker](#isolated-worker).
+In-process: DLL của bạn chạy chung process với Functions host, phải dùng đúng version .NET host hỗ trợ. Isolated: code chạy ở process .NET riêng, nói chuyện với host qua gRPC; chọn phiên bản .NET được Azure Functions hỗ trợ, có DI, middleware, `FunctionsApplication.CreateBuilder` như ASP.NET Core. In-process đã hết hỗ trợ ngày 10/11/2026. Xem [isolated worker](#isolated-worker).
 :::
 
 ::: details Câu trả lời mẫu (English)
@@ -863,7 +811,7 @@ Event sourcing + replay. Mỗi `await` trên activity, timer, event được ghi
 ::: warning Bẫy & follow-up
 **"Vậy history có lớn mãi không?"**
 
-Có, nếu orchestrator lặp mãi. Dùng `ContinueAsNew` để bắt đầu lần mới với history rỗng; purge instance cũ. Xem [monitor](#monitor).
+Có, nếu orchestrator lặp mãi. Dùng `ContinueAsNew` để bắt đầu lượt thực thi mới với cùng instance ID và history mới. Xem [monitor](#monitor).
 
 **"Orchestrator chạy bao nhiêu lần?"**
 
@@ -873,13 +821,13 @@ Mỗi lần có message mới là một lần replay từ đầu, nên một dò
 ### Vì sao code orchestrator phải deterministic? <Badge type="warning" text="câu senior" /> {#why-deterministic}
 
 ::: tip Trả lời nhanh
-Vì orchestrator được replay nhiều lần và framework khớp lệnh `await` thứ n với sự kiện thứ n trong history. Giá trị đổi giữa các lần chạy (giờ máy, `Guid.NewGuid`, kết quả HTTP) làm code rẽ nhánh khác, history không khớp. Dùng `context.CurrentUtcDateTime`, `context.NewGuid()`, `context.CreateTimer`; mọi I/O vào activity. Xem [deterministic](#determinism).
+Vì orchestrator được replay nhiều lần và runtime đối chiếu các thao tác durable với history. Giá trị đổi giữa các lần chạy (giờ máy, `Guid.NewGuid`, kết quả HTTP) làm code rẽ nhánh khác, history không khớp. Dùng `context.CurrentUtcDateTime`, `context.NewGuid()`, `context.CreateTimer`; mọi I/O vào activity. Xem [deterministic](#determinism).
 :::
 
 ::: details Câu trả lời mẫu (English)
 - Replay re-executes the orchestrator from the start and matches each durable call against the recorded history, in order.
 - Anything that differs between runs breaks that: DateTime.UtcNow, Guid.NewGuid, random, direct HTTP or DB calls.
-- Replacements: context.CurrentUtcDateTime and context.NewGuid come from history; CreateTimer instead of Task.Delay.
+- Replacements: context.CurrentUtcDateTime and context.NewGuid provide replay-safe values; CreateTimer instead of Task.Delay.
 - All I/O goes into activities, which are normal code and run once per attempt, not on every replay.
 - The Durable analyzers package flags some violations at build time.
 :::
@@ -936,7 +884,7 @@ Pause/resume/stop là công tắc có sẵn; override/redirect là thư gửi v�
 ::: warning Bẫy & follow-up
 **"Pause có dừng ngay lời gọi model đang chạy không?"**
 
-Không. Suspend dừng orchestrator ở điểm `await` kế; activity đang chạy vẫn chạy xong. Muốn cắt nhanh hơn thì activity tự kiểm tra cờ huỷ giữa các chunk.
+Suspend tạm ngừng xử lý orchestration khi runtime nhận lệnh. Activity đang chạy vẫn có thể hoàn thành. Muốn cắt nhanh hơn thì activity tự kiểm tra cờ huỷ giữa các chunk.
 
 **"Terminate thì sao?"**
 
@@ -964,7 +912,7 @@ History là log kỹ thuật, có thể purge, không có danh tính người ra
 ::: warning Bẫy & follow-up
 **"Dùng `Task.Delay(48h)` được không?"**
 
-Không: không bền (restart là mất), giữ worker, phá determinism. Phải là durable timer.
+Dùng `context.CreateTimer`. Timer này được runtime theo dõi qua restart. `Task.Delay` tạo task ngoài cơ chế durable và vi phạm ràng buộc của orchestrator.
 
 **"Người duyệt bấm hai lần?"**
 
@@ -1091,7 +1039,7 @@ Thường an toàn cho instance đang chờ ở bước trước: các `await` c
 ## Tự kiểm tra {#self-check}
 
 ::: details 1. Orchestrator chờ webhook 24 giờ. Trong 24 giờ đó có thread nào bị giữ không? Function timeout 10 phút có cắt nó không?
-Không thread nào: sau khi ghi history, orchestrator bị unload; chỉ còn message trong queue và dòng trong table. Timeout không cắt vì mỗi lần chạy orchestrator chỉ vài mili giây; timeout chỉ áp cho từng lần chạy (và cho activity).
+Khoảng chờ durable không giữ thread và không tính vào function timeout. Timeout áp dụng cho từng lượt thực thi orchestrator và activity.
 :::
 
 ::: details 2. Vì sao orchestrator chạy lại từ đầu nhiều lần mà FakeBank không bị gọi nhiều lần?
@@ -1107,7 +1055,7 @@ Lần 1 schedule A. Lần replay lúc 12:01 rẽ sang B, nhưng history ghi A: k
 :::
 
 ::: details 5. Webhook của bank tới trước khi orchestrator chạy tới WaitForExternalEvent. Event có mất không?
-Không: event được lưu cho instance, `WaitForExternalEvent` sau đó nhận ngay. Nhưng nếu instance id sai hoặc instance chưa tồn tại thì không ai nhận, nên đặt instance id theo id nghiệp vụ.
+Nếu instance đã tồn tại, event đến sớm được đệm cho tới khi `WaitForExternalEvent` chờ đúng tên. Event gửi tới ID chưa tồn tại bị bỏ. Trong ví dụ, starter và webhook cùng dùng ID theo payout.
 :::
 
 ::: details 6. Thắng event duyệt nhưng quên cts.Cancel(). Hậu quả?
@@ -1119,7 +1067,7 @@ Lời gọi model chạy xong (activity không bị dừng). Orchestrator không
 :::
 
 ::: details 8. Agent chạy 500 vòng, mỗi vòng hai activity. Vì sao càng về sau mỗi bước càng chậm, và sửa thế nào?
-History khoảng vài nghìn sự kiện, mỗi lần chạy phải replay hết. `ContinueAsNew` mỗi N vòng với state tóm tắt để history về rỗng.
+History có thể lên vài nghìn sự kiện, làm mỗi lần replay toàn bộ tốn thêm thời gian. `ContinueAsNew` mỗi N vòng với state tóm tắt để history về rỗng.
 :::
 
 ::: details 9. Workflow duyệt 3 cấp: cấp 2 từ chối. Biến i thành bao nhiêu, và ai nhận thông báo tiếp theo?
