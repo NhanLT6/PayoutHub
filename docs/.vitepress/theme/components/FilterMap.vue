@@ -46,12 +46,7 @@ const mvcTags = [
 <template>
   <div class="fm">
     <div class="fm-scroll">
-      <svg
-        class="fm-svg"
-        viewBox="0 0 720 580"
-        role="img"
-        aria-label="Request đi qua khu middleware rồi vào toà nhà MVC qua 5 loại filter"
-      >
+      <svg class="fm-svg" viewBox="0 0 720 580" role="img" aria-label="Request đi qua khu middleware rồi vào toà nhà MVC qua 5 loại filter">
         <!-- Điểm xuất phát -->
         <rect class="env" x="22" y="78" width="80" height="44" rx="5" />
         <path class="env-flap" d="M22 78 l40 22 l40 -22" />
