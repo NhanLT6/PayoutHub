@@ -28,9 +28,12 @@ export interface Topic extends Leaf {
 export interface Stage {
   title: string
   icon: string
-  /** Ghim "Bạn đang ở đây": chặng nên học tiếp. */
-  here?: boolean
-  goal?: boolean
+  /** Ghim chữ vàng cạnh chặng, vd "Bắt đầu ở đây". */
+  pin?: string
+  /** Nhánh trọng tâm phỏng vấn: vẽ to hơn, màu riêng. */
+  focus?: 'design' | 'ai'
+  /** Một dòng dưới tên chặng: chặng này dùng để làm gì. */
+  note?: string
   topics: Topic[]
 }
 
@@ -224,7 +227,6 @@ export const stages: Stage[] = [
   {
     title: 'Dữ liệu',
     icon: 'lu:database',
-    here: true,
     topics: [
       {
         text: 'EF Core',
@@ -312,17 +314,6 @@ export const stages: Stage[] = [
           { text: 'Unit vs integration', icon: 'lu:test-tube-diagonal', status: 'todo' },
           { text: 'WebApplicationFactory', icon: 'lu:factory', status: 'todo' },
           { text: 'Testcontainers', icon: 'si:docker', status: 'todo' },
-        ],
-      },
-      {
-        text: 'AI trong app',
-        icon: 'lu:brain-circuit',
-        status: 'ok',
-        link: '/ai/llm-tools',
-        kids: [
-          { text: 'AI hay code', icon: 'lu:git-fork', status: 'ok', link: '/ai/llm-tools#ai-vs-code' },
-          { text: 'Tool calling', icon: 'lu:wrench', status: 'ok', link: '/ai/llm-tools#loop' },
-          { text: 'Eval', icon: 'lu:clipboard-check', status: 'ok', link: '/ai/llm-tools#testing' },
         ],
       },
     ],
@@ -441,12 +432,49 @@ export const stages: Stage[] = [
     ],
   },
   {
-    title: 'Bài toán senior',
-    icon: 'lu:mountain',
-    goal: true,
+    title: 'System design',
+    icon: 'lu:pencil-ruler',
+    focus: 'design',
+    pin: 'Bắt đầu ở đây',
+    note: 'Phỏng vấn đi từ trên xuống: một bài thiết kế, rồi xoáy vào từng khối, rồi tới kiến thức nền',
     topics: [
       {
-        text: 'Nhiều người chạm một thứ',
+        text: 'Khung làm một bài',
+        icon: 'lu:list-checks',
+        status: 'todo',
+        kids: [
+          { text: 'Hỏi yêu cầu, chốt phạm vi', icon: 'lu:message-circle-question', status: 'todo' },
+          { text: 'Ước lượng tải', icon: 'lu:calculator', status: 'todo' },
+          { text: 'API và data model', icon: 'lu:file-json', status: 'todo' },
+          { text: 'Sơ đồ, điểm nghẽn, trade-off', icon: 'lu:waypoints', status: 'todo' },
+        ],
+      },
+      {
+        text: 'Các khối xây dựng',
+        icon: 'lu:blocks',
+        status: 'todo',
+        kids: [
+          { text: 'Load balancer', icon: 'lu:split', status: 'todo' },
+          { text: 'Cache', icon: 'si:redis', status: 'todo', link: '/aspnet-core/questions#caching' },
+          { text: 'Queue', icon: 'lu:mail', status: 'weak', link: '/architecture/messaging' },
+          { text: 'DB replica, partition', icon: 'lu:copy-plus', status: 'todo' },
+          { text: 'CDN', icon: 'lu:globe', status: 'todo' },
+          { text: 'Rate limiter', icon: 'lu:hand', status: 'todo' },
+        ],
+      },
+      {
+        text: 'Bài mẫu',
+        icon: 'lu:drafting-compass',
+        status: 'todo',
+        kids: [
+          { text: 'Hệ thống payout', icon: 'lu:landmark', status: 'todo' },
+          { text: 'Flash sale', icon: 'lu:shopping-cart', status: 'todo' },
+          { text: 'Gửi thông báo cho triệu user', icon: 'lu:bell-ring', status: 'todo' },
+          { text: 'Talksum gấp 100 lần', icon: 'lu:mic', status: 'todo' },
+        ],
+      },
+      {
+        text: 'Xoáy: nhiều người chạm một thứ',
         icon: 'lu:users',
         status: 'weak',
         builds: 'chặng 3 và 6',
@@ -458,7 +486,7 @@ export const stages: Stage[] = [
         ],
       },
       {
-        text: 'Nhiều hơn sức chứa',
+        text: 'Xoáy: nhiều hơn sức chứa',
         icon: 'lu:gauge',
         status: 'todo',
         builds: 'chặng 3 và 6',
@@ -475,7 +503,7 @@ export const stages: Stage[] = [
         ],
       },
       {
-        text: 'Thứ khác có thể hỏng',
+        text: 'Xoáy: thứ khác có thể hỏng',
         icon: 'lu:unplug',
         status: 'weak',
         builds: 'chặng 2 và 6',
@@ -486,7 +514,7 @@ export const stages: Stage[] = [
         ],
       },
       {
-        text: 'Thay đổi khi đang chạy',
+        text: 'Xoáy: thay đổi khi đang chạy',
         icon: 'lu:refresh-ccw-dot',
         status: 'todo',
         builds: 'chặng 5',
@@ -496,12 +524,70 @@ export const stages: Stage[] = [
           { text: 'Migrate hệ cũ từng phần', icon: 'lu:route', status: 'ok', link: '/architecture/legacy-system' },
         ],
       },
+    ],
+  },
+  {
+    title: 'AI',
+    icon: 'lu:sparkles',
+    focus: 'ai',
+    note: 'Gần như buổi nào cũng hỏi: AI trong sản phẩm, và AI trong cách làm phần mềm',
+    topics: [
       {
-        text: 'System design',
-        icon: 'lu:pencil-ruler',
+        text: 'Chọn model',
+        icon: 'lu:scale',
         status: 'todo',
-        builds: 'tất cả',
-        kids: [{ text: 'Khung làm một bài thiết kế', icon: 'lu:list-checks', status: 'todo' }],
+        kids: [
+          { text: 'Thông minh, giá, độ trễ', icon: 'lu:triangle', status: 'todo' },
+          { text: 'Chia task cho model hợp', icon: 'lu:git-fork', status: 'todo' },
+          { text: 'Chi phí trên mỗi kết quả', icon: 'lu:receipt', status: 'todo' },
+        ],
+      },
+      {
+        text: 'AI trong sản phẩm',
+        icon: 'lu:brain-circuit',
+        status: 'ok',
+        link: '/ai/llm-tools',
+        kids: [
+          { text: 'AI hay code', icon: 'lu:git-fork', status: 'ok', link: '/ai/llm-tools#ai-vs-code' },
+          { text: 'Tool calling', icon: 'lu:wrench', status: 'ok', link: '/ai/llm-tools#loop' },
+          { text: 'RAG', icon: 'lu:file-search', status: 'todo' },
+          { text: 'Prompt injection', icon: 'lu:syringe', status: 'ok', link: '/ai/llm-tools#injection' },
+        ],
+      },
+      {
+        text: 'Giao việc cho agent viết code',
+        icon: 'lu:bot',
+        status: 'todo',
+        kids: [
+          { text: 'Mức tự động theo rủi ro', icon: 'lu:sliders-horizontal', status: 'todo' },
+          { text: 'Duyệt plan trước khi code', icon: 'lu:clipboard-list', status: 'todo' },
+          { text: 'Test, hook: pass hoặc fail', icon: 'lu:circle-check', status: 'todo' },
+          { text: 'Reviewer có context mới', icon: 'lu:eye', status: 'todo' },
+          { text: 'Agent không qua cổng production', icon: 'lu:octagon-x', status: 'todo' },
+        ],
+      },
+      {
+        text: 'Eval',
+        icon: 'lu:clipboard-check',
+        status: 'weak',
+        link: '/ai/llm-tools#testing',
+        kids: [
+          { text: '20–50 task từ lỗi thật', icon: 'lu:bug', status: 'todo' },
+          { text: 'Chấm kết quả, không chấm đường đi', icon: 'lu:flag', status: 'todo' },
+          { text: 'pass@k và pass^k', icon: 'lu:dices', status: 'todo' },
+          { text: 'Đọc transcript', icon: 'lu:scroll-text', status: 'todo' },
+        ],
+      },
+      {
+        text: 'Giữ hiểu biết về hệ thống',
+        icon: 'lu:map',
+        status: 'todo',
+        kids: [
+          { text: 'ADR: vì sao chọn vậy', icon: 'lu:file-text', status: 'todo' },
+          { text: 'Sơ đồ hệ thống luôn mới', icon: 'lu:network', status: 'todo' },
+          { text: 'Người chủ đọc đường găng', icon: 'lu:user-check', status: 'todo' },
+          { text: 'Rollout từng phần, rollback được', icon: 'lu:undo-2', status: 'todo' },
+        ],
       },
     ],
   },

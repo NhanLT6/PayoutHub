@@ -51,15 +51,18 @@ const count = (s: Status) =>
         v-for="(stage, si) in stages"
         :key="stage.title"
         class="rm-stage"
+        :class="stage.focus ? `focus focus-${stage.focus}` : ''"
         :id="`stage-${si + 1}`"
         :aria-label="stage.title"
       >
-        <div class="rm-node" :class="{ goal: stage.goal }">
-          <span class="rm-num">{{ stage.goal ? '★' : si + 1 }}</span>
+        <div v-if="stage.focus && !stages[si - 1]?.focus" class="rm-band">Trọng tâm phỏng vấn</div>
+        <div class="rm-node">
+          <span class="rm-num">{{ si + 1 }}</span>
           <span class="rm-sicon" v-html="svg(stage.icon, true)" />
           <h2 class="rm-stitle">{{ stage.title }}</h2>
-          <span v-if="stage.here" class="rm-pin">Bạn đang ở đây</span>
+          <span v-if="stage.pin" class="rm-pin">{{ stage.pin }}</span>
         </div>
+        <p v-if="stage.note" class="rm-note">{{ stage.note }}</p>
 
         <div class="rm-topics">
           <div v-for="(t, ti) in stage.topics" :key="t.text" class="rm-topic" :class="ti % 2 === 0 ? 'left' : 'right'">
@@ -169,8 +172,59 @@ const count = (s: Status) =>
   gap: 10px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
-.rm-node.goal {
-  background: var(--rm-goal);
+.rm-stage.focus {
+  padding: 0 16px 18px;
+  margin: 0 -16px 36px;
+  border-radius: 20px;
+  background: var(--rm-focus-bg);
+  border: 2px solid var(--rm-focus);
+}
+.focus-design {
+  --rm-focus: #e8590c;
+  --rm-focus-bg: rgba(232, 89, 12, 0.05);
+}
+.focus-ai {
+  --rm-focus: #0c8599;
+  --rm-focus-bg: rgba(12, 133, 153, 0.06);
+}
+.focus .rm-node {
+  background: var(--rm-focus);
+  width: 360px;
+  margin-top: -22px;
+}
+.focus .rm-num {
+  color: var(--rm-focus);
+}
+.focus .rm-topic::after {
+  border-top-color: var(--rm-focus);
+}
+.rm-band {
+  position: relative;
+  z-index: 2;
+  width: fit-content;
+  margin: -64px auto 46px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: var(--vp-c-bg);
+  border: 2px solid var(--rm-focus);
+  color: var(--rm-focus);
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.rm-note {
+  position: relative;
+  z-index: 2;
+  max-width: 520px;
+  margin: -6px auto 18px;
+  padding: 4px 10px;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--vp-c-text-2);
+  background: var(--vp-c-bg);
+  border-radius: 8px;
 }
 .rm-num {
   width: 30px;
@@ -185,9 +239,7 @@ const count = (s: Status) =>
   align-items: center;
   justify-content: center;
 }
-.goal .rm-num {
-  color: var(--rm-goal);
-}
+
 .rm-sicon :deep(svg) {
   width: 26px;
   height: 26px;

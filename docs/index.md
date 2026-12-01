@@ -9,8 +9,8 @@ hero:
   tagline: Đọc lộ trình từ trên xuống, chặng sau dựa trên chặng trước. Màu cho biết chỗ nào vững, chỗ nào hay sai, chỗ nào chưa học. Bấm một ô để tới trang học.
   actions:
     - theme: brand
-      text: "Đang ở: chặng 3, Dữ liệu"
-      link: "#stage-3"
+      text: "Bắt đầu: System design"
+      link: "#stage-7"
     - theme: alt
       text: Mục lục theo nhóm
       link: /reference/topics
