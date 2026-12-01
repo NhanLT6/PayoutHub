@@ -5,6 +5,7 @@ import FlowStep from './components/FlowStep.vue'
 import FlowToggleAll from './components/FlowToggleAll.vue'
 import Glossary from './components/Glossary.vue'
 import HomeToc from './components/HomeToc.vue'
+import RoadmapTree from './components/RoadmapTree.vue'
 import SecurityMap from './components/SecurityMap.vue'
 import Term from './components/Term.vue'
 import ThreadMap from './components/ThreadMap.vue'
@@ -23,6 +24,7 @@ export default {
     app.component('FlowToggleAll', FlowToggleAll)
     app.component('Glossary', Glossary)
     app.component('HomeToc', HomeToc)
+    app.component('RoadmapTree', RoadmapTree)
     app.component('SecurityMap', SecurityMap)
     app.component('T', Term)
     app.component('ThreadMap', ThreadMap)

@@ -6,11 +6,14 @@ markdownStyles: false
 hero:
   name: PayoutHub
   text: Học lại .NET bằng một backend thật
-  tagline: Học theo thứ tự 1 → 5. Mỗi trang là bài học kèm hình ở trên, câu phỏng vấn ở dưới; các chip nhỏ nhảy thẳng tới câu hay bị hỏi.
+  tagline: Đọc lộ trình từ trên xuống, chặng sau dựa trên chặng trước. Màu cho biết chỗ nào vững, chỗ nào hay sai, chỗ nào chưa học. Bấm một ô để tới trang học.
   actions:
     - theme: brand
-      text: "Đang học: M2"
-      link: /progress/plan#m2
+      text: "Đang ở: chặng 3, Dữ liệu"
+      link: "#stage-3"
+    - theme: alt
+      text: Mục lục theo nhóm
+      link: /reference/topics
     - theme: alt
       text: Learning log
       link: /progress/learning-log
@@ -19,4 +22,4 @@ hero:
       link: /reference/
 ---
 
-<HomeToc />
+<RoadmapTree />

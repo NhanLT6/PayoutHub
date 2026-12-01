@@ -110,6 +110,7 @@ export const sidebar: DefaultTheme.Sidebar = [
     text: 'Tra cứu',
     items: [
       { text: 'Mục lục câu hỏi', link: '/reference/' },
+      { text: 'Mục lục theo nhóm', link: '/reference/topics' },
       { text: 'Glossary', link: '/reference/glossary' },
     ],
   },
