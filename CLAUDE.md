@@ -29,6 +29,13 @@ Nhân có thể gõ tiếng Anh (đỡ đổi bộ gõ); vẫn trả lời tiế
 
 Nhân học bằng **suy luận từ hình**, không học thuộc danh sách. Khung dựa trên Diátaxis (loại "explanation": vì sao, liên hệ), nguyên tắc multimedia của Mayer (bỏ thứ thừa, chia đoạn, có tín hiệu dẫn mắt) và concreteness fading (cụ thể trước, trừu tượng sau). Trang mẫu: `aspnet-core/dependency-injection.md`.
 
+**Trang là bản tổng hợp cá nhân hoá, không phải bài tự nghĩ ra.** Nhân không muốn đọc tài liệu chung của từng công nghệ rồi tự ghép. Trang trên site làm thay việc đó:
+
+- **Khung lấy từ nguồn chính thức** (docs của Microsoft, Anthropic, tài liệu gốc của công nghệ), không lấy từ phỏng đoán. Ý Nhân đưa ra chỉ là ví dụ gợi mở: tìm xem nó thuộc chủ đề thật nào trong nguồn, xếp nó vào đó, và nói thẳng nếu ý đó sai hoặc lệch.
+- **Cá nhân hoá**: lọc theo thứ Nhân cần (hệ thống thật đã làm, chỗ yếu đã ghi), giải thích theo cách Nhân học (hình, suy luận "vì X nên Y"), link sang các trang và lá liên quan trên lộ trình ở home.
+- **Cuối trang có mục `## Nguồn {#sources}`**: link tới đúng trang gốc đã dùng. Khẳng định nào không có nguồn thì ghi rõ là nhận định.
+- Lộ trình ở home (`theme/roadmap/data.ts`) là nơi xếp chủ đề; trang mới phải gắn vào đúng lá trên đó.
+
 1. **Mở đầu = giới thiệu chủ đề**: nó là gì, giải quyết gì, trang đi qua những gì. Không nhắc lại mục lục bên phải.
    Ngay dưới là **bản đồ chủ đề**: một hình tổng quan **hơi hướng infographic** (advance organizer, dual coding): nhìn khoảng 30 giây là nhớ lại gần hết chủ đề, chỗ nào quên thì bấm xuống mục đó. Chỉ là tổng quan, không gom chữ và chi tiết vào đây; hình chi tiết nằm ở từng mục.
    - **Bố cục theo hình dạng thật của chủ đề, không ép thành luồng**: nhiều ý ngang hàng thì lưới ô (vd 4 tính chất OOP), hai bên đối lập thì đặt cạnh nhau, chỉ khi chủ đề thật sự là một đường đi (một request, một message) mới vẽ luồng.
