@@ -662,7 +662,7 @@ export const stages: Stage[] = [
           { text: 'Luật cứng: hook, deny rule', icon: 'lu:octagon-x', status: 'todo' },
           { text: 'Reviewer có context mới', icon: 'lu:eye', status: 'todo' },
           { text: 'Tự động theo rủi ro, người giữ cổng prod', icon: 'lu:door-closed', status: 'todo' },
-          { text: 'Vẫn có người hiểu hệ thống', icon: 'lu:user-check', status: 'todo' },
+          { text: 'Giao hết thì hiểu code kém đi', icon: 'lu:user-check', status: 'todo' },
         ],
       },
     ],
