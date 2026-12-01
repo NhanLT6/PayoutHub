@@ -55,7 +55,6 @@ const count = (s: Status) =>
         :id="`stage-${si + 1}`"
         :aria-label="stage.title"
       >
-        <div v-if="stage.focus && !stages[si - 1]?.focus" class="rm-band">Trọng tâm phỏng vấn</div>
         <div class="rm-node">
           <span class="rm-num">{{ si + 1 }}</span>
           <span class="rm-sicon" v-html="svg(stage.icon, true)" />
@@ -197,21 +196,6 @@ const count = (s: Status) =>
 }
 .focus .rm-topic::after {
   border-top-color: var(--rm-focus);
-}
-.rm-band {
-  position: relative;
-  z-index: 2;
-  width: fit-content;
-  margin: -64px auto 46px;
-  padding: 4px 14px;
-  border-radius: 999px;
-  background: var(--vp-c-bg);
-  border: 2px solid var(--rm-focus);
-  color: var(--rm-focus);
-  font-weight: 800;
-  font-size: 14px;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
 }
 .rm-note {
   position: relative;

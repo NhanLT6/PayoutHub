@@ -30,7 +30,7 @@ export interface Stage {
   icon: string
   /** Ghim chữ vàng cạnh chặng, vd "Bắt đầu ở đây". */
   pin?: string
-  /** Nhánh trọng tâm phỏng vấn: vẽ to hơn, màu riêng. */
+  /** Nhánh trọng tâm: vẽ khung màu riêng. */
   focus?: 'design' | 'ai'
   /** Một dòng dưới tên chặng: chặng này dùng để làm gì. */
   note?: string
@@ -436,7 +436,7 @@ export const stages: Stage[] = [
     icon: 'lu:pencil-ruler',
     focus: 'design',
     pin: 'Bắt đầu ở đây',
-    note: 'Phỏng vấn đi từ trên xuống: một bài thiết kế, rồi xoáy vào từng khối, rồi tới kiến thức nền',
+    note: 'Ghép các khối ở chặng trên thành một hệ thống, rồi đào vào từng điểm nghẽn',
     topics: [
       {
         text: 'Khung làm một bài',
@@ -530,7 +530,7 @@ export const stages: Stage[] = [
     title: 'AI',
     icon: 'lu:sparkles',
     focus: 'ai',
-    note: 'Gần như buổi nào cũng hỏi: AI trong sản phẩm, và AI trong cách làm phần mềm',
+    note: 'AI trong sản phẩm và trong cách làm phần mềm: chọn gì, kiểm soát thế nào, tốn bao nhiêu',
     topics: [
       {
         text: 'Chọn model',
