@@ -233,6 +233,22 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [Hệ thống của bạn có điểm yếu kiến trúc nào, và bạn sẽ cải thiện gì trước?](/architecture/legacy-system#legacy-weaknesses)
 - [Migrate một hệ thống WebForms nhiều host lên .NET 10: bắt đầu từ đâu?](/architecture/legacy-system#legacy-migration-start)
 
+## System design
+
+### [Khung làm một bài](/system-design/framework#interview)
+
+- ["Thiết kế hệ thống X": bạn bắt đầu thế nào?](/system-design/framework#how-to-start)
+- [Vì sao phải ước lượng tải?](/system-design/framework#why-estimate)
+- [Làm sao bảo đảm không trả tiền hai lần?](/system-design/framework#no-double-payout)
+- [Sao không dùng microservices, Kafka ngay từ đầu?](/system-design/framework#why-not-start-complex)
+
+### [Flash sale: kho còn 1](/system-design/flash-sale#interview)
+
+- [Kho còn 1, 1.000 người bấm Mua cùng lúc](/system-design/flash-sale#flash-sale-oversell)
+- [Sao không dùng RowVersion như khi hai người sửa một record?](/system-design/flash-sale#optimistic-hot-row)
+- [Đưa tồn kho lên Redis được không?](/system-design/flash-sale#redis-stock)
+- [Làm sao để hệ thống không sập lúc 12:00?](/system-design/flash-sale#flash-sale-spike)
+
 ## Web & sản phẩm
 
 ### [SEO](/web/seo#interview)

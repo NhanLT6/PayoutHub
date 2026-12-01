@@ -329,6 +329,30 @@ const groups: Group[] = [
     ],
   },
   {
+    title: 'System design',
+    hint: 'Từ đề bài tới thiết kế, rồi đào vào từng điểm nghẽn',
+    pages: [
+      {
+        text: 'Khung làm một bài',
+        desc: 'Hỏi yêu cầu, ước lượng tải, API và data model, sơ đồ, đào sâu, trade-off theo năm trụ, ADR.',
+        link: '/system-design/framework',
+        q: [
+          { text: 'Bắt đầu thế nào', link: '/system-design/framework#how-to-start' },
+          { text: 'Không trả tiền 2 lần', link: '/system-design/framework#no-double-payout' },
+        ],
+      },
+      {
+        text: 'Flash sale: kho còn 1',
+        desc: 'Cái thang phương án: update có điều kiện, optimistic, khoá dòng, giữ hàng, queue, Redis.',
+        link: '/system-design/flash-sale',
+        q: [
+          { text: 'Không bán quá', link: '/system-design/flash-sale#flash-sale-oversell' },
+          { text: 'Sao không RowVersion', link: '/system-design/flash-sale#optimistic-hot-row' },
+        ],
+      },
+    ],
+  },
+  {
     title: 'Web & sản phẩm',
     hint: 'Để sản phẩm được tìm thấy',
     pages: [

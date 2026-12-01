@@ -76,6 +76,14 @@ export const sidebar: DefaultTheme.Sidebar = [
     ],
   },
   {
+    text: 'System design',
+    collapsed: false,
+    items: [
+      { text: 'Khung làm một bài', link: '/system-design/framework' },
+      { text: 'Flash sale: kho còn 1', link: '/system-design/flash-sale' },
+    ],
+  },
+  {
     text: '6 · Web & sản phẩm',
     collapsed: false,
     items: [

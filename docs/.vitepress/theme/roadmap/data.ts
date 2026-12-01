@@ -288,7 +288,12 @@ export const stages: Stage[] = [
           { text: 'Tất cả hoặc không gì', icon: 'lu:undo-2', status: 'todo' },
           { text: 'Isolation level', icon: 'lu:eye-off', status: 'todo' },
           { text: 'Optimistic vs pessimistic', icon: 'lu:users', status: 'todo' },
-          { text: 'UPDATE ... WHERE nguyên tử', icon: 'lu:atom', status: 'todo' },
+          {
+            text: 'UPDATE ... WHERE nguyên tử',
+            link: '/system-design/flash-sale#rung-atomic',
+            icon: 'lu:atom',
+            status: 'todo',
+          },
           { text: 'Deadlock trong SQL', icon: 'lu:lock', status: 'todo' },
         ],
       },
@@ -506,6 +511,7 @@ export const stages: Stage[] = [
     topics: [
       {
         text: 'Khung làm một bài',
+        link: '/system-design/framework',
         icon: 'lu:list-checks',
         status: 'todo',
         kids: [
@@ -572,7 +578,7 @@ export const stages: Stage[] = [
         status: 'todo',
         kids: [
           { text: 'Hệ thống payout', icon: 'lu:landmark', status: 'todo' },
-          { text: 'Flash sale', icon: 'lu:shopping-cart', status: 'todo' },
+          { text: 'Flash sale', link: '/system-design/flash-sale', icon: 'lu:shopping-cart', status: 'todo' },
           { text: 'Gửi thông báo cho triệu user', icon: 'lu:bell-ring', status: 'todo' },
           { text: 'Talksum gấp 100 lần', icon: 'lu:mic', status: 'todo' },
         ],
@@ -589,7 +595,12 @@ export const stages: Stage[] = [
             status: 'weak',
             link: '/data/ef-core#concurrency',
           },
-          { text: 'Kho còn 1, 1000 người mua · update nguyên tử', icon: 'lu:shopping-cart', status: 'todo' },
+          {
+            text: 'Kho còn 1, 1000 người mua · update nguyên tử',
+            link: '/system-design/flash-sale',
+            icon: 'lu:shopping-cart',
+            status: 'todo',
+          },
           {
             text: 'Bấm 2 lần, trả tiền 2 lần · idempotency',
             icon: 'lu:mouse-pointer-click',
