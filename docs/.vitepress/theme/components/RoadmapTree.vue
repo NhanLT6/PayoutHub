@@ -2,7 +2,7 @@
 // Lộ trình trên trang home: một trục dọc các chặng, mỗi chặng rẽ trái/phải thành chủ đề, mỗi chủ đề có nhánh con.
 // Dữ liệu và trạng thái nằm ở theme/roadmap/data.ts.
 import { withBase } from 'vitepress'
-import { stages, type Status } from '../roadmap/data'
+import { stages, type Status, type Topic } from '../roadmap/data'
 import { icons } from '../roadmap/icons'
 
 // Màu thương hiệu cho logo. Logo màu đen (Kafka, JWT) dùng màu chữ để vẫn thấy ở dark mode.
@@ -32,6 +32,13 @@ function svg(key: string, onDark = false) {
     return `<svg viewBox="0 0 24 24" fill="${fill}" aria-hidden="true">${inner}</svg>`
   }
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`
+}
+
+// Trạng thái chủ đề suy ra từ nhánh con: có nhánh hay sai thì đỏ, xong hết thì xanh, còn lại là chưa xong.
+function ts(t: Topic): Status {
+  if (!t.kids.length) return t.status
+  if (t.kids.some((k) => k.status === 'weak')) return 'weak'
+  return t.kids.every((k) => k.status === 'ok') ? 'ok' : 'todo'
 }
 
 const count = (s: Status) =>
@@ -69,12 +76,12 @@ const count = (s: Status) =>
               :is="t.link ? 'a' : 'div'"
               :href="t.link ? withBase(t.link) : undefined"
               class="rm-card"
-              :class="[`st-${t.status}`, { nolink: !t.link }]"
-              :title="label[t.status]"
+              :class="[`st-${ts(t)}`, { nolink: !t.link }]"
+              :title="label[ts(t)]"
             >
               <span class="rm-icon" v-html="svg(t.icon)" />
               <span class="rm-text">{{ t.text }}</span>
-              <b class="rm-mark">{{ mark[t.status] }}</b>
+              <b class="rm-mark">{{ mark[ts(t)] }}</b>
             </component>
             <div v-if="t.builds" class="rm-builds">↑ dựa trên {{ t.builds }}</div>
             <div v-if="t.kids.length" class="rm-kids">

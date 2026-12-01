@@ -1,7 +1,8 @@
 // Dữ liệu lộ trình trên trang home (RoadmapTree.vue).
 // Đọc từ trên xuống: mỗi chặng dựa trên chặng trước. Chặng -> chủ đề -> nhánh con.
 //
-// Đổi trạng thái học: sửa `status` của đúng dòng ('ok' | 'weak' | 'todo').
+// Đổi trạng thái học: sửa `status` của đúng nhánh con ('ok' | 'weak' | 'todo').
+// Chủ đề có nhánh con thì trạng thái tự suy ra từ nhánh con (RoadmapTree.vue), `status` của chủ đề bị bỏ qua.
 //   ok   = đã học, khá vững
 //   weak = đã học nhưng hay sai (lấy từ "Chỗ yếu" trong learning log và câu hỏi lại ở roadmap)
 //   todo = chưa học
@@ -57,6 +58,7 @@ export const stages: Stage[] = [
             status: 'weak',
             link: '/dotnet/modern-csharp#primary-ctor',
           },
+          { text: 'Tiền và thời gian: decimal, DateTimeOffset', icon: 'lu:clock-4', status: 'todo' },
         ],
       },
       {
@@ -95,7 +97,14 @@ export const stages: Stage[] = [
           { text: 'await trả thread về pool', icon: 'lu:hourglass', status: 'weak', link: '/runtime/async-flow' },
           { text: '.Result: deadlock, starvation', icon: 'lu:lock', status: 'weak', link: '/runtime/async#deadlock' },
           { text: 'Task.WhenAll', icon: 'lu:git-merge', status: 'weak', link: '/runtime/async#async-exceptions' },
-          { text: 'Race condition, lock', icon: 'lu:swords', status: 'todo', link: '/runtime/async#thread-safety' },
+          {
+            text: 'Race condition: lock, SemaphoreSlim, Concurrent*',
+            icon: 'lu:swords',
+            status: 'todo',
+            link: '/runtime/async#thread-safety',
+          },
+          { text: 'CancellationToken', icon: 'lu:circle-stop', status: 'todo', link: '/runtime/async#cancellation' },
+          { text: 'Channel: producer, consumer', icon: 'lu:arrow-right-to-line', status: 'todo' },
         ],
       },
       {
@@ -111,6 +120,12 @@ export const stages: Stage[] = [
             link: '/dotnet/framework-vs-core#framework-vs-core',
           },
           { text: 'Kestrel, config', icon: 'lu:settings', status: 'ok', link: '/dotnet/framework-vs-core#kestrel' },
+          {
+            text: 'HTTP cache, ETag, CORS',
+            icon: 'lu:arrow-left-right',
+            status: 'todo',
+            link: '/aspnet-core/middleware#routing',
+          },
         ],
       },
     ],
@@ -165,6 +180,18 @@ export const stages: Stage[] = [
             link: '/aspnet-core/authentication-jwt',
           },
           { text: 'Authorization', icon: 'lu:shield-check', status: 'ok', link: '/aspnet-core/authorization' },
+          {
+            text: 'OAuth2, OIDC, Entra ID',
+            icon: 'lu:id-card',
+            status: 'weak',
+            link: '/aspnet-core/authentication-jwt#entra-apim',
+          },
+          {
+            text: 'OWASP API Top 10',
+            icon: 'lu:bug',
+            status: 'ok',
+            link: '/aspnet-core/api-security#owasp-api-top-10',
+          },
           { text: 'Một request qua 13 trạm', icon: 'lu:lock', status: 'ok', link: '/aspnet-core/api-security' },
           { text: 'Rate limiting', icon: 'lu:hand', status: 'todo' },
         ],
@@ -219,6 +246,8 @@ export const stages: Stage[] = [
             status: 'weak',
             link: '/aspnet-core/questions#background-service',
           },
+          { text: 'Job định kỳ: Hangfire, Quartz', icon: 'lu:calendar-clock', status: 'todo' },
+          { text: 'Webhook: ký HMAC, retry', icon: 'lu:webhook', status: 'todo' },
           { text: 'Health check', icon: 'lu:heart-pulse', status: 'ok', link: '/aspnet-core/health-checks' },
         ],
       },
@@ -260,6 +289,7 @@ export const stages: Stage[] = [
           { text: 'Isolation level', icon: 'lu:eye-off', status: 'todo' },
           { text: 'Optimistic vs pessimistic', icon: 'lu:users', status: 'todo' },
           { text: 'UPDATE ... WHERE nguyên tử', icon: 'lu:atom', status: 'todo' },
+          { text: 'Deadlock trong SQL', icon: 'lu:lock', status: 'todo' },
         ],
       },
       {
@@ -270,6 +300,22 @@ export const stages: Stage[] = [
         kids: [
           { text: 'In-memory vs distributed', icon: 'lu:memory-stick', status: 'todo' },
           { text: 'Hết hạn, invalidation', icon: 'lu:calendar-x', status: 'todo' },
+        ],
+      },
+      {
+        text: 'Dữ liệu nghiệp vụ nhạy cảm',
+        icon: 'lu:shield-half',
+        status: 'todo',
+        kids: [
+          { text: 'Multi-tenancy: tách dữ liệu khách', icon: 'lu:building-2', status: 'todo' },
+          { text: 'Tiền: sổ cái, đối soát', icon: 'lu:book-open-check', status: 'todo' },
+          {
+            text: 'PII, GDPR, mã hoá',
+            icon: 'lu:eye-off',
+            status: 'todo',
+            link: '/aspnet-core/api-security#data-security',
+          },
+          { text: 'Audit log', icon: 'lu:scroll-text', status: 'todo' },
         ],
       },
       {
@@ -340,6 +386,7 @@ export const stages: Stage[] = [
           { text: 'Deploy, secret theo môi trường', icon: 'lu:key-round', status: 'todo' },
           { text: 'Rolling, blue-green', icon: 'lu:arrow-right-left', status: 'todo' },
           { text: 'Feature flag', icon: 'lu:flag', status: 'todo' },
+          { text: 'Hạ tầng bằng code: Bicep, Terraform', icon: 'lu:file-code', status: 'todo' },
         ],
       },
       {
@@ -350,6 +397,7 @@ export const stages: Stage[] = [
         kids: [
           { text: 'Functions, Durable', icon: 'lu:zap', status: 'ok', link: '/azure/durable-functions' },
           { text: 'App Service, Key Vault', icon: 'lu:vault', status: 'todo' },
+          { text: 'Chọn dịch vụ: Service Bus, Event Grid, Container Apps', icon: 'lu:list-tree', status: 'todo' },
         ],
       },
       {
@@ -359,6 +407,8 @@ export const stages: Stage[] = [
         kids: [
           { text: 'Log, metric, trace', icon: 'lu:activity', status: 'todo' },
           { text: 'Alert, dashboard', icon: 'lu:bell-ring', status: 'todo' },
+          { text: 'SLO, error budget', icon: 'lu:target', status: 'todo' },
+          { text: 'Profiling, load test', icon: 'lu:flame', status: 'todo' },
         ],
       },
     ],
@@ -424,6 +474,22 @@ export const stages: Stage[] = [
         ],
       },
       {
+        text: 'Nhất quán phân tán',
+        icon: 'lu:scale',
+        status: 'todo',
+        kids: [
+          { text: 'CAP, PACELC', icon: 'lu:triangle', status: 'todo' },
+          { text: 'Strong hay eventual consistency', icon: 'lu:clock-arrow-up', status: 'todo' },
+          { text: '2PC hay saga', icon: 'lu:git-branch', status: 'weak', link: '/architecture/messaging#saga' },
+          {
+            text: 'Exactly-once không có thật',
+            icon: 'lu:copy-x',
+            status: 'weak',
+            link: '/architecture/messaging#at-least-once',
+          },
+        ],
+      },
+      {
         text: 'Hạ tầng',
         icon: 'si:kubernetes',
         status: 'todo',
@@ -436,7 +502,7 @@ export const stages: Stage[] = [
     icon: 'lu:pencil-ruler',
     focus: 'design',
     pin: 'Bắt đầu ở đây',
-    note: 'Ghép các khối ở chặng trên thành một hệ thống, rồi đào vào từng điểm nghẽn. Khung theo Azure Architecture Center',
+    note: 'Ghép các khối ở chặng trên thành một hệ thống, rồi đào vào từng điểm nghẽn. Kiến thức theo Azure Architecture Center; cách làm bài là khung chung',
     topics: [
       {
         text: 'Khung làm một bài',
@@ -447,6 +513,7 @@ export const stages: Stage[] = [
           { text: 'Ước lượng tải', icon: 'lu:calculator', status: 'todo' },
           { text: 'API và data model', icon: 'lu:file-json', status: 'todo' },
           { text: 'Sơ đồ, đào sâu, trade-off', icon: 'lu:waypoints', status: 'todo' },
+          { text: 'Ghi quyết định: ADR', icon: 'lu:file-text', status: 'todo' },
         ],
       },
       {
@@ -470,6 +537,8 @@ export const stages: Stage[] = [
           { text: 'Web-Queue-Worker', icon: 'lu:mails', status: 'todo' },
           { text: 'Microservices', icon: 'lu:boxes', status: 'ok', link: '/architecture/microservices' },
           { text: 'Event-driven', icon: 'lu:radio-tower', status: 'todo' },
+          { text: 'CQRS', icon: 'lu:split', status: 'todo' },
+          { text: 'Event sourcing', icon: 'lu:history', status: 'todo' },
         ],
       },
       {
@@ -491,7 +560,8 @@ export const stages: Stage[] = [
           { text: 'Load balancer', icon: 'lu:split', status: 'todo' },
           { text: 'Cache', icon: 'si:redis', status: 'todo', link: '/aspnet-core/questions#caching' },
           { text: 'Queue', icon: 'lu:mail', status: 'weak', link: '/architecture/messaging' },
-          { text: 'DB replica, sharding', icon: 'lu:copy-plus', status: 'todo' },
+          { text: 'DB replica', icon: 'lu:copy-plus', status: 'todo' },
+          { text: 'Sharding, chọn shard key', icon: 'lu:table-2', status: 'todo' },
           { text: 'CDN', icon: 'lu:globe', status: 'todo' },
           { text: 'Rate limiter', icon: 'lu:hand', status: 'todo' },
         ],
@@ -613,6 +683,7 @@ export const stages: Stage[] = [
         kids: [
           { text: 'Context rot, attention budget', icon: 'lu:battery-low', status: 'todo' },
           { text: 'Lấy dữ liệu đúng lúc (RAG, search)', icon: 'lu:file-search', status: 'todo' },
+          { text: 'Embedding, vector store', icon: 'lu:orbit', status: 'todo' },
           { text: 'Compaction, ghi chú, sub-agent', icon: 'lu:minimize-2', status: 'todo' },
         ],
       },
@@ -626,6 +697,7 @@ export const stages: Stage[] = [
           { text: 'Schema chặt, server vẫn kiểm', icon: 'lu:shield-check', status: 'ok', link: '/ai/llm-tools#schema' },
           { text: 'Trả về gọn, tiết kiệm token', icon: 'lu:minimize-2', status: 'todo' },
           { text: 'Prompt injection', icon: 'lu:syringe', status: 'ok', link: '/ai/llm-tools#injection' },
+          { text: 'MCP: chuẩn nối tool', icon: 'lu:plug-zap', status: 'todo' },
         ],
       },
       {
@@ -638,6 +710,18 @@ export const stages: Stage[] = [
           { text: 'Chấm bằng code, model, người', icon: 'lu:scale', status: 'todo' },
           { text: 'pass@k và pass^k', icon: 'lu:dices', status: 'todo' },
           { text: 'Đọc transcript', icon: 'lu:scroll-text', status: 'todo' },
+        ],
+      },
+      {
+        text: 'AI trong .NET',
+        icon: 'si:dotnet',
+        status: 'todo',
+        kids: [
+          { text: 'Microsoft.Extensions.AI', icon: 'lu:package', status: 'todo' },
+          { text: 'Structured output, streaming', icon: 'lu:braces', status: 'todo' },
+          { text: 'Lọc PII trước khi gửi', icon: 'lu:eye-off', status: 'todo' },
+          { text: 'Rate limit, fallback provider', icon: 'lu:life-buoy', status: 'todo' },
+          { text: 'Trace lời gọi LLM', icon: 'lu:activity', status: 'todo' },
         ],
       },
       {
