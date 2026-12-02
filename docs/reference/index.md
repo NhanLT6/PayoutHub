@@ -294,6 +294,12 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 
 ## AI trong app
 
+### [Workflow hay agent](/ai/agents#interview)
+
+- [Khi nào workflow đủ, khi nào cần agent?](/ai/agents#workflow-vs-agent)
+- [Parallelization khác orchestrator-workers ở đâu?](/ai/agents#parallel-vs-orchestrator)
+- [Khi nào framework đáng dùng?](/ai/agents#framework-or-direct)
+
 ### [Thiết kế tool cho LLM](/ai/llm-tools#interview)
 
 - [Thêm function calling cho chatbot: làm sao để an toàn?](/ai/llm-tools#secure-tools)

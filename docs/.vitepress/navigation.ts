@@ -105,7 +105,10 @@ export const sidebar: DefaultTheme.Sidebar = [
   {
     text: '8 · AI trong app',
     collapsed: false,
-    items: [{ text: 'Thiết kế tool cho LLM', link: '/ai/llm-tools' }],
+    items: [
+      { text: 'Workflow hay agent', link: '/ai/agents' },
+      { text: 'Thiết kế tool cho LLM', link: '/ai/llm-tools' },
+    ],
   },
   {
     text: '9 · Azure',

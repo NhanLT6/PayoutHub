@@ -424,8 +424,17 @@ const groups: Group[] = [
   },
   {
     title: 'AI trong app',
-    hint: 'Function calling an toàn',
+    hint: 'Workflow, agent và function calling',
     pages: [
+      {
+        text: 'Workflow hay agent',
+        desc: 'Trợ lý tra cứu affiliate và merchant, từ một lượt gọi đến workflow rồi agent.',
+        link: '/ai/agents',
+        q: [
+          { text: 'Khi nào cần agent?', link: '/ai/agents#workflow-vs-agent' },
+          { text: 'Chạy song song hay chia việc?', link: '/ai/agents#parallel-vs-orchestrator' },
+        ],
+      },
       {
         text: 'Thiết kế tool cho LLM',
         desc: 'Vòng lặp tool có trần, scope do server gán, schema chặt, lỗi là dữ liệu, description, prompt injection, eval.',

@@ -711,11 +711,27 @@ export const stages: Stage[] = [
         text: 'Workflow hay agent',
         icon: 'lu:route',
         status: 'todo',
+        link: '/ai/agents',
         kids: [
-          { text: 'Bắt đầu bằng cách đơn giản nhất', icon: 'lu:feather', status: 'todo' },
-          { text: 'Workflow: chain, route, chạy song song', icon: 'lu:workflow', status: 'todo' },
-          { text: 'Orchestrator, evaluator', icon: 'lu:network', status: 'todo' },
-          { text: 'Agent: LLM + tool trong vòng lặp', icon: 'lu:repeat', status: 'ok', link: '/ai/llm-tools#loop' },
+          {
+            text: 'Bắt đầu bằng cách đơn giản nhất',
+            icon: 'lu:feather',
+            status: 'todo',
+            link: '/ai/agents#single-call',
+          },
+          {
+            text: 'Workflow: chain, route, chạy song song',
+            icon: 'lu:workflow',
+            status: 'todo',
+            link: '/ai/agents#workflows',
+          },
+          {
+            text: 'Orchestrator, evaluator',
+            icon: 'lu:network',
+            status: 'todo',
+            link: '/ai/agents#orchestrator-workers',
+          },
+          { text: 'Agent: LLM + tool trong vòng lặp', icon: 'lu:repeat', status: 'ok', link: '/ai/agents#agent-loop' },
         ],
       },
       {
