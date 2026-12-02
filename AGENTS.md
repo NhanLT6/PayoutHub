@@ -34,6 +34,8 @@ Theo đúng thứ tự trong `CLAUDE.md` > "Cách viết một trang chủ đề
 
 Độ dài mục tiêu: 300–500 dòng markdown, kể cả hình. Hình nhiều hơn chữ.
 
+Giọng văn: câu ngắn, tự nhiên như người giải thích cho đồng nghiệp. Tránh câu dài nhiều mệnh đề kiểu văn dịch, và tránh rào đón ở mọi câu (điều kiện chỉ ghi khi nó đổi kết quả). Mỗi ô trong bản đồ chủ đề phải gợi một cơ chế khác nhau, không lặp ý của ô khác.
+
 ## 4. Luật cứng (vi phạm là bị trả lại)
 
 - **Không nêu tên công ty, khách hàng, nơi Nhân từng làm.** Dùng "công ty hiện tại", "một hệ thống back-office".
@@ -79,6 +81,7 @@ Rồi tự rà theo bảng này, ghi kết quả vào mô tả commit:
 ## 7. Git
 
 - Làm trên branch **`codex/roadmap-pages`**, tạo từ `claude/project-thread-mg0hm9` (`git fetch origin claude/project-thread-mg0hm9 && git checkout -b codex/roadmap-pages FETCH_HEAD`).
+- Có thể được giao **hai trang một lần**: làm xong trọn trang thứ nhất (gắn site, kiểm tra, commit) rồi mới sang trang thứ hai.
 - **Một commit cho một trang**, message dạng `docs: <chủ đề>` và liệt kê nguồn chính.
 - Push branch đó. **Không merge vào `main`, không push vào branch của Claude.** Claude review rồi tự đưa vào.
 
@@ -86,7 +89,7 @@ Rồi tự rà theo bảng này, ghi kết quả vào mô tả commit:
 
 Chỉ làm những trang dưới đây. Các trang cần chuyện thật hoặc phán đoán riêng của Nhân (giao việc code cho agent, bài mẫu payout, Talksum gấp 100 lần, các mục "Nói thế nào") để Claude viết.
 
-### Trang 1. Transaction và lock: `docs/data/transactions.md`
+### Trang 1. Transaction và lock: `docs/data/transactions.md` (XONG, đã review)
 
 - **Lá trên cây:** chặng 3 > "Transaction & lock" (cả 5 nhánh con).
 - **Vì sao trước:** trang flash sale dựa vào nó ở bậc 1 và bậc 3 mà chưa có chỗ giải thích gốc.
