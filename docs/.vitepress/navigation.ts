@@ -60,6 +60,7 @@ export const sidebar: DefaultTheme.Sidebar = [
     items: [
       { text: 'EF Core: query, tracking, concurrency', link: '/data/ef-core' },
       { text: 'SQL chậm và index', link: '/data/sql-performance' },
+      { text: 'Transaction và lock', link: '/data/transactions' },
       { text: 'LINQ to SQL vs EF Core', link: '/data/linq-to-sql' },
       { text: 'Semantic layer: sinh SQL thống kê', link: '/data/semantic-layer' },
     ],

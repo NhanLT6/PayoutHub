@@ -184,6 +184,13 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [Sao không index hết các cột cho nhanh?](/data/sql-performance#too-many-indexes)
 - [Vì sao `WHERE YEAR(CheckIn) = 2026` chậm?](/data/sql-performance#sargable-question)
 
+### [Transaction và lock](/data/transactions#interview)
+
+- [SaveChanges đã atomic, vì sao vẫn có hai lần duyệt?](/data/transactions#why-double-approval)
+- [READ COMMITTED giữ được gì khi bật RCSI?](/data/transactions#read-committed-vs-rcsi)
+- [Khi nào check version, khi nào dùng UPDLOCK?](/data/transactions#choose-concurrency-control)
+- [Vì sao UPDLOCK tránh vòng chờ S sang X?](/data/transactions#why-updlock)
+
 ### [LINQ to SQL vs EF Core](/data/linq-to-sql#interview)
 
 - ["Hệ thống bạn dùng ORM gì?" Giới thiệu LINQ to SQL cho người chưa nghe tên](/data/linq-to-sql#what-is-linq-to-sql)

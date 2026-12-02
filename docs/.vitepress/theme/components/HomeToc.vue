@@ -254,6 +254,15 @@ const groups: Group[] = [
         ],
       },
       {
+        text: 'Transaction và lock',
+        desc: 'Hai người cùng duyệt payout: ranh giới commit, isolation, UPDATE có điều kiện và vòng chờ lock.',
+        link: '/data/transactions',
+        q: [
+          { text: 'Vì sao duyệt hai lần?', link: '/data/transactions#why-double-approval' },
+          { text: 'Vì sao dùng UPDLOCK?', link: '/data/transactions#why-updlock' },
+        ],
+      },
+      {
         text: 'LINQ to SQL vs EF Core',
         desc: 'ORM trước EF: .dbml, DataContext, lazy loading bật sẵn, concurrency kiểm mọi cột, và chỗ vỡ khi lên EF Core.',
         link: '/data/linq-to-sql',

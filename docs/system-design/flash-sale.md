@@ -70,7 +70,7 @@ Từ nguyên lý trên suy ra:
 
 - **Cùng gốc với "hai người sửa một record"** ở [EF Core: lost update](/data/ef-core#concurrency): đều là đọc, sửa trong RAM, ghi đè. Nếu code ghi `SET Stock = Stock - 1` mà không có điều kiện thì không mất update nữa, nhưng kho xuống **-1**: vẫn bán quá.
 - **Nhưng cần câu trả lời khác.** Sửa payout thì hai người cùng bấm là chuyện hiếm, một người nhận lỗi rồi tải lại là xong. Flash sale thì xung đột **là trạng thái bình thường**: 1.000 request cùng nhắm vào **một dòng** (gọi là *hot row*). Cách nào coi xung đột là ngoại lệ sẽ hỏng đúng ở đây, xem [bậc 2](#rung-optimistic).
-- **Bọc trong transaction không tự chữa.** Ở READ COMMITTED (mặc định của SQL Server), hai transaction vẫn cùng đọc 1; xem [transaction và concurrency](/data/ef-core#transaction-vs-concurrency).
+- **Bọc trong transaction không tự chữa.** Ở READ COMMITTED (mặc định của SQL Server), hai transaction vẫn cùng đọc 1; xem [vì sao transaction vẫn cho hai người duyệt](/data/transactions#why-double-approval).
 
 ## 2. Cái thang phương án {#ladder}
 
@@ -220,7 +220,7 @@ COMMIT;
 
 Với EF Core: mở `BeginTransactionAsync`, đọc bằng `db.Products.FromSql($"SELECT * FROM Products WITH (UPDLOCK, ROWLOCK) WHERE Id = {id}")`, rồi sửa và `SaveChanges` như thường. PostgreSQL dùng `SELECT ... FOR UPDATE`.
 
-- **Vì sao `UPDLOCK` chứ không phải đọc thường rồi update:** nếu hai transaction cùng giữ khoá đọc (S) rồi cùng xin nâng lên khoá ghi (X), chúng chờ nhau: deadlock. Chỉ một transaction được giữ khoá update (U) trên một dòng, nên người thứ hai chờ từ đầu thay vì kẹt giữa chừng.
+- **Vì sao `UPDLOCK` chứ không phải đọc thường rồi update:** nếu hai transaction cùng giữ khoá đọc (S) rồi cùng xin nâng lên khoá ghi (X), chúng chờ nhau: deadlock. Chỉ một transaction được giữ khoá update (U) trên cùng resource, nên người thứ hai chờ từ đầu. Xem [vòng chờ S sang X và cách UPDLOCK đổi lịch chạy](/data/transactions#lock-modes).
 - **Trả giá gì:** throughput của sản phẩm đó = 1 / (thời gian giữ khoá). Gọi API ngoài hay làm việc chậm trong lúc giữ khoá là cả hàng chờ theo; connection pool cạn vì request nằm chờ khoá.
 - **Tín hiệu leo lên:** hàng chờ khoá dài tới mức timeout. Đó là dấu hiệu nên dời hàng chờ ra khỏi DB (bậc 5).
 

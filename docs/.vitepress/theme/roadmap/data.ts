@@ -284,17 +284,23 @@ export const stages: Stage[] = [
         text: 'Transaction & lock',
         icon: 'lu:lock-keyhole',
         status: 'todo',
+        link: '/data/transactions',
         kids: [
-          { text: 'Tất cả hoặc không gì', icon: 'lu:undo-2', status: 'todo' },
-          { text: 'Isolation level', icon: 'lu:eye-off', status: 'todo' },
-          { text: 'Optimistic vs pessimistic', icon: 'lu:users', status: 'todo' },
+          { text: 'Tất cả hoặc không gì', icon: 'lu:undo-2', status: 'todo', link: '/data/transactions#atomicity' },
+          { text: 'Isolation level', icon: 'lu:eye-off', status: 'todo', link: '/data/transactions#isolation' },
+          {
+            text: 'Optimistic vs pessimistic',
+            icon: 'lu:users',
+            status: 'todo',
+            link: '/data/transactions#concurrency-strategies',
+          },
           {
             text: 'UPDATE ... WHERE nguyên tử',
-            link: '/system-design/flash-sale#rung-atomic',
+            link: '/data/transactions#conditional-update',
             icon: 'lu:atom',
             status: 'todo',
           },
-          { text: 'Deadlock trong SQL', icon: 'lu:lock', status: 'todo' },
+          { text: 'Deadlock trong SQL', icon: 'lu:lock', status: 'todo', link: '/data/transactions#deadlock' },
         ],
       },
       {

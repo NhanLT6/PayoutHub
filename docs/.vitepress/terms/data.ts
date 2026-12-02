@@ -74,6 +74,22 @@ const terms: Record<string, TermDef> = {
     link: '/data/ef-core#version-round-trip',
   },
 
+  // --- Transaction và lock ---
+  acid: {
+    title: 'ACID',
+    full: 'Atomicity, Consistency, Isolation, Durability',
+    group: data,
+    def: 'Bốn thuộc tính của transaction: các ghi cùng thành công hoặc cùng rollback, giữ quy tắc dữ liệu, kiểm soát tác động của thao tác đồng thời và giữ kết quả commit bền vững.',
+    link: '/data/transactions#atomicity',
+  },
+  rcsi: {
+    title: 'RCSI',
+    full: 'Read Committed Snapshot Isolation',
+    group: data,
+    def: 'Khi bật `READ_COMMITTED_SNAPSHOT`, mỗi câu đọc ở `READ COMMITTED` thấy dữ liệu đã commit tại lúc câu đó bắt đầu.',
+    link: '/data/transactions#rcsi',
+  },
+
   // --- SQL performance ---
   ssms: {
     title: 'SSMS',
