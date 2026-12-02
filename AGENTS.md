@@ -164,3 +164,12 @@ Làm theo thứ tự, mỗi trang một commit `docs: sửa <trang> sau review`.
 - Không cho đường chạy ra sau khối. Nếu là đường xuyên suốt (làn), cắt thành từng đoạn giữa các khối.
 - Kiểm tra bằng ảnh chụp `deviceScaleFactor: 2`, phóng to từng chỗ nối trước khi commit.
 
+## 11. Sửa nhỏ sau review lần 2 (2026-12-03)
+
+Năm trang đã đạt và đã được nhận vào branch của Claude. Còn vài chỗ trên bản đồ chủ đề, một commit `docs: chỉnh bản đồ sau review 2`:
+
+- **Bỏ các chú thích trôi nổi có icon vô nghĩa** ở góc bản đồ: dấu `+` "Mức tự động" (evals), "Chọn limit", "Cấu hình", "Ngoài → trong" (resilience), cái cân "Chọn mức bảo vệ" (transaction), "Đo lợi ích trước khi nâng" (agents), "Cache HTTP" (cache). Mục trade-off đã có link ở mục lục bên phải. Nếu muốn giữ, đặt thành hotspot gắn vào đúng chỗ trong cảnh, không để lơ lửng.
+- **Resilience:** đầu mũi tên đè lên chữ "Từng lượt", dời chữ sang trái hoặc dời mũi tên. Mũi tên nét đứt sang "Đối soát" phải đi ra từ vòng **Timeout tổng** (chỗ mất response), không phải từ vòng Breaker.
+- **Cache:** hai ô HybridCache và "Hết hạn / xoá" đang đứng rời. Nối chúng vào đúng chỗ trong luồng: HybridCache bọc quanh bước Miss, "Hết hạn / xoá" gắn vào bản sao trong cache.
+- **Transaction:** ô "Chờ hay làm lại?" đang lơ lửng giữa hai làn; đặt nó ngay tại chỗ hai làn cùng muốn ghi (trên ô UPDATE), có mũi tên nhỏ cho thấy một bên chờ, một bên bị bật lại.
+
