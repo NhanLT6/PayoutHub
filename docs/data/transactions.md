@@ -9,14 +9,15 @@ Hai người cùng bấm Duyệt payout 42. Transaction quyết định những 
 ## Bản đồ chủ đề {#topic-map}
 
 <div class="fig">
-<svg viewBox="0 0 440 436" style="min-width: 0; max-width: 530px; margin-inline: auto" role="group" aria-label="Hai làn A và B cùng tiến về payout 42. Bấm từng điểm để xem cơ chế.">
+<svg viewBox="0 0 440 468" style="min-width: 0; max-width: 530px; margin-inline: auto" role="group" aria-label="Hai làn A và B cùng tiến về payout 42. Bấm từng điểm để xem cơ chế.">
   <defs>
-    <marker id="txForward" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker>
-    <marker id="txStop" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headBad" d="M0 0L10 5L0 10z"/></marker>
+    <marker id="txForward" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker>
+    <marker id="txStop" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headBad" d="M0 0L10 5L0 10z"/></marker>
   </defs>
-  <path class="lnAcc" d="M107 51 V283 Q107 317 183 338" marker-end="url(#txForward)"/>
-  <path class="lnAcc" d="M333 51 V282"/>
-  <path class="lnBad dash" d="M333 287 Q333 311 272 328" marker-end="url(#txStop)"/>
+  <path class="lnAcc" d="M107 49 V63 M333 49 V63 M107 122 V199 M333 122 V199 M107 225 V263 M333 225 V263"/>
+  <path class="lnAcc" d="M107 316 V326 Q107 350 196 350 Q220 350 220 374" marker-end="url(#txForward)"/>
+  <path class="lnBad dash" d="M333 316 V353" marker-end="url(#txStop)"/>
+  <path class="lnBad" d="M323 353 H343"/>
   <a :href="$withBase('/data/transactions#problem')" style="text-decoration: none" aria-label="A và B cùng bấm duyệt">
     <circle class="boxAcc" cx="107" cy="30" r="19"/><circle class="boxAcc" cx="333" cy="30" r="19"/>
     <text x="107" y="36" font-size="17" text-anchor="middle" font-weight="700">A</text><text x="333" y="36" font-size="17" text-anchor="middle" font-weight="700">B</text>
@@ -29,49 +30,56 @@ Hai người cùng bấm Duyệt payout 42. Transaction quyết định những 
     <text class="badT" x="220" y="108" font-size="13" text-anchor="middle">RCSI theo từng câu</text>
   </a>
   <a :href="$withBase('/data/transactions#concurrency-strategies')" style="text-decoration: none" aria-label="Optimistic và pessimistic">
-    <rect class="box" x="25" y="139" width="165" height="69" rx="9"/>
-    <path class="lnAcc" d="M50 169 H87 M124 160 V177 H149 M124 169 H149" marker-end="url(#txForward)"/>
-    <text x="107" y="194" text-anchor="middle" font-size="15" font-weight="700">Chờ hay làm lại?</text>
+    <rect class="box" x="131" y="133" width="178" height="39" rx="9"/>
+    <path class="lnAcc" d="M143 152 H160 M143 152 L153 145 H160 M143 152 L153 159 H160"/>
+    <text x="231" y="158" text-anchor="middle" font-size="15" font-weight="700">Chờ hay làm lại?</text>
   </a>
   <a :href="$withBase('/data/transactions#deadlock')" style="text-decoration: none" aria-label="Lock và deadlock">
-    <rect class="box" x="250" y="139" width="165" height="69" rx="9"/>
-    <path class="lnBad" d="M306 156 Q333 141 360 156" marker-end="url(#txStop)"/>
-    <path class="lnBad" d="M359 162 Q333 176 307 162" marker-end="url(#txStop)"/>
-    <text x="333" y="184" text-anchor="middle" font-size="15" font-weight="700">Vòng chờ lock</text>
-    <text class="badT" x="333" y="200" text-anchor="middle" font-size="12">Hai S cùng xin X</text>
+    <path d="M120 212 C175 172 265 172 320 212 C265 252 175 252 120 212Z" fill="transparent" pointer-events="all"/>
+    <path class="lnBad" d="M120 212 C175 172 265 172 320 212" marker-end="url(#txStop)"/>
+    <path class="lnBad" d="M320 212 C265 252 175 252 120 212" marker-end="url(#txStop)"/>
+    <circle class="boxBad" cx="107" cy="212" r="13"/><circle class="boxBad" cx="333" cy="212" r="13"/>
+    <text x="107" y="217" text-anchor="middle" font-size="14" class="badT">S</text>
+    <text x="333" y="217" text-anchor="middle" font-size="14" class="badT">S</text>
+    <text x="220" y="210" text-anchor="middle" font-size="15" font-weight="700">Deadlock giữa A và B</text>
+    <text class="badT" x="220" y="228" text-anchor="middle" font-size="12">Hai S cùng xin X</text>
   </a>
   <a :href="$withBase('/data/transactions#conditional-update')" style="text-decoration: none" aria-label="UPDATE có điều kiện">
-    <rect class="box" x="30" y="232" width="380" height="53" rx="9"/>
-    <path class="lnOk" d="M98 255 l7 7 12 -14"/><path class="lnBad" d="M328 250 l10 10 m0 -10 l-10 10"/>
-    <text x="220" y="255" text-anchor="middle" font-size="16" font-weight="700">UPDATE có điều kiện</text>
-    <text class="okT" x="107" y="277" text-anchor="middle" font-size="13">1 dòng</text><text class="badT" x="333" y="277" text-anchor="middle" font-size="13">0 dòng</text>
+    <rect class="box" x="30" y="263" width="380" height="53" rx="9"/>
+    <path class="lnOk" d="M98 286 l7 7 12 -14"/><path class="lnBad" d="M328 281 l10 10 m0 -10 l-10 10"/>
+    <text x="220" y="286" text-anchor="middle" font-size="16" font-weight="700">UPDATE có điều kiện</text>
+    <text class="okT" x="107" y="308" text-anchor="middle" font-size="13">1 dòng</text><text class="badT" x="333" y="308" text-anchor="middle" font-size="13">0 dòng</text>
   </a>
   <a :href="$withBase('/data/transactions#atomicity')" style="text-decoration: none" aria-label="Commit payout và audit cùng nhau">
-    <rect class="boxAcc" x="120" y="342" width="200" height="61" rx="9"/>
-    <text x="220" y="365" text-anchor="middle" font-size="18" font-weight="700">Payout 42 + audit</text>
-    <text x="220" y="387" text-anchor="middle" font-size="14">Cùng commit / rollback</text>
-    <text class="badT" x="77" y="374" text-anchor="middle" font-size="12">Hai lần</text><text class="badT" x="77" y="391" text-anchor="middle" font-size="12">SaveChanges</text>
+    <rect class="boxAcc" x="120" y="374" width="200" height="61" rx="9"/>
+    <text x="220" y="397" text-anchor="middle" font-size="18" font-weight="700">Payout 42 + audit</text>
+    <text x="220" y="419" text-anchor="middle" font-size="14">Cùng commit / rollback</text>
+    <text class="badT" x="77" y="406" text-anchor="middle" font-size="12">Hai lần</text><text class="badT" x="77" y="423" text-anchor="middle" font-size="12">SaveChanges</text>
   </a>
   <a :href="$withBase('/data/transactions#trade-offs')" style="text-decoration: none" aria-label="Biến thể và trade-off">
-    <rect class="box" x="112" y="408" width="216" height="25" rx="6"/><path class="ln" d="M124 423 l23 -5 m-12 2 l-4 7 h8 z"/>
-    <text x="232" y="425" text-anchor="middle" font-size="14">Chọn mức bảo vệ</text>
+    <rect class="box" x="112" y="440" width="216" height="25" rx="6"/><path class="ln" d="M124 455 l23 -5 m-12 2 l-4 7 h8 z"/>
+    <text x="232" y="457" text-anchor="middle" font-size="14">Chọn mức bảo vệ</text>
   </a>
 </svg>
 </div>
 
 ## 1. Hai người cùng duyệt một payout {#problem}
 
-**Hai request có thể cùng đọc `Pending` trước khi ai kịp ghi, nên nếu câu `UPDATE` chỉ lọc theo `Id` thì cả hai có thể ghi `Approved` và mỗi bên thêm một audit.** Xét hai request ở `READ COMMITTED`, mỗi bên dùng một `DbContext`, ví dụ chưa có concurrency token hay constraint chặn audit trùng.
+**A và B đều đọc `Pending` trước lần ghi đầu. Với `UPDATE` chỉ lọc theo `Id`, cả hai lần duyệt đều ghi được.** Hai request chạy ở `READ COMMITTED`, mỗi bên dùng một `DbContext`. Cả hai thêm một audit, tức bản ghi ai đã duyệt và khi nào.
 
 ## 2. Tất cả hoặc không gì {#atomicity}
 
-**Khi payout và audit cùng transaction, lỗi ở một ghi có thể huỷ cả hai.**
+**Gom payout và audit vào một transaction để lỗi khi ghi audit không để lại payout đã duyệt thiếu lịch sử.**
 
 ```mermaid
-flowchart LR
-    A["Ghi Approved"] --> B["Ghi audit"]
-    B -->|Thành công| C["Commit cả hai"]
-    B -->|Thất bại| D["Rollback Approved"]
+sequenceDiagram
+    participant A as Request A
+    participant D as SQL Server
+    A->>D: Ghi Approved
+    A->>D: Ghi audit
+    D--xA: Audit lỗi
+    A->>D: Rollback
+    Note over D: Payout trở về Pending
 ```
 
 **ACID** gom bốn thuộc tính. **Atomicity** gom hai ghi. **Consistency** giữ các constraint đang được thực thi, chẳng hạn foreign key của audit. **Isolation** quy định request khác thấy gì. **Durability** giữ kết quả sau sự cố với fully durable commit, mặc định của SQL Server.
@@ -92,7 +100,7 @@ await tx.CommitAsync(ct);
 
 ## 3. Isolation level: người đọc thấy gì? {#isolation}
 
-**Isolation level quy định giá trị và tập dòng B được đọc khi A xen vào.** Mỗi nhánh trong hình là một lần thử riêng ở màn hình duyệt.
+**Gom payout và audit đã chặn ghi dở dang. Isolation level quyết định B thấy gì trong lúc A ghi.** Mỗi nhánh dưới đây là một lần thử riêng.
 
 ```mermaid
 sequenceDiagram
@@ -125,7 +133,7 @@ RCSI mặc định tắt trên SQL Server, bật trên Azure SQL Database. Kiể
 
 ## 4. Đụng nhau thì làm lại hay chờ? {#concurrency-strategies}
 
-**Optimistic trả giá khi va chạm, còn pessimistic trả giá từ lúc đọc để sửa.** Khi va chạm hiếm, cấu hình [concurrency token](/data/ef-core#concurrency) để EF Core phát hiện lần ghi dùng version cũ. Nếu va chạm thường xuyên và tính lại tốn kém, cân nhắc `UPDLOCK` trong transaction ngắn để request sau chờ từ lúc đọc (nhận định).
+**B vẫn có thể ra quyết định từ bản đã cũ. Optimistic phát hiện lúc ghi, pessimistic buộc người ghi sau chờ từ lúc đọc.** Khi ít va chạm, dùng [concurrency token](/data/ef-core#concurrency), tức giá trị phiên bản EF Core so lúc ghi. Khi thường tranh cùng dòng và tính lại tốn kém, cân nhắc `UPDLOCK` trong transaction ngắn (nhận định).
 
 ## 5. UPDATE có điều kiện {#conditional-update}
 
@@ -153,7 +161,7 @@ A mở `BEGIN TRANSACTION`, update và để transaction mở. B update, rồi q
 
 ## 6. Lock và deadlock trong SQL Server {#deadlock}
 
-**Deadlock là vòng chờ, ví dụ A và B cùng giữ S trên một key trong `REPEATABLE READ` rồi cùng xin X.**
+**Nếu chọn đọc giữ khoá rồi mới ghi, A và B có thể kẹt vòng chờ.** Ở `REPEATABLE READ`, mỗi bên giữ khoá đọc S trên cùng key rồi xin khoá ghi X. Hai yêu cầu đều vướng khoá S của bên kia.
 
 ```mermaid
 flowchart LR
@@ -168,7 +176,7 @@ flowchart LR
 
 ### Đọc deadlock graph theo vòng chờ {#deadlock-graph}
 
-**Nối waiter với owner để lần ra vòng chờ.**
+**Nối waiter (session đang chờ) với owner (session đang giữ khoá) để lần ra vòng chờ.**
 
 1. Trên SQL Server 2012+, `system_health` mặc định ghi `xml_deadlock_report`. Nối `victim-list` với `process-list` để tìm session nhận 1205.
 2. Trong `resource-list`, đọc `owner-list` và `waiter-list`. Với ví dụ trên A giữ S, xin X vì vướng S của B, và B cũng vậy. `requestType="convert"` là xin đổi lock mode. Với optimized locking có thể gặp resource `xactlock`.
