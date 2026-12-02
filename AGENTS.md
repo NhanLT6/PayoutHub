@@ -24,7 +24,7 @@ Trang cũ để tham khảo cách dùng SVG và mermaid: `docs/data/ef-core.md`,
 Theo đúng thứ tự trong `CLAUDE.md` > "Cách viết một trang chủ đề". Tóm tắt:
 
 1. Frontmatter `title` (có dấu `:` thì đặt trong ngoặc kép), `# Tiêu đề`, đoạn giới thiệu: nó là gì, giải quyết gì, link trang liên quan.
-2. `## Bản đồ chủ đề {#topic-map}`: một SVG kiểu infographic. Mỗi ô là một mục lớn của trang, có hình nhỏ cho thấy cơ chế, nhãn ngắn, bấm vào tới mục đó (`<a :href="$withBase('/...#slug')">`). Đánh dấu đỏ 3–5 bẫy hay bị hỏi ngay trên ô liên quan. Chỉ đánh số khi có thứ tự đọc thật.
+2. `## Bản đồ chủ đề {#topic-map}`: **không mặc định lưới ô vuông** (Nhân thấy lưới đơn điệu, giống sơ đồ hộp). Vẽ **một cảnh** lấy từ ví dụ xuyên trang, các mục của trang là những điểm đánh dấu (hotspot) nằm đúng chỗ chúng xảy ra trong cảnh đó. Ví dụ: trang transaction là hai làn A và B chạy về cùng một dòng payout, điểm đọc, điểm ghi, chỗ hai làn kẹt nhau thành vòng (deadlock) là các hotspot. Trang flash sale dùng hình cái thang. Chỉ dùng lưới khi các ý thật sự ngang hàng và không chung một cảnh. Yêu cầu chung của bản đồ: một SVG kiểu infographic. Mỗi ô là một mục lớn của trang, có hình nhỏ cho thấy cơ chế, nhãn ngắn, bấm vào tới mục đó (`<a :href="$withBase('/...#slug')">`). Đánh dấu đỏ 3–5 bẫy hay bị hỏi ngay trên ô liên quan. Chỉ đánh số khi có thứ tự đọc thật.
 3. `## 1. Vấn đề`: một câu chuyện cụ thể, code thật đau ở đâu.
 4. Các mục bài học `## 2.`, `## 3.`...: mỗi mục **mở bằng một câu nguyên lý in đậm**, rồi một hình hoặc code ngắn, tối đa 3 ý suy ra từ nguyên lý.
 5. `## N. Biến thể và trade-off`: "vì cơ chế X nên Y", kể cả khi nào **không** cần dùng.
@@ -32,7 +32,9 @@ Theo đúng thứ tự trong `CLAUDE.md` > "Cách viết một trang chủ đề
 7. `## Tự kiểm tra {#self-check}`: câu "tại sao / nếu... thì sao".
 8. `## Nguồn {#sources}`: link tới đúng trang gốc đã đọc. Câu nào không có nguồn thì ghi rõ "(nhận định)".
 
-Độ dài mục tiêu: 300–500 dòng markdown, kể cả hình. Hình nhiều hơn chữ.
+Độ dài mục tiêu: 200–300 dòng markdown, kể cả hình. Nhân thích ngắn gọn, đủ ý: ý nào không suy ra từ nguyên lý của mục hoặc không đổi cách làm thì cắt. Hình nhiều hơn chữ.
+
+Giọng văn: câu ngắn, tự nhiên như người giải thích cho đồng nghiệp. Tránh câu dài nhiều mệnh đề kiểu văn dịch, và tránh rào đón ở mọi câu (điều kiện chỉ ghi khi nó đổi kết quả). Mỗi ô trong bản đồ chủ đề phải gợi một cơ chế khác nhau, không lặp ý của ô khác.
 
 ## 4. Luật cứng (vi phạm là bị trả lại)
 
@@ -46,6 +48,10 @@ Theo đúng thứ tự trong `CLAUDE.md` > "Cách viết một trang chủ đề
 - **Hình:** chữ trong khối tối đa 2 dòng, không tràn khung. Flow, sequence, state dùng mermaid. SVG vẽ tay chỉ cho bản đồ chủ đề và so sánh hai bên. Hình chỉ toàn hộp chứa chữ thì đừng vẽ, viết thành câu.
 - **Link** tuyệt đối từ gốc `docs/`, không đuôi `.md`: `[EF Core](/data/ef-core#concurrency)`. Trong thẻ HTML dùng `$withBase`.
 - Ý không có trong nguồn chính thức mà là quan điểm: ghi "(nhận định)". Không đưa quan điểm cá nhân của Nhân vào như sự thật.
+- **Ví dụ tiến hoá là xương sống của trang**: phiên bản 1 đau ở đâu, phiên bản 2 chữa cái đau đó và lộ ra cái đau mới, cứ thế. Tên khái niệm chỉ là nhãn dán lên từng bước. Không viết thành các mục rời "khái niệm A", "khái niệm B".
+- **Không rào đón**: "Giả sử", "có thể", "nếu nghiệp vụ cho phép" chỉ dùng khi điều kiện đó đổi kết quả. "(nhận định)" chỉ gắn cho lựa chọn thiết kế thật sự là quan điểm, tối đa khoảng 3 chỗ một trang.
+- **Mermaid toàn hộp chữ cũng bị cấm** như SVG toàn hộp chữ. Sơ đồ phải cho thấy cơ chế (thời gian trôi, ai chờ ai, cái gì bị chặn). Không làm được thì viết thành một câu.
+- **Thuật ngữ mới giải thích ngay lần đầu** bằng một mệnh đề ngắn (permit, probe, factory, cold miss...).
 - **Không sửa** `src/`, `tests/`, `tools/` (code C# là phần Nhân tự viết). Không đổi cấu trúc cây ở home ngoài việc gắn link vào lá được giao.
 
 ## 5. Sau khi viết xong một trang: gắn vào site
@@ -66,7 +72,7 @@ pnpm docs:build                  # phải "build complete", không lỗi
 npx biome format --write docs/.vitepress/theme        # chỉ format file bạn sửa
 ```
 
-Sau đó chạy `pnpm docs:preview`, mở trang ở độ rộng 1440 và 390, chụp màn hình kiểm tra: SVG không tràn chữ, mermaid render được (không hiện "Syntax error"), dark mode đọc được.
+Sau đó chạy `pnpm docs:preview`, mở trang ở độ rộng 1440 và 390, chụp màn hình (`deviceScaleFactor: 2`) kiểm tra: SVG không tràn chữ, đường nối chạm đúng mép khối, mermaid render được (không hiện "Syntax error"), dark mode đọc được.
 
 Rồi tự rà theo bảng này, ghi kết quả vào mô tả commit:
 
@@ -79,6 +85,7 @@ Rồi tự rà theo bảng này, ghi kết quả vào mô tả commit:
 ## 7. Git
 
 - Làm trên branch **`codex/roadmap-pages`**, tạo từ `claude/project-thread-mg0hm9` (`git fetch origin claude/project-thread-mg0hm9 && git checkout -b codex/roadmap-pages FETCH_HEAD`).
+- Có thể được giao **hai trang một lần**: làm xong trọn trang thứ nhất (gắn site, kiểm tra, commit) rồi mới sang trang thứ hai.
 - **Một commit cho một trang**, message dạng `docs: <chủ đề>` và liệt kê nguồn chính.
 - Push branch đó. **Không merge vào `main`, không push vào branch của Claude.** Claude review rồi tự đưa vào.
 
@@ -86,7 +93,7 @@ Rồi tự rà theo bảng này, ghi kết quả vào mô tả commit:
 
 Chỉ làm những trang dưới đây. Các trang cần chuyện thật hoặc phán đoán riêng của Nhân (giao việc code cho agent, bài mẫu payout, Talksum gấp 100 lần, các mục "Nói thế nào") để Claude viết.
 
-### Trang 1. Transaction và lock: `docs/data/transactions.md`
+### Trang 1. Transaction và lock: `docs/data/transactions.md` (XONG, đã review)
 
 - **Lá trên cây:** chặng 3 > "Transaction & lock" (cả 5 nhánh con).
 - **Vì sao trước:** trang flash sale dựa vào nó ở bậc 1 và bậc 3 mà chưa có chỗ giải thích gốc.
@@ -128,3 +135,32 @@ Chỉ làm những trang dưới đây. Các trang cần chuyện thật hoặc 
 ## 9. Khi không chắc
 
 Ghi câu hỏi vào cuối mô tả commit dưới mục "Cần Claude xem", và **dừng ở phần đó** thay vì đoán. Claude sẽ trả lời khi review.
+
+## 10. Sửa sau review của Claude (2026-12-02)
+
+Làm theo thứ tự, mỗi trang một commit `docs: sửa <trang> sau review`. Giữ nguyên mọi slug `{#...}` (link từ nơi khác trỏ vào). Sau khi sửa vẫn chạy đủ bước ở mục 6.
+
+**Chung cho cả ba trang** (`data/transactions.md`, `architecture/resilience.md`, `data/caching.md`): áp bốn luật mới ở mục 4 (ví dụ tiến hoá, không rào đón, không mermaid toàn hộp, định nghĩa thuật ngữ tại chỗ). Mục tiêu mỗi trang khoảng 220–260 dòng.
+
+**Resilience** (sửa nhiều nhất):
+1. Viết lại thân bài thành một cái thang tiến hoá trên ví dụ worker gửi payout 42 sang FakeBank, mỗi bậc ghi **chữa gì / lộ ra cái đau gì**: bậc 1 không cấu hình gì (HttpClient mặc định `Timeout` 100 giây, worker treo, thread và connection bị giữ) → bậc 2 timeout (lời gọi bị cắt, nhưng không biết bank đã chuyển tiền chưa) → bậc 3 retry (lỗi chập chờn qua được, nhưng POST gửi lại thì **trả tiền hai lần**, và standard handler mặc định retry mọi method) → bậc 4 idempotency key + đối soát theo mã tham chiếu → bậc 5 circuit breaker (bank sập hẳn thì retry chỉ dội thêm) → bậc 6 bulkhead (bank chậm không kéo chết phần tra cứu). Fallback là một ý trong bậc 4, không cần mục riêng. Giữ các slug cũ bằng cách gắn chúng vào bậc tương ứng.
+2. Mục 1 (Vấn đề) mở bằng đúng câu chuyện trả tiền hai lần, không mở bằng câu trừu tượng.
+3. Bulkhead: bỏ sơ đồ hộp "Budget riêng". Giải thích permit là "vé vào cửa, hết vé thì từ chối ngay". Câu "per pipeline instance" và "dedicated handler" viết lại cho người chưa dùng Polly hiểu.
+4. Bỏ câu meta ở đoạn mở đầu ("FakeBank trong repo hiện là khung API... là giả định cho lab"), thay bằng nửa câu "(FakeBank là bank giả lập trong repo)".
+5. Bản đồ chủ đề: giữ ý chồng lớp, nhưng vẽ request đi xuyên các lớp như vòng bọc nhau (lớp ngoài bao lớp trong), không phải chồng hộp. Bỏ khối "Thứ tự pipeline" dạng ngoặc khó hiểu.
+
+**Cache:**
+1. Thân bài thành thang tiến hoá trên báo cáo tuần: không cache (mỗi refresh một query nặng) → `IMemoryCache` (nhanh, nhưng 2 instance mỗi nơi một bản, số lệch nhau) → Redis qua `IDistributedCache` (chung một bản, thêm một lần gọi mạng và phải serialize) → key hết hạn, 100 request cùng miss dội DB (stampede) → `HybridCache` gộp miss trong một instance → duyệt payout xong báo cáo vẫn cũ → commit rồi xoá key.
+2. Bỏ sơ đồ hộp ở mục "Một hay nhiều instance" và "Hạn cố định và hạn trượt". Hạn trượt vẽ bằng trục thời gian (mỗi lần đọc đẩy mốc hết hạn ra xa, mốc tuyệt đối đứng yên).
+3. Định nghĩa "factory" (hàm app tự viết để nạp dữ liệu khi miss) ngay lần đầu.
+
+**Transaction:**
+1. Bản đồ: vòng deadlock phải nằm **giữa hai làn A và B** (mỗi làn giữ một khoá và chờ khoá của làn kia), không đặt riêng ở làn B.
+2. Giảm rào đón theo luật mới. Nội dung kỹ thuật giữ nguyên.
+
+**Căn đường nối trong SVG (cả ba bản đồ, và mọi SVG sau này):** Nhân thấy đường nối lệch so với khối. Cụ thể: đường dọc của hai làn A, B chạy xuyên ra sau khối; mũi tên từ ô "UPDATE có điều kiện" xuống "Payout 42 + audit" không chạm mép khối; ở trang Cache, hai đường từ Instance A, B gặp khối Cache-aside ở điểm lệch; ở trang Resilience, mũi tên nét đứt Retry → Fallback xuất phát từ giữa chữ. Luật:
+- Mỗi đường nối bắt đầu và kết thúc **đúng trên mép khối**, tính từ toạ độ `rect` (x, y, width, height), không ước lượng bằng mắt. Mũi tên chạm mép, không đè vào trong và không hở.
+- Đường nối vào giữa cạnh của khối (tâm theo trục), trừ khi có nhiều đường vào cùng cạnh thì chia đều.
+- Không cho đường chạy ra sau khối. Nếu là đường xuyên suốt (làn), cắt thành từng đoạn giữa các khối.
+- Kiểm tra bằng ảnh chụp `deviceScaleFactor: 2`, phóng to từng chỗ nối trước khi commit.
+
