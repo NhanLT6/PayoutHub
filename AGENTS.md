@@ -24,7 +24,7 @@ Trang cũ để tham khảo cách dùng SVG và mermaid: `docs/data/ef-core.md`,
 Theo đúng thứ tự trong `CLAUDE.md` > "Cách viết một trang chủ đề". Tóm tắt:
 
 1. Frontmatter `title` (có dấu `:` thì đặt trong ngoặc kép), `# Tiêu đề`, đoạn giới thiệu: nó là gì, giải quyết gì, link trang liên quan.
-2. `## Bản đồ chủ đề {#topic-map}`: một SVG kiểu infographic. Mỗi ô là một mục lớn của trang, có hình nhỏ cho thấy cơ chế, nhãn ngắn, bấm vào tới mục đó (`<a :href="$withBase('/...#slug')">`). Đánh dấu đỏ 3–5 bẫy hay bị hỏi ngay trên ô liên quan. Chỉ đánh số khi có thứ tự đọc thật.
+2. `## Bản đồ chủ đề {#topic-map}`: **không mặc định lưới ô vuông** (Nhân thấy lưới đơn điệu, giống sơ đồ hộp). Vẽ **một cảnh** lấy từ ví dụ xuyên trang, các mục của trang là những điểm đánh dấu (hotspot) nằm đúng chỗ chúng xảy ra trong cảnh đó. Ví dụ: trang transaction là hai làn A và B chạy về cùng một dòng payout, điểm đọc, điểm ghi, chỗ hai làn kẹt nhau thành vòng (deadlock) là các hotspot. Trang flash sale dùng hình cái thang. Chỉ dùng lưới khi các ý thật sự ngang hàng và không chung một cảnh. Yêu cầu chung của bản đồ: một SVG kiểu infographic. Mỗi ô là một mục lớn của trang, có hình nhỏ cho thấy cơ chế, nhãn ngắn, bấm vào tới mục đó (`<a :href="$withBase('/...#slug')">`). Đánh dấu đỏ 3–5 bẫy hay bị hỏi ngay trên ô liên quan. Chỉ đánh số khi có thứ tự đọc thật.
 3. `## 1. Vấn đề`: một câu chuyện cụ thể, code thật đau ở đâu.
 4. Các mục bài học `## 2.`, `## 3.`...: mỗi mục **mở bằng một câu nguyên lý in đậm**, rồi một hình hoặc code ngắn, tối đa 3 ý suy ra từ nguyên lý.
 5. `## N. Biến thể và trade-off`: "vì cơ chế X nên Y", kể cả khi nào **không** cần dùng.
