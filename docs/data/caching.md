@@ -4,14 +4,19 @@ title: Cache trong PayoutHub
 
 # Cache trong PayoutHub
 
-Màn hình back-office mở một báo cáo tổng hợp payout, và mỗi lần refresh lại chạy cùng một query. Cache giữ bản sao để lần đọc sau có thể bỏ qua query đó. Bài này đi theo một báo cáo minh hoạ từ một instance đến nhiều instance, rồi xem chuyện gì xảy ra khi bản sao hết hạn hoặc payout vừa được duyệt. Nếu query cơ bản đã chậm, bắt đầu bằng [SQL chậm và index](/data/sql-performance#slow-query).
+Nhân refresh báo cáo payout theo tuần. Theo một báo cáo từ lúc mỗi lượt đọc đều chạy SQL đến lúc dùng cache chung, rồi xử lý key hết hạn và số liệu cũ sau khi duyệt.
 
 ## Bản đồ chủ đề {#topic-map}
 
 <div class="fig">
 <svg viewBox="0 0 460 420" style="min-width:0; max-width:550px; margin-inline:auto" role="group" aria-label="Các instance đọc báo cáo qua cache, về SQL khi miss, và vô hiệu hoá bản sao khi ghi.">
-  <defs><marker id="cacheArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker></defs>
-  <path class="lnAcc" d="M107 48 V73 M354 48 V73 M107 135 L189 169 M354 135 L268 169 M227 231 V349" marker-end="url(#cacheArrow)"/>
+  <defs><marker id="cacheArrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker></defs>
+  <path class="lnAcc" d="M229 47 V58 H107 V76" marker-end="url(#cacheArrow)"/>
+  <path class="lnAcc" d="M229 58 H354 V76" marker-end="url(#cacheArrow)"/>
+  <path class="lnAcc" d="M107 134 C107 151 196 148 196 165" marker-end="url(#cacheArrow)"/>
+  <path class="lnAcc" d="M354 134 C354 151 256 148 256 165" marker-end="url(#cacheArrow)"/>
+  <path class="lnAcc" d="M226 233 V327 H296.5 V348" marker-end="url(#cacheArrow)"/>
+  <text x="233" y="247" font-size="12" class="muted">Miss</text>
   <a :href="$withBase('/data/caching#problem')" style="text-decoration:none" aria-label="Báo cáo lặp query">
     <rect class="boxAcc" x="94" y="8" width="270" height="39" rx="8"/>
     <path class="lnAcc" d="M110 34 v-12 h5 v12 m5 0 v-18 h5 v18 m5 0 v-9 h5 v9"/>
@@ -33,7 +38,7 @@ Màn hình back-office mở một báo cáo tổng hợp payout, và mỗi lần
     <rect class="box" x="20" y="250" width="188" height="64" rx="8"/>
     <path class="lnAcc" d="M33 266 l20 11 m-20 0 h20 m-20 11 l20 -11 h17" marker-end="url(#cacheArrow)"/>
     <text x="78" y="278" font-size="15" font-weight="700">HybridCache</text>
-    <text class="badT" x="36" y="301" font-size="12">Gộp miss trong một instance</text>
+    <text class="badT" x="36" y="301" font-size="12">Chỉ gộp trong một instance</text>
   </a>
   <a :href="$withBase('/data/caching#expiration-invalidation')" style="text-decoration:none" aria-label="Expiration và invalidation">
     <rect class="box" x="251" y="250" width="188" height="64" rx="8"/>
@@ -53,98 +58,63 @@ Màn hình back-office mở một báo cáo tổng hợp payout, và mỗi lần
 </svg>
 </div>
 
-## 1. Mỗi lần refresh, cùng một query {#problem}
+## 1. Refresh là tính lại từ đầu {#problem}
 
-**Khi nhiều request đọc cùng một bản tổng hợp trong lúc dữ liệu ít thay đổi, mỗi lần tính lại tạo thêm tải DB mà kết quả thường giống nhau.** Giả sử PayoutHub có endpoint báo cáo tuần, trả tổng tiền và số payout theo trạng thái cho một tenant. Giả sử các nhân viên đã được phân quyền xem cùng một báo cáo và màn hình chấp nhận số liệu trễ trong một khoảng ngắn.
+**Mỗi lần Nhân refresh báo cáo tuần, SQL Server lại cộng tiền và đếm payout theo trạng thái.** Hai nhân viên cùng xem một tenant và một tuần, nên query làm cùng việc hai lần. Sửa query và [xem execution plan](/data/sql-performance#read-plan) trước nếu từng lượt đọc đã chậm. Cache có ích khi vẫn còn nhiều lượt đọc trùng.
+
+## 2. Giữ báo cáo trong RAM {#cache-aside}
+
+**Cache-aside là để app tìm bản sao trước, chỉ đọc SQL khi thiếu.** Một instance giữ bản sao bằng `IMemoryCache`. *Hit* là tìm thấy bản sao dùng được. *Miss* là phải nạp lại.
 
 ```mermaid
 sequenceDiagram
-    participant U as Màn hình báo cáo
     participant P as PayoutHub
+    participant M as RAM của A
     participant D as SQL Server
-    U->>P: Mở báo cáo tuần
-    P->>D: Tính tổng theo trạng thái
+    P->>M: Lượt đầu tra báo cáo tuần
+    M--xP: Miss
+    P->>D: Cộng tiền và đếm payout
     D-->>P: Kết quả
-    U->>P: Refresh cùng bộ lọc
-    P->>D: Lại tính cùng báo cáo
+    P->>M: Lưu bản sao
+    P->>M: Lượt sau tra cùng báo cáo
+    M-->>P: Hit, bỏ qua SQL
 ```
 
-Đo latency query và tần suất lặp theo cùng bộ lọc. Nếu đa số key chỉ được đọc một lần, cache ít có cơ hội tạo hit (nhận định).
+Key dùng tenant, tuần và các bộ lọc ảnh hưởng kết quả. Kiểm quyền trước khi tra cache. Cách này bỏ được query ở lượt sau, nhưng khi có instance B thì B chưa có gì trong RAM của mình.
 
-## 2. Cache-aside: chỉ đọc DB khi miss {#cache-aside}
+## 3. Cho A và B đọc chung một bản {#cache-layers}
 
-**App tra cache trước và chỉ tự nạp từ DB khi thiếu key, nên lượt thứ hai có thể dùng kết quả của lượt đầu.**
+**Hai process có hai RAM. Đưa key sang Redis qua `IDistributedCache` để A và B tra cùng bản sao.** A vừa nạp báo cáo thì B có thể hit Redis ở lượt tiếp theo. So với RAM, mỗi lượt tra Redis thêm một lần gọi mạng. Khi dùng `IDistributedCache` trực tiếp, app serialize dữ liệu thành byte để lưu và giải mã khi đọc. `AddDistributedMemoryCache()` vẫn lưu trong từng process.
+
+## 4. Redis hết hạn, SQL nhận cả đợt {#stampede}
+
+**Một key nóng hết hạn làm nhiều request cùng thấy miss. HybridCache gộp chúng để một lượt nạp trả kết quả cho nhiều caller.** Giả định 100 request cùng miss trước khi ai kịp lưu, bản Redis đơn giản có thể phát `100 × 1 = 100` query. Hiện tượng đó gọi là *cache stampede*.
 
 ```mermaid
 sequenceDiagram
-    participant A as PayoutHub
-    participant C as Cache
+    participant A as Request đầu trên A
+    participant B as Request sau trên A
+    participant C as HybridCache trên A
     participant D as SQL Server
-    A->>C: GET tổng hợp tenant và tuần
-    alt Hit
-        C-->>A: Trả bản sao
-    else Miss
-        C-->>A: Chưa có
-        A->>D: Chạy query tổng hợp
-        D-->>A: Kết quả
-        A->>C: Lưu bản sao với TTL
-    end
+    A->>C: Cùng miss một key
+    C->>D: Một lần nạp báo cáo
+    B->>C: Cùng key khi SQL đang chạy
+    Note over B,C: B chờ kết quả của A
+    D-->>C: Kết quả
+    C-->>A: Trả báo cáo
+    C-->>B: Trả cùng kết quả
 ```
 
-- **Hit** dùng bản sao còn hạn. **Miss** chạy query gốc, lưu kết quả rồi trả. TTL (time to live) là thời gian bản sao được phép sống theo policy đã chọn.
-- Key minh hoạ là `payout-summary:v1:{tenantId}:{week}`. Kiểm quyền trước khi đọc cache. Thêm bộ lọc hoặc phạm vi quyền vào key nếu chúng làm response thay đổi.
-- Cache-aside là cách app nạp dữ liệu. Có thể giữ bản sao trong RAM hoặc một cache chia sẻ. SQL Server vẫn là nguồn dữ liệu gốc.
+- *Factory* là hàm app tự viết để nạp dữ liệu khi miss. `GetOrCreateAsync` chỉ cho một caller chạy factory cho cùng key trong **một HybridCache instance**.
+- HybridCache ra trong dòng .NET 9, phát hành chính thức tháng 3/2025. Nó dùng RAM trước rồi mới tra `IDistributedCache` nếu đã đăng ký. Hai instance cùng miss Redis vẫn có thể mỗi bên chạy một factory.
 
-## 3. Một hay nhiều instance? {#cache-layers}
+### Gắn HybridCache vào lượt đọc {#hybridcache-example}
 
-**`IMemoryCache` giữ bản sao trong process, nên mỗi instance có thể hit hoặc miss độc lập. Dùng cache chia sẻ khi muốn cả hai tra cùng key ở một nơi.**
-
-```mermaid
-flowchart TB
-    A["Instance A"] --> LA["RAM A"]
-    B["Instance B"] --> LB["RAM B"]
-    A -. Khi dùng cache chung .-> R[("Redis")]
-    B -. Khi dùng cache chung .-> R
-    R -. Miss thì app query .-> D[("SQL Server")]
-```
-
-- Một instance có thể bắt đầu với `IMemoryCache`. Hit tránh gọi mạng, lưu object trong RAM, và entry mất khi process restart.
-- Hai instance dùng `IDistributedCache` với Redis thì chia sẻ bản sao qua mạng. App xử lý serialization khi dùng API `IDistributedCache` trực tiếp. Đổi lại cần vận hành cache và tính latency của nó.
-- `AddDistributedMemoryCache()` cung cấp API `IDistributedCache` nhưng dữ liệu vẫn nằm trong process. Nó phù hợp với local dev hoặc một instance, chứ không tạo cache chia sẻ giữa các host.
-
-## 4. Key hết hạn, DB bị dội {#stampede}
-
-**Nếu nhiều request cùng thấy cache miss, tất cả có thể tự query DB. Gộp các miss của cùng key trong một instance để một lần nạp phục vụ nhiều caller.**
-
-```mermaid
-sequenceDiagram
-    participant U as Nhiều request
-    participant A as HybridCache trên A
-    participant R as Redis nếu có
-    participant D as SQL Server
-    U->>A: Cùng hỏi báo cáo tuần
-    A->>A: RAM miss, gộp theo key
-    A->>R: Tra cache chia sẻ
-    R-->>A: Miss
-    A->>D: Một factory đọc SQL
-    D-->>A: Kết quả
-    A->>R: Lưu bản sao chung
-    A-->>U: Các caller nhận cùng kết quả
-```
-
-- `HybridCache` có một tầng cache trong process và dùng `IDistributedCache` làm tầng hai nếu đã đăng ký. Thư viện ra cùng dòng .NET 9 và Microsoft công bố phát hành chính thức tháng 3/2025. Cần thêm package `Microsoft.Extensions.Caching.Hybrid` và đăng ký service.
-- `GetOrCreateAsync` gộp caller đồng thời cho cùng key **trong cùng HybridCache instance**. A và B cùng cold miss Redis vẫn có thể mỗi bên chạy một factory. Đây là phạm vi của bảo vệ chống cache stampede.
-- Nếu nhiều key hết hạn cùng lúc thì mỗi key vẫn có thể cần một lần nạp. Có thể rải thời điểm hết hạn hoặc làm mới một số key nóng trước hạn nếu DB có đủ chỗ xử lý (nhận định).
-
-### Gắn cache vào lượt đọc {#hybridcache-example}
-
-**Khi cả hai tầng miss, factory đọc SQL. Khi hit, app dùng cùng đoạn gọi mà không chạy factory.** Ví dụ .NET 10 dưới đây dùng hai package `Microsoft.Extensions.Caching.Hybrid` và `Microsoft.Extensions.Caching.StackExchangeRedis`. Cấu hình Redis khi có nhiều instance. Các giá trị 2 phút và 20 giây là giả định theo mức trễ báo cáo chấp nhận.
+**Cùng một lời gọi xử lý hit, miss và chờ lượt nạp của request trước.** Ví dụ .NET 10 dùng package `Microsoft.Extensions.Caching.Hybrid` và `Microsoft.Extensions.Caching.StackExchangeRedis`. TTL (time to live) là thời gian bản sao được giữ. Hai TTL dưới đây là giả định của báo cáo.
 
 ::: code-group
 
 ```csharp [Program.cs]
-using Microsoft.Extensions.DependencyInjection;
-
 builder.Services.AddStackExchangeRedisCache(options =>
 {
     options.Configuration = builder.Configuration.GetConnectionString("Redis")
@@ -171,30 +141,35 @@ var summary = await cache.GetOrCreateAsync(
 
 :::
 
-`reports.ReadWeeklySummaryAsync` trong ví dụ là query trả `Task<PayoutSummary>`. `Expiration` đặt thời hạn entry ở tầng chia sẻ, còn `LocalCacheExpiration` đặt thời hạn ở RAM của instance. Nếu chỉ cần tầng cục bộ, có thể đăng ký `AddHybridCache()` mà không thêm Redis.
+`Expiration` đặt hạn bản sao ở Redis. `LocalCacheExpiration` đặt hạn bản sao trong RAM. Bỏ đăng ký Redis khi bài lab chỉ cần RAM.
 
-## 5. Khi nào bản sao hết hạn, khi nào xoá? {#expiration-invalidation}
+## 5. Duyệt payout xong, báo cáo vẫn cũ {#expiration-invalidation}
 
-**Hết hạn đặt giới hạn tuổi của bản sao. Invalidation yêu cầu bỏ bản sao khi biết dữ liệu gốc đã đổi.**
+**Gộp miss giảm tải khi nạp. Nó không báo cho cache biết SQL Server vừa đổi.** Expiration là hết hạn theo đồng hồ. Invalidation là chủ động bỏ bản sao sau khi dữ liệu gốc đổi.
 
-### Hạn cố định và hạn trượt {#expiration}
+### Mốc trượt chạy theo lượt đọc {#expiration}
 
-**Absolute expiration đặt mốc tối đa từ lúc lưu. Sliding expiration đếm thời gian không có lượt truy cập.**
+**Trong `IMemoryCache`, mỗi lượt đọc đưa mốc sliding ra xa. Mốc absolute đứng yên.** Giả định lưu ngày 1, sliding là 3 ngày và absolute là ngày 5. Lượt đọc ngày 2 đẩy hạn trượt đến `2 + 3 = 5`. Lượt đọc ngày 3 đẩy đến `3 + 3 = 6`.
 
 ```mermaid
-flowchart LR
-    W["Lưu báo cáo"] --> H["Có lượt đọc"]
-    W --> A["Hạn tuyệt đối giữ nguyên"]
-    H --> S["Hạn trượt tính lại từ lượt đọc"]
-    A --> E["Hết ở mốc đến trước"]
-    S --> E
+gantt
+    dateFormat YYYY-MM-DD
+    axisFormat %d/%m
+    tickInterval 1day
+    todayMarker off
+    section Sliding
+    Lúc lưu          : 2026-01-01, 2026-01-04
+    Sau đọc ngày 2   : 2026-01-02, 2026-01-05
+    Sau đọc ngày 3   : 2026-01-03, 2026-01-06
+    section Absolute
+    Mốc đứng yên     : crit, 2026-01-01, 2026-01-05
 ```
 
-Trong `IMemoryCache`, nếu chỉ dùng `SlidingExpiration` thì key nóng có thể không bao giờ hết hạn khi luôn được chạm trong khoảng đó. Đặt thêm hạn tuyệt đối khi nghiệp vụ cần chặn tuổi tối đa. Hạn tuyệt đối không tự làm mới bản sao khi DB vừa đổi.
+Đặt cả hai thì ngày 5 đến trước. Chỉ đặt sliding thì key nóng có thể sống mãi nếu luôn được đọc trước hạn.
 
 ### Ghi DB trước, xoá cache sau {#invalidation}
 
-**Commit trước khi xoá để lượt miss sau khi xoá có thể đọc dữ liệu đã commit.**
+**Commit payout trước khi xoá key, để request thấy miss sau đó đọc được bản đã commit.**
 
 ```mermaid
 sequenceDiagram
@@ -203,38 +178,25 @@ sequenceDiagram
     participant C as Cache
     participant R as Luồng báo cáo
     W->>D: Commit Approved
-    W->>C: Xoá key báo cáo tương ứng
-    R->>C: Đọc key, nhận miss
-    R->>D: Tính lại theo DB
+    W->>C: Xoá key báo cáo tuần
+    R->>C: Miss key
+    R->>D: Tính lại theo trạng thái mới
 ```
 
-- Nếu xoá trước commit, một lượt đọc có thể nạp lại bản cũ. Commit rồi xoá giảm cửa sổ đó. Vẫn có race nếu caller đã đọc bản cũ trước commit và tới sau mới ghi nó vào cache, hoặc lệnh xoá cache thất bại.
-- Khi gọi `HybridCache.RemoveAsync`, instance thực hiện lệnh và tầng chia sẻ bị invalidated. RAM của instance khác có thể phục vụ bản cũ cho đến khi entry cục bộ hết hạn hoặc có cơ chế invalidation riêng.
-- Báo cáo có thể chấp nhận TTL ngắn theo yêu cầu nghiệp vụ. Điều kiện duyệt payout phải kiểm trên DB qua [UPDATE có điều kiện](/data/transactions#conditional-update).
+- Xoá trước commit để ngỏ một lượt miss đọc bản cũ. Commit rồi xoá thu hẹp cửa sổ đó. Vẫn còn race nếu một reader đã lấy bản cũ trước commit nhưng đến sau mới ghi cache, hoặc nếu xoá cache thất bại.
+- `HybridCache.RemoveAsync` xoá bản sao ở instance gọi và tầng chia sẻ. Instance B còn bản cũ trong RAM sẽ giữ đến hạn cục bộ hoặc đến khi nhận cơ chế invalidation riêng.
 
-### Tự thử với một key nóng {#cache-lab}
+### Tự thử trên báo cáo tuần {#cache-lab}
 
-**Đếm số lần factory chạy để thấy phạm vi gộp miss.** Giả sử endpoint lab đã có cấu hình HybridCache ở trên và có log ngay đầu factory.
+**Đếm log của factory để thấy phạm vi gộp miss.** Gửi đồng thời cùng key mới vào A khi factory còn chạy và kiểm chỉ có một lượt nạp. Lặp trên cả A và B cùng Redis. Nếu hai bên cùng miss trước lần lưu đầu, thấy hai lượt nạp. Sau đó xoá key từ A và đọc B trước lẫn sau hạn RAM.
 
-1. Trên A, dùng một key chưa có, gửi nhiều request đồng thời cùng key. Giữ factory đủ lâu để các request chồng lên nhau. Khi tất cả tới cùng HybridCache instance, log chỉ có một lượt nạp.
-2. Dùng key mới và lặp lại với hai instance chia sẻ Redis. Nếu cả hai đọc Redis trước khi bên kia kịp lưu, có thể thấy hai lượt nạp.
-3. Sau khi cache đã ấm, commit đổi một payout rồi xoá key từ A. Query ở B trước và sau hạn cache cục bộ để thấy bản sao ở RAM có vòng đời riêng.
+## 6. Khi cache cả HTTP response {#http-caching}
 
-Nếu cần quan sát race khi xoá key, log cả thời điểm đọc SQL lẫn thời điểm ghi cache. Hai mốc này có thể nằm ở hai phía của lần commit (nhận định).
-
-## 6. Output caching và response caching {#http-caching}
-
-**Cache cả HTTP response có thể bỏ qua việc chạy endpoint, vì middleware trả lại kết quả đã tạo.** Output caching có từ ASP.NET Core 7, bật qua `AddOutputCache`, `UseOutputCache` và policy áp dụng cho endpoint. Mặc định chỉ cache kết quả 200 từ GET/HEAD, không cache response đặt cookie hoặc request đã đăng nhập. Với báo cáo back-office đã xác thực, giữ cache ở lớp data sau kiểm quyền là phương án trong ví dụ (nhận định).
-
-Response Caching Middleware tuân theo HTTP cache headers như `Cache-Control` và `Vary`. Khi client gửi `no-cache` hợp lệ, middleware phải tôn trọng yêu cầu xác thực lại. Output caching dùng policy phía server khi mục tiêu là kiểm soát tải ứng dụng.
+**Output caching có thể bỏ qua cả endpoint khi policy phía server cho phép.** Từ ASP.NET Core 7, bật bằng `AddOutputCache`, `UseOutputCache` và policy. Mặc định chỉ cache GET/HEAD trả 200, bỏ qua request đã xác thực và response đặt cookie. Response caching tuân theo HTTP headers như `Cache-Control` và `Vary`, kể cả chỉ thị `no-cache` hợp lệ từ client.
 
 ## 7. Biến thể và trade-off {#trade-offs}
 
-**Cache có ích khi có đọc lặp và nghiệp vụ chấp nhận cửa sổ dữ liệu cũ.**
-
-- Với màn hình báo cáo, kiểm hit rate, latency và số query DB khi cache ấm lẫn khi cache lạnh. So với chi phí truy vấn gốc và chi phí vận hành Redis.
-- Nếu phải thấy trạng thái vừa ghi ngay, ví dụ xác nhận payout đã được duyệt, dùng trạng thái từ thao tác ghi hoặc đọc nguồn gốc (nhận định).
-- Nếu cache từ xa lỗi và app luôn fallback về DB, tải có thể đổ dồn. Chỉ bật fallback khi đã tính giới hạn tải phù hợp cho DB. Với dữ liệu ít tái sử dụng, có thể giữ query có index và bỏ hẳn cache (nhận định).
+**Giữ bản sao khi lượt đọc lặp đủ nhiều và số cũ trong một khoảng ngắn vẫn dùng được.** Báo cáo tuần trả từ cache sau bước kiểm quyền. Màn hình xác nhận duyệt cần trạng thái vừa ghi thì dùng kết quả ghi hoặc đọc nguồn (nhận định). Điều kiện duyệt đặt ngay ở [UPDATE có điều kiện](/data/transactions#conditional-update). Đo hit rate và lượng query khi cache lạnh trước khi mở rộng cache.
 
 ## Câu hỏi phỏng vấn {#interview}
 
@@ -291,7 +253,6 @@ TTL là chính sách tuổi của entry. Quyết định duyệt tiền vẫn d�
 - Nếu hai instance dùng `IMemoryCache`, tại sao A hit và B miss dù query giống nhau?
 - Nếu các entry chỉ có sliding expiration và luôn được truy cập trước hạn, chuyện gì xảy ra với báo cáo key nóng?
 - Nếu A commit rồi xoá key trên HybridCache và B đang có RAM warm, vì sao B vẫn có thể trả số cũ?
-- Nếu endpoint trả dữ liệu khác nhau theo tenant, phải kiểm quyền và đặt key ở đâu trước khi lookup?
 
 ## Nguồn {#sources}
 
