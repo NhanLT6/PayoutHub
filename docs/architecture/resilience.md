@@ -4,185 +4,146 @@ title: Resilience khi gọi ra ngoài
 
 # Resilience khi gọi ra ngoài
 
-PayoutHub gửi lệnh chuyển tiền sang FakeBank. Mạng có thể trả lỗi ngay, chậm, hoặc mất response sau khi phía ngân hàng đã nhận lệnh. Resilience là cách đặt giới hạn chờ, thử lại có điều kiện và cô lập phần lỗi để các chức năng khác còn chạy. FakeBank trong repo hiện là khung API. Các endpoint, độ trễ, lỗi ngẫu nhiên và hợp đồng tra cứu trong bài là giả định cho lab. Đọc cùng [cascading failure](/architecture/microservices#cascading-failure) và [idempotency](/aspnet-core/rest-api#idempotency).
+PayoutHub gửi payout 42 sang FakeBank (bank giả lập trong repo). Theo một lệnh qua sáu bậc để thấy mỗi thay đổi giải quyết lỗi nào và để lại rủi ro gì. Đọc cùng [cascading failure](/architecture/microservices#cascading-failure).
 
 ## Bản đồ chủ đề {#topic-map}
 
 <div class="fig">
-<svg viewBox="0 0 450 416" style="min-width:0; max-width:540px; margin-inline:auto" role="group" aria-label="Đường gọi từ PayoutHub qua các chốt đến FakeBank, với nhánh đối soát khi kết quả chưa rõ.">
-  <defs><marker id="bankArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker></defs>
-  <path class="lnAcc" d="M109 47 V361" marker-end="url(#bankArrow)"/>
-  <path class="lnAcc dash" d="M203 236 H239 Q260 236 260 261" marker-end="url(#bankArrow)"/>
-  <a :href="$withBase('/architecture/resilience#problem')" style="text-decoration:none" aria-label="PayoutHub gọi FakeBank">
-    <rect class="boxAcc" x="31" y="8" width="156" height="39" rx="8"/>
-    <text x="109" y="33" font-size="17" text-anchor="middle" font-weight="700">PayoutHub</text>
+<svg viewBox="0 0 464 400" style="min-width:0; max-width:560px; margin-inline:auto" role="group" aria-label="Request từ worker đi qua các lớp bọc đồng tâm đến FakeBank. Kết quả chưa rõ rẽ sang đối soát.">
+  <defs>
+    <marker id="bankOut" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker>
+    <marker id="bankBack" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headBad" d="M0 0L10 5L0 10z"/></marker>
+  </defs>
+  <a :href="$withBase('/architecture/resilience#pipeline')" style="text-decoration:none" aria-label="Thứ tự pipeline từ ngoài vào trong">
+    <text x="320" y="73" font-size="15" font-weight="700">Ngoài → trong</text>
+    <path class="lnAcc" d="M322 88 h28 m-28 6 h21 m-21 6 h14"/>
   </a>
-  <a :href="$withBase('/architecture/resilience#bulkhead')" style="text-decoration:none" aria-label="Bulkhead">
-    <rect class="box" x="22" y="66" width="174" height="53" rx="8"/>
-    <path class="lnAcc" d="M35 82 h11 m-11 10 h11 m-11 10 h11 m5 -22 v25"/>
-    <text x="66" y="99" font-size="16" font-weight="700">Bulkhead</text>
+  <a :href="$withBase('/architecture/resilience#problem')" style="text-decoration:none" aria-label="Worker gửi payout 42">
+    <rect class="boxAcc" x="66" y="8" width="192" height="36" rx="7"/>
+    <text x="162" y="31" font-size="16" font-weight="700" text-anchor="middle">Worker · payout 42</text>
   </a>
-  <a :href="$withBase('/architecture/resilience#timeout')" style="text-decoration:none" aria-label="Timeout">
-    <rect class="box" x="22" y="132" width="174" height="53" rx="8"/>
-    <circle class="lnAcc" cx="44" cy="159" r="11"/><path class="lnAcc" d="M44 152 v8 h6"/>
-    <text x="66" y="155" font-size="16" font-weight="700">Timeout</text>
-    <text class="badT" x="66" y="175" font-size="12">Tiền đã đi chưa?</text>
+  <a :href="$withBase('/architecture/resilience#bulkhead')" style="text-decoration:none" aria-label="Bulkhead giữ số vé vào cửa">
+    <rect class="lnAcc" x="18" y="61" width="288" height="304" rx="16"/>
+    <text x="32" y="82" font-size="15" font-weight="700">Bulkhead</text>
+    <path class="lnAcc" d="M111 73 h13 m-13 7 h13 m3 -10 v13"/>
   </a>
-  <a :href="$withBase('/architecture/resilience#retry')" style="text-decoration:none" aria-label="Retry và idempotency">
-    <rect class="box" x="22" y="198" width="174" height="53" rx="8"/>
-    <path class="lnAcc" d="M51 217 a10 10 0 1 0 1 11 m0 -12 v8 h-8"/>
-    <text x="66" y="220" font-size="16" font-weight="700">Retry</text>
-    <text class="badT" x="66" y="240" font-size="12">POST có thể trùng</text>
+  <a :href="$withBase('/architecture/resilience#timeout-retry')" style="text-decoration:none" aria-label="Timeout tổng giới hạn cả chuỗi retry">
+    <rect class="lnAcc" x="36" y="101" width="252" height="244" rx="14"/>
+    <text x="49" y="124" font-size="14" font-weight="700">Timeout tổng</text>
+    <text x="180" y="123" class="badT" font-size="12">Mất response</text>
   </a>
-  <a :href="$withBase('/architecture/resilience#circuit-breaker')" style="text-decoration:none" aria-label="Circuit breaker">
-    <rect class="box" x="22" y="264" width="174" height="53" rx="8"/>
-    <path class="lnAcc" d="M33 294 h9 l12 -13 m1 13 h7"/>
-    <text x="69" y="287" font-size="15" font-weight="700">Circuit breaker</text>
-    <text class="badT" x="69" y="306" font-size="12">Thiếu mẫu vẫn đóng</text>
+  <a :href="$withBase('/architecture/resilience#retry')" style="text-decoration:none" aria-label="Retry với backoff và jitter">
+    <rect class="lnAcc" x="54" y="141" width="216" height="184" rx="12"/>
+    <text x="68" y="164" font-size="14" font-weight="700">Retry</text>
+    <text x="180" y="164" class="badT" font-size="12">POST trùng</text>
   </a>
-  <a :href="$withBase('/architecture/resilience#pipeline')" style="text-decoration:none" aria-label="Thứ tự pipeline">
-    <path class="lnAcc" d="M274 80 h-22 v122 h22"/>
-    <text x="287" y="122" font-size="16" font-weight="700">Thứ tự pipeline</text>
-    <text x="287" y="145" font-size="13">Budget cả request</text>
-    <text x="287" y="168" font-size="13">Budget mỗi lần gọi</text>
+  <a :href="$withBase('/architecture/resilience#circuit-breaker')" style="text-decoration:none" aria-label="Breaker mở khi đủ mẫu và chạm ngưỡng">
+    <rect class="lnAcc" x="72" y="181" width="180" height="124" rx="10"/>
+    <text x="84" y="202" font-size="14" font-weight="700">Breaker</text>
+    <text x="175" y="202" class="badT" font-size="12">Thiếu mẫu</text>
   </a>
-  <a :href="$withBase('/architecture/resilience#configuration')" style="text-decoration:none" aria-label="Đăng ký client FakeBank">
-    <path class="lnAcc" d="M280 183 l-7 7 7 7 m20 -14 l7 7 -7 7"/>
-    <text x="315" y="196" font-size="14">Cấu hình client</text>
+  <a :href="$withBase('/architecture/resilience#timeout')" style="text-decoration:none" aria-label="Timeout riêng cho mỗi attempt">
+    <rect class="lnAcc" x="90" y="218" width="144" height="72" rx="8"/>
+    <text x="99" y="240" font-size="12" font-weight="700">Từng lượt</text>
   </a>
-  <a :href="$withBase('/architecture/resilience#fallback')" style="text-decoration:none" aria-label="Fallback">
-    <rect class="boxBad" x="239" y="265" width="193" height="53" rx="8"/>
-    <text x="335" y="287" text-anchor="middle" font-size="16" font-weight="700">Fallback</text>
-    <text class="badT" x="335" y="307" text-anchor="middle" font-size="12">Chờ xác minh</text>
+  <rect class="boxAcc" x="111" y="253" width="102" height="25" rx="6"/>
+  <text x="162" y="271" font-size="14" font-weight="700" text-anchor="middle">FakeBank</text>
+  <path class="lnAcc" d="M162 44 V61 M162 61 V101 M162 101 V141 M162 141 V181 M162 181 V218 M162 218 V253" marker-end="url(#bankOut)"/>
+  <path class="lnBad dash" d="M270 233 H288 M288 233 H306 M306 233 H326" marker-end="url(#bankBack)"/>
+  <a :href="$withBase('/architecture/resilience#fallback')" style="text-decoration:none" aria-label="Idempotency và đối soát theo mã lệnh">
+    <rect class="boxBad" x="326" y="208" width="128" height="50" rx="8"/>
+    <text x="390" y="230" font-size="15" font-weight="700" text-anchor="middle">Đối soát</text>
+    <text x="390" y="248" font-size="12" text-anchor="middle">Cùng mã lệnh</text>
   </a>
-  <a :href="$withBase('/architecture/resilience#trade-offs')" style="text-decoration:none" aria-label="Chọn theo nghiệp vụ">
-    <path class="ln" d="M245 363 h24 m-12 -12 v24 m18 -12 h16"/>
-    <text x="303" y="368" font-size="14">Chọn theo nghiệp vụ</text>
+  <a :href="$withBase('/architecture/resilience#configuration')" style="text-decoration:none" aria-label="Cấu hình client FakeBank">
+    <path class="lnAcc" d="M327 301 l-6 6 6 6 m17 -12 l6 6 -6 6"/>
+    <text x="359" y="312" font-size="13">Cấu hình</text>
   </a>
-  <rect class="boxAcc" x="33" y="364" width="152" height="39" rx="8"/>
-  <text x="109" y="389" font-size="17" text-anchor="middle" font-weight="700">FakeBank</text>
+  <a :href="$withBase('/architecture/resilience#trade-offs')" style="text-decoration:none" aria-label="Chọn mức bảo vệ theo nghiệp vụ">
+    <path class="ln" d="M321 342 h25 m-12 -7 v14"/>
+    <text x="355" y="347" font-size="13">Chọn limit</text>
+  </a>
 </svg>
-<p class="fig-caption">Timeout có hai phạm vi. Xem vị trí chính xác trong pipeline ở mục 7.</p>
 </div>
 
-## 1. Mất response thì payout đang ở đâu? {#problem}
+## 1. Payout 42 bị trả tiền hai lần {#problem}
 
-**Khi caller mất response, trạng thái của lệnh ở phía bên kia có thể đã đổi.** Trong lab, payout 42 vừa được worker gửi sang FakeBank. Server có thể đã ghi nhận lệnh trước khi kết nối đứt.
+**FakeBank đã chuyển payout 42 nhưng mất response. Worker tưởng lần gửi thất bại, gửi lại thành một lệnh mới, và payout 42 bị trả hai lần.** Đây là tình huống lab với một bank chưa khử trùng theo mã lệnh.
 
 ```mermaid
 sequenceDiagram
     participant W as Worker
     participant B as FakeBank
-    W->>B: Gửi lệnh payout 42
+    W->>B: Gửi payout 42
+    B->>B: Chuyển tiền lần 1
+    B--xW: Mất response
+    W->>B: Gửi lại thành lệnh mới
+    B->>B: Chuyển tiền lần 2
+```
+
+**Bậc 1 · Chưa đặt giới hạn.** `HttpClient.Timeout` mặc định 100 giây. Nếu bank chậm, worker giữ lượt xử lý và tài nguyên kết nối trong lúc đợi. Code đồng bộ còn có thể giữ thread, còn `await` nhả thread lúc chờ I/O. Xem [cascading failure](/architecture/microservices#cascading-failure).
+
+## 2. Cắt lần gọi bị treo {#timeout-retry}
+
+**Timeout trả lại lượt xử lý cho worker sớm hơn. FakeBank vẫn có thể đã chuyển tiền trước khi caller ngừng chờ.**
+
+### Hai đồng hồ {#timeout}
+
+**Attempt timeout chặn từng lần gọi, total timeout bao cả lần thử lại và khoảng đợi.** Giả định 5 giây tổng, 2 giây mỗi lần. Hai lần hết timeout dùng `2 + 2 = 4` giây, còn `5 - 4 = 1` giây cho thời gian đợi và chi phí phát sinh. Truyền cancellation token của caller để dừng cả phần xử lý response ngoài handler.
+
+## 3. Thử lại khi đường truyền chập chờn {#retry}
+
+**Retry gọi lại sau lỗi tạm thời. Với POST chuyển tiền, lần gọi lại phá đúng luật mà payout 42 cần giữ.** Thử lại lệnh đọc trạng thái giữ ngữ nghĩa đọc. Standard handler mặc định xét **mọi HTTP method**, bao gồm POST.
+
+- **Exponential backoff** kéo dài dần khoảng đợi. **Jitter** thêm độ lệch ngẫu nhiên để các worker không thử lại cùng lúc.
+- Khi nhận `429`, dùng `Retry-After` nếu còn budget. Handler đọc header này khi `ShouldRetryAfterHeader` bật, mặc định là bật.
+- Dừng khi hết budget hoặc gặp lỗi nghiệp vụ rõ ràng, chẳng hạn tài khoản nhận không hợp lệ.
+
+## 4. Gửi lại cùng mã, đối soát khi chưa rõ {#fallback}
+
+**Một idempotency key định danh cùng một lệnh. Chỉ retry POST nếu bank cam kết khử trùng theo key đó.**
+
+```mermaid
+sequenceDiagram
+    participant W as Worker
+    participant B as FakeBank có khử trùng
+    W->>B: POST với key payout-42
     B->>B: Ghi nhận lệnh
     B--xW: Mất response
-    Note over W: Kết quả chưa rõ
+    W->>B: Gửi lại cùng key payout-42
+    B-->>W: Kết quả của lệnh cũ
 ```
 
-- Nếu sự cố chỉ kéo dài ngắn, lần đọc trạng thái tiếp theo có thể thành công.
-- Nếu FakeBank chậm kéo dài, số lệnh đang chờ tăng. Worker vẫn giữ công việc đang xử lý và tài nguyên liên quan ngay cả khi dùng async. Xem [cascading failure](/architecture/microservices#cascading-failure).
-- Với lệnh chuyển tiền, kết quả chưa rõ cần đối soát theo mã tham chiếu (nhận định cho ví dụ). Xem [tránh trả tiền hai lần](/system-design/framework#double-payout).
+- Chưa có hợp đồng khử trùng thì giữ **chờ xác minh** và tra trạng thái bằng mã tham chiếu khi bank hỗ trợ. Chuyển sang đối soát thủ công khi thiếu kênh tra cứu (nhận định).
+- **Fallback** là kết quả thay thế khi lần gọi không hoàn tất. Trạng thái “chờ xác minh” phản ánh đúng điều worker biết.
+- Khử trùng bảo vệ tiền. Khi bank sập hẳn, mỗi lần retry vẫn tốn tài nguyên. Xem [Idempotency](/aspnet-core/rest-api#idempotency).
 
-## 2. Timeout trước tiên {#timeout-retry}
+## 5. Ngắt đường gọi khi bank sập {#circuit-breaker}
 
-**Chặn thời gian chờ trước khi thêm retry, vì nhiều lần thử có thể cộng dồn vượt thời gian nghiệp vụ chịu được.**
-
-### Giới hạn cả lần thử lẫn cả lời gọi {#timeout}
-
-**Attempt timeout cắt một lần thử. Total timeout giới hạn tất cả lần thử và thời gian backoff nằm trong nó.** Giả sử worker cần hoàn tất phần chờ HTTP trong 5 giây. Mỗi attempt có giới hạn 2 giây.
-
-```mermaid
-sequenceDiagram
-    participant W as Worker
-    participant B as FakeBank
-    W->>B: GET trạng thái, lần 1
-    Note over W,B: Tối đa 2 giây mỗi attempt
-    B--xW: Attempt timeout
-    Note over W: Backoff trước lần 2
-    W->>B: GET trạng thái, lần 2
-    B-->>W: Đã ghi nhận
-```
-
-- Hai lần chờ có thể dùng đến `2 + 2 = 4` giây. Khoảng còn lại trong budget giả định là `5 - 4 = 1` giây cho backoff và chi phí phát sinh.
-- Cancellation ở caller giới hạn thời gian caller chờ. FakeBank có thể vẫn xử lý một request đã tới nơi, nên timeout của lệnh ghi mang nghĩa **chưa rõ kết quả**.
-- Giữ timeout theo thời gian caller chấp nhận và latency đo được. Nếu người dùng không cần kết quả ngay, để worker xử lý ngoài HTTP request (nhận định).
-
-### Retry khi thao tác gửi lại an toàn {#retry}
-
-**Retry chỉ đáng chạy nếu lỗi có thể qua đi và lần gửi lại giữ đúng hiệu ứng nghiệp vụ.**
-
-```mermaid
-flowchart LR
-    E["Lỗi từ FakeBank"] --> T{"Có thể hồi phục?"}
-    T -->|Có| I{"Gửi lại an toàn?"}
-    T -->|Không| F["Trả lỗi"]
-    I -->|Có| R["Backoff + jitter<br/>Thử lại trong budget"]
-    I -->|Chưa rõ| Q["Đối soát mã lệnh"]
-```
-
-- Exponential backoff giãn các lần thử dần. Jitter làm các worker lệch nhịp, giảm việc cùng thử lại một lúc. Với `429`, tôn trọng `Retry-After` nếu dependency trả và ngân sách còn đủ. Handler HTTP chuẩn có cơ chế đọc header này khi bật `ShouldRetryAfterHeader`, mặc định bật ở API được mô tả.
-- `GET` tra trạng thái có thể retry nếu endpoint giữ ngữ nghĩa đọc. `POST` chuyển tiền chỉ retry nếu hợp đồng phía nhận bảo đảm khử trùng và worker dùng lại **cùng** idempotency key cho cùng lệnh. Đặt header ở client chỉ có tác dụng khi server thực thi hợp đồng đó.
-- Nếu hết budget hoặc lỗi không tạm thời, dừng. Với trạng thái chưa rõ của lệnh ghi, đi [đối soát](#fallback). [Idempotency](/aspnet-core/rest-api#idempotency) giải thích hợp đồng phía nhận.
-
-## 3. Circuit breaker {#circuit-breaker}
-
-**Khi đủ mẫu cho thấy FakeBank đang lỗi, breaker ngắt lời gọi mới để worker không lặp lại các lần chờ vô ích.**
+**Circuit breaker nhìn một cửa sổ kết quả. Khi đã đủ mẫu và chạm ngưỡng lỗi, nó chặn các lời gọi mới.**
 
 ```mermaid
 stateDiagram-v2
     [*] --> Closed
     Closed --> Open: Đủ mẫu và chạm ngưỡng lỗi
     Open --> HalfOpen: Hết thời gian ngắt và có request mới
-    HalfOpen --> Closed: Probe thành công
-    HalfOpen --> Open: Probe thất bại
+    HalfOpen --> Closed: Lần thăm dò thành công
+    HalfOpen --> Open: Lần thăm dò thất bại
 ```
 
-- **Closed** cho lời gọi đi qua và ghi nhận kết quả được cấu hình. **Open** chặn sớm, Polly trả `BrokenCircuitException` khi từ chối gọi. **Half-open** thăm dò bằng lời gọi giới hạn khi đã hết thời gian ngắt.
-- Breaker của standard handler đứng trong retry, nên nó quan sát mỗi attempt được chuyển xuống. Vì break theo cửa sổ lấy mẫu và minimum throughput, một integration ít traffic có thể chưa đủ mẫu dù tỷ lệ lỗi cao.
-- Retry hướng tới sự cố ngắn. Breaker hướng tới một chuỗi lỗi đủ lâu để bỏ qua các lời gọi mới. Standard retry mặc định không xử lý `BrokenCircuitException`.
+**Closed** cho qua. **Open** từ chối ngay bằng `BrokenCircuitException`. **Half-open** cho một *probe*, tức lần gọi thăm dò. Standard retry mặc định bỏ qua lỗi circuit đang mở. Nếu bank chỉ chậm rải rác và chưa đủ mẫu, breaker vẫn cho các lời gọi tới.
 
-## 4. Bulkhead giữ chỗ cho phần còn khoẻ {#bulkhead}
+## 6. Giữ chỗ cho luồng tra cứu {#bulkhead}
 
-**Đặt giới hạn riêng cho FakeBank để lệnh chậm chỉ giữ tài nguyên trong phần dành cho nó.**
+**Bulkhead tách phần tài nguyên dành cho từng luồng. Khi gửi tiền chậm, luồng tra cứu vẫn có chỗ chạy nếu mỗi luồng có giới hạn riêng.** Một *permit* là một vé vào cửa. Cấu hình hàng chờ bằng 0 để từ chối ngay khi hết vé. Đăng ký client khác cho luồng cần giới hạn độc lập. Nếu cả hai vẫn dùng chung DB, giới hạn HTTP chỉ bảo vệ phần gọi HTTP.
 
-```mermaid
-flowchart LR
-    W["PayoutHub"] --> B["Budget riêng cho FakeBank"]
-    W --> L["Budget riêng cho tra cứu"]
-    B --> S["FakeBank chậm"]
-    L --> D["Tra cứu vẫn chạy"]
-```
+### Đăng ký FakeBank {#configuration}
 
-- Trong standard handler, limiter giữ permit theo request logic trong khi request đó có thể retry. Dedicated handler giới hạn số lời gọi đồng thời của luồng FakeBank trên mỗi pipeline instance.
-- Với queue limit 0, khi hết permit thì từ chối ngay. Queue dài tiêu thêm thời gian trước cả total timeout của standard handler vì limiter đứng ngoài. Đây là giới hạn đồng thời, không phải quota requests/giây.
-- Nếu worker và luồng tra cứu vẫn chia chung tài nguyên khác như DB, limiter HTTP chỉ cô lập phần gọi HTTP. Muốn cô lập tiếp, cân nhắc queue hoặc pool riêng cho phần thực sự bị tranh (nhận định).
-
-## 5. Fallback giữ đúng trạng thái nghiệp vụ {#fallback}
-
-**Fallback chỉ hữu ích khi kết quả thay thế vẫn nói đúng điều hệ thống biết.**
-
-```mermaid
-flowchart LR
-    F["Timeout lệnh ghi<br/>Kết quả chưa rõ"] --> P["Lưu chờ xác minh"]
-    P --> Q["Tra theo mã tham chiếu"]
-    Q -->|Đã xác nhận| C["Cập nhật theo kết quả thật"]
-    Q -->|Chưa rõ| P
-```
-
-- Với đọc trạng thái, có thể hiển thị bản đã biết gần nhất kèm thời điểm quan sát nếu nghiệp vụ cho phép (nhận định).
-- Với lệnh chuyển tiền, khi việc gửi có thể đã xảy ra, lưu trạng thái chờ xác minh và tra cứu theo mã tham chiếu nếu hợp đồng hỗ trợ. Nếu chưa có đường tra cứu thì đưa vào quy trình đối soát nghiệp vụ (nhận định).
-- Có thể đặt Polly fallback ở ngoài phần retry khi nó trả kết quả thay thế đúng kiểu và đúng nghĩa. Với payout, xử lý trạng thái ở layer nghiệp vụ vì HTTP handler không sở hữu quyết định cập nhật payout (nhận định).
-
-## 6. Ví dụ đăng ký client FakeBank {#configuration}
-
-**Gắn policy theo client để chế độ retry của FakeBank không lan sang các integration khác.** Dùng `Microsoft.Extensions.Http.Resilience`, dòng package có từ .NET 8. Đoạn sau minh hoạ app .NET 10 với package tương ứng đã cài. Địa chỉ lấy từ cấu hình `FakeBank:BaseUrl`. Các limit trong ví dụ là giả định, gồm 5 giây tổng, 2 giây mỗi attempt và 1 retry.
-
-::: code-group
+**Cấu hình trên client có tên để các integration khác chọn giới hạn riêng.** Dùng package `Microsoft.Extensions.Http.Resilience`, ra cùng .NET 8. Ví dụ dùng bản 10.0.0. Budget 5 giây, mỗi attempt 2 giây, một retry và tám vé là cấu hình giả định.
 
 ```csharp [Program.cs]
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
-using Polly;
 
 builder.Services.AddHttpClient("FakeBank", client =>
     {
@@ -192,54 +153,27 @@ builder.Services.AddHttpClient("FakeBank", client =>
     {
         options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(5);
         options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(2);
-
         options.Retry.MaxRetryAttempts = 1;
         options.Retry.Delay = TimeSpan.FromMilliseconds(250);
-        options.Retry.BackoffType = DelayBackoffType.Exponential;
-        options.Retry.UseJitter = true;
         options.Retry.DisableForUnsafeHttpMethods();
-
         options.RateLimiter.DefaultRateLimiterOptions.PermitLimit = 8;
         options.RateLimiter.DefaultRateLimiterOptions.QueueLimit = 0;
     });
 ```
 
-```csharp [Đoạn trích ở worker]
-// factory là IHttpClientFactory được inject vào worker.
-using var bank = factory.CreateClient("FakeBank");
-using var response = await bank.GetAsync(
-    "/transfers/by-reference/payout-42", cancellationToken);
-response.EnsureSuccessStatusCode();
-```
+Worker lấy client bằng `factory.CreateClient("FakeBank")`. `DisableForUnsafeHttpMethods` chặn retry cho POST, PATCH, PUT, DELETE và CONNECT. “Unsafe” chỉ việc method có thể thay đổi dữ liệu. PUT vẫn có thể idempotent. Xem [IHttpClientFactory](/aspnet-core/questions#httpclientfactory).
 
-:::
+### Đọc thứ tự và mặc định {#pipeline}
 
-Endpoint `GET` ở trên là hợp đồng giả định. Đoạn đăng ký chặn retry tự động với `POST`, `PATCH`, `PUT`, `DELETE` và `CONNECT`. Đây là nhóm HTTP unsafe, nghĩa là không có ngữ nghĩa chỉ đọc. Ví dụ `PUT` có thể idempotent và vẫn nằm trong nhóm này. Xem [IHttpClientFactory](/aspnet-core/questions#httpclientfactory).
+**Lớp ngoài quản cả lời gọi, lớp trong nhìn từng attempt.** Thứ tự của standard handler là **limiter → total timeout → retry → breaker → attempt timeout**.
 
-## 7. Thứ tự pipeline nào? {#pipeline}
+- Limiter mặc định có **1.000 vé**, hàng chờ **0**. Nó giữ vé qua cả chuỗi retry. Nếu bật hàng chờ, thời gian xếp hàng nằm ngoài total timeout mặc định **30 giây**.
+- Retry dùng exponential backoff, delay cơ sở **2 giây**, jitter bật, tối đa **3 retry**. Attempt timeout mặc định **10 giây**.
+- Breaker quan sát từng attempt. Mặc định cần **100 lượt** trong **30 giây**, tỷ lệ lỗi **10%**, rồi ngắt **5 giây**. Retry và breaker mặc định xét HTTP 408, 429, 5xx, `HttpRequestException` và `TimeoutRejectedException`.
 
-**Từ ngoài vào trong là phạm vi bao ngày càng hẹp.** Với một `AddStandardResilienceHandler`, pipeline đi qua các lớp sau.
+## 7. Biến thể và trade-off {#trade-offs}
 
-```mermaid
-flowchart TB
-    L["Limiter<br/>1.000 permit, queue 0"] --> T["Total timeout<br/>30 giây"]
-    T --> R["Retry<br/>Tối đa 3 lần thử lại"]
-    R --> B["Circuit breaker<br/>Mẫu của từng attempt"]
-    B --> A["Attempt timeout<br/>10 giây"]
-    A --> H["HTTP transport"]
-```
-
-- Mặc định retry dùng exponential với delay cơ sở 2 giây và jitter bật. Ba retry là tối đa bốn attempts tính cả lần đầu. Theo mặc định handler xét mọi HTTP method.
-- Breaker mặc định dùng tỷ lệ lỗi 10%, tối thiểu 100 lượt trong cửa sổ 30 giây, ngắt 5 giây. Cả retry và breaker mặc định xét `408`, `429`, `5xx`, `HttpRequestException` và `TimeoutRejectedException`.
-- Vì retry bọc breaker và attempt timeout, nó có thể chạy lại một attempt theo budget tổng. Fallback nghiệp vụ ở ngoài pipeline và cần giữ tín hiệu caller cancellation. Tránh chồng hai resilience handler cho cùng client.
-
-## 8. Biến thể và trade-off {#trade-offs}
-
-**Cấu hình theo loại lỗi và trạng thái nghiệp vụ mà caller có thể trả.**
-
-- Lỗi business rõ ràng, ví dụ beneficiary không hợp lệ, xử lý kết quả đó ngay. Retry giống hệt chỉ thêm tải.
-- Tách budget gửi lệnh và tra cứu nếu cả hai tranh cùng permit và tra cứu cần được ưu tiên (nhận định). Đo số attempt mỗi lệnh, latency, số lần hết permit và số payout chờ đối soát.
-- Nếu bước gọi ra ngoài được xử lý bền vững qua queue, tránh retry dài cả ở HTTP lẫn worker. Nếu mỗi tầng đều thử lại, số attempt nhân nhau. Đặt phần thử dài hạn ở worker (nhận định).
+**Thêm lớp bảo vệ khi sự cố còn lại đủ lớn để trả chi phí vận hành.** Nếu luồng ít tải và timeout đã giữ được budget, đo trước khi tách thêm giới hạn (nhận định). Nếu worker có retry riêng, để ý số lần gọi nhân lên. Giả định cả worker và handler đều cho ba retry, trần là `4 × 4 = 16` lần gọi.
 
 ## Câu hỏi phỏng vấn {#interview}
 
@@ -303,3 +237,4 @@ Standard handler đặt limiter ngoài total timeout. Nếu tăng queue limit, c
 - [Build resilient HTTP apps](https://learn.microsoft.com/en-us/dotnet/core/resilience/http-resilience) và [ShouldRetryAfterHeader](https://github.com/dotnet/dotnet-api-docs/blob/main/xml/Microsoft.Extensions.Http.Resilience/HttpRetryStrategyOptions.xml) và [giới thiệu package .NET 8](https://devblogs.microsoft.com/dotnet/building-resilient-cloud-services-with-dotnet-8/) mô tả pipeline, mặc định và xử lý `Retry-After`.
 - [Polly Retry](https://www.pollydocs.org/strategies/retry.html), [Circuit Breaker](https://www.pollydocs.org/strategies/circuit-breaker.html) và [Fallback](https://www.pollydocs.org/strategies/fallback.html) mô tả cách các strategy chạy.
 - [Azure Retry](https://learn.microsoft.com/en-us/azure/architecture/patterns/retry), [Circuit Breaker](https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker) và [Bulkhead](https://learn.microsoft.com/en-us/azure/architecture/patterns/bulkhead) giải thích chọn pattern theo dạng lỗi và mức cô lập cần thiết.
+- [HttpClient.Timeout](https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclient.timeout?view=net-10.0) ghi mặc định 100 giây.
