@@ -48,6 +48,10 @@ Giọng văn: câu ngắn, tự nhiên như người giải thích cho đồng n
 - **Hình:** chữ trong khối tối đa 2 dòng, không tràn khung. Flow, sequence, state dùng mermaid. SVG vẽ tay chỉ cho bản đồ chủ đề và so sánh hai bên. Hình chỉ toàn hộp chứa chữ thì đừng vẽ, viết thành câu.
 - **Link** tuyệt đối từ gốc `docs/`, không đuôi `.md`: `[EF Core](/data/ef-core#concurrency)`. Trong thẻ HTML dùng `$withBase`.
 - Ý không có trong nguồn chính thức mà là quan điểm: ghi "(nhận định)". Không đưa quan điểm cá nhân của Nhân vào như sự thật.
+- **Ví dụ tiến hoá là xương sống của trang**: phiên bản 1 đau ở đâu, phiên bản 2 chữa cái đau đó và lộ ra cái đau mới, cứ thế. Tên khái niệm chỉ là nhãn dán lên từng bước. Không viết thành các mục rời "khái niệm A", "khái niệm B".
+- **Không rào đón**: "Giả sử", "có thể", "nếu nghiệp vụ cho phép" chỉ dùng khi điều kiện đó đổi kết quả. "(nhận định)" chỉ gắn cho lựa chọn thiết kế thật sự là quan điểm, tối đa khoảng 3 chỗ một trang.
+- **Mermaid toàn hộp chữ cũng bị cấm** như SVG toàn hộp chữ. Sơ đồ phải cho thấy cơ chế (thời gian trôi, ai chờ ai, cái gì bị chặn). Không làm được thì viết thành một câu.
+- **Thuật ngữ mới giải thích ngay lần đầu** bằng một mệnh đề ngắn (permit, probe, factory, cold miss...).
 - **Không sửa** `src/`, `tests/`, `tools/` (code C# là phần Nhân tự viết). Không đổi cấu trúc cây ở home ngoài việc gắn link vào lá được giao.
 
 ## 5. Sau khi viết xong một trang: gắn vào site
@@ -131,3 +135,26 @@ Chỉ làm những trang dưới đây. Các trang cần chuyện thật hoặc 
 ## 9. Khi không chắc
 
 Ghi câu hỏi vào cuối mô tả commit dưới mục "Cần Claude xem", và **dừng ở phần đó** thay vì đoán. Claude sẽ trả lời khi review.
+
+## 10. Sửa sau review của Claude (2026-12-02)
+
+Làm theo thứ tự, mỗi trang một commit `docs: sửa <trang> sau review`. Giữ nguyên mọi slug `{#...}` (link từ nơi khác trỏ vào). Sau khi sửa vẫn chạy đủ bước ở mục 6.
+
+**Chung cho cả ba trang** (`data/transactions.md`, `architecture/resilience.md`, `data/caching.md`): áp bốn luật mới ở mục 4 (ví dụ tiến hoá, không rào đón, không mermaid toàn hộp, định nghĩa thuật ngữ tại chỗ). Mục tiêu mỗi trang khoảng 220–260 dòng.
+
+**Resilience** (sửa nhiều nhất):
+1. Viết lại thân bài thành một cái thang tiến hoá trên ví dụ worker gửi payout 42 sang FakeBank, mỗi bậc ghi **chữa gì / lộ ra cái đau gì**: bậc 1 không cấu hình gì (HttpClient mặc định `Timeout` 100 giây, worker treo, thread và connection bị giữ) → bậc 2 timeout (lời gọi bị cắt, nhưng không biết bank đã chuyển tiền chưa) → bậc 3 retry (lỗi chập chờn qua được, nhưng POST gửi lại thì **trả tiền hai lần**, và standard handler mặc định retry mọi method) → bậc 4 idempotency key + đối soát theo mã tham chiếu → bậc 5 circuit breaker (bank sập hẳn thì retry chỉ dội thêm) → bậc 6 bulkhead (bank chậm không kéo chết phần tra cứu). Fallback là một ý trong bậc 4, không cần mục riêng. Giữ các slug cũ bằng cách gắn chúng vào bậc tương ứng.
+2. Mục 1 (Vấn đề) mở bằng đúng câu chuyện trả tiền hai lần, không mở bằng câu trừu tượng.
+3. Bulkhead: bỏ sơ đồ hộp "Budget riêng". Giải thích permit là "vé vào cửa, hết vé thì từ chối ngay". Câu "per pipeline instance" và "dedicated handler" viết lại cho người chưa dùng Polly hiểu.
+4. Bỏ câu meta ở đoạn mở đầu ("FakeBank trong repo hiện là khung API... là giả định cho lab"), thay bằng nửa câu "(FakeBank là bank giả lập trong repo)".
+5. Bản đồ chủ đề: giữ ý chồng lớp, nhưng vẽ request đi xuyên các lớp như vòng bọc nhau (lớp ngoài bao lớp trong), không phải chồng hộp. Bỏ khối "Thứ tự pipeline" dạng ngoặc khó hiểu.
+
+**Cache:**
+1. Thân bài thành thang tiến hoá trên báo cáo tuần: không cache (mỗi refresh một query nặng) → `IMemoryCache` (nhanh, nhưng 2 instance mỗi nơi một bản, số lệch nhau) → Redis qua `IDistributedCache` (chung một bản, thêm một lần gọi mạng và phải serialize) → key hết hạn, 100 request cùng miss dội DB (stampede) → `HybridCache` gộp miss trong một instance → duyệt payout xong báo cáo vẫn cũ → commit rồi xoá key.
+2. Bỏ sơ đồ hộp ở mục "Một hay nhiều instance" và "Hạn cố định và hạn trượt". Hạn trượt vẽ bằng trục thời gian (mỗi lần đọc đẩy mốc hết hạn ra xa, mốc tuyệt đối đứng yên).
+3. Định nghĩa "factory" (hàm app tự viết để nạp dữ liệu khi miss) ngay lần đầu.
+
+**Transaction:**
+1. Bản đồ: vòng deadlock phải nằm **giữa hai làn A và B** (mỗi làn giữ một khoá và chờ khoá của làn kia), không đặt riêng ở làn B.
+2. Giảm rào đón theo luật mới. Nội dung kỹ thuật giữ nguyên.
+
