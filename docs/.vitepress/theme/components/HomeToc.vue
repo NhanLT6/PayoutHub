@@ -424,7 +424,7 @@ const groups: Group[] = [
   },
   {
     title: 'AI trong app',
-    hint: 'Workflow, agent và function calling',
+    hint: 'Workflow, công cụ và eval cho agent',
     pages: [
       {
         text: 'Workflow hay agent',
@@ -442,6 +442,15 @@ const groups: Group[] = [
         q: [
           { text: 'Tool an toàn', link: '/ai/llm-tools#secure-tools' },
           { text: 'Tham số sai', link: '/ai/llm-tools#bad-arguments' },
+        ],
+      },
+      {
+        text: 'Eval: đo trước khi tin',
+        desc: 'Biến lỗi thật thành task, chấm kết quả, đọc transcript và đo độ ổn định.',
+        link: '/ai/evals',
+        q: [
+          { text: 'Bắt đầu bộ eval', link: '/ai/evals#start-eval' },
+          { text: 'pass@k và pass^k', link: '/ai/evals#compare-pass-metrics' },
         ],
       },
     ],

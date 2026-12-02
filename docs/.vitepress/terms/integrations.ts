@@ -173,8 +173,20 @@ const terms: Record<string, TermDef> = {
   eval: {
     title: 'Eval',
     group: design,
-    def: 'Bộ prompt thật kèm kết quả mong đợi, chạy lại mỗi khi đổi model, prompt hay schema để biết model **còn chọn đúng tool, điền đúng tham số** không. Unit test cho phần LLM.',
-    link: '/ai/llm-tools#testing',
+    def: 'Bài thử có đầu vào, dữ kiện và tiêu chí chấm kết quả. Chạy nhiều lượt để đo độ ổn định khi đổi model, prompt hoặc tool.',
+    link: '/ai/evals#dataset',
+  },
+  'pass@k': {
+    title: 'pass@k',
+    group: design,
+    def: 'Xác suất có ít nhất một kết quả đạt trong k lượt thử.',
+    link: '/ai/evals#metrics',
+  },
+  'pass^k': {
+    title: 'pass^k',
+    group: design,
+    def: 'Xác suất cả k lượt thử đều đạt.',
+    link: '/ai/evals#metrics',
   },
 
   // --- Legacy ---

@@ -329,6 +329,8 @@ Câu trả lời phải **bám dữ liệu tool trả về, không bịa**, mà 
 - **Nguồn**: lịch sử chat và tool call ở production. Bước nhiều team đã làm thủ công: QA query bảng lịch sử bằng SQL (model có chọn đúng tool không, tool có trả đúng dữ liệu không) thay vì chấm qua UI. Bước kế tiếp tự nhiên: **xuất các dòng lịch sử QA đã xác nhận vào golden dataset**.
 - **Vai trò QA**: sở hữu golden dataset và rubric, như sở hữu test case; dev sở hữu code chạy eval.
 
+Xem [Eval: đo trước khi tin](/ai/evals) để biến lỗi thành task, đo độ ổn định và đọc transcript.
+
 ## 13. Biến thể và trade-off {#trade-offs}
 
 - **Fail closed hay lỗi là dữ liệu** là một lựa chọn, không phải đúng sai tuyệt đối: fail closed đơn giản và an toàn cho lịch sử, đổi lại trải nghiệm tệ với lỗi nhỏ. Bước rẻ nhất ở giữa: giữ fail closed nhưng kiểm null tham số ở tool để loại nguồn lỗi phổ biến nhất.

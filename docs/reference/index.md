@@ -308,6 +308,12 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [Làm sao đánh giá một feature tool calling ở quy mô lớn?](/ai/llm-tools#eval-at-scale)
 - [Làm sao để agent an toàn khi chạm tới tiền?](/ai/llm-tools#agent-money-safety)
 
+### [Eval: đo trước khi tin](/ai/evals#interview)
+
+- [Bắt đầu bộ eval từ đâu?](/ai/evals#start-eval)
+- [Vì sao chấm kết quả thay vì chấm đúng đường đi?](/ai/evals#grade-outcomes)
+- [Khi nào dùng pass@k, khi nào dùng pass^k?](/ai/evals#compare-pass-metrics)
+
 ## Azure
 
 ### [Azure Functions và Durable Functions](/azure/durable-functions#interview)

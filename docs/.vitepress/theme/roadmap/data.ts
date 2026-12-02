@@ -762,12 +762,12 @@ export const stages: Stage[] = [
         text: 'Eval: đo trước khi tin',
         icon: 'lu:clipboard-check',
         status: 'weak',
-        link: '/ai/llm-tools#testing',
+        link: '/ai/evals',
         kids: [
-          { text: '20–50 task từ lỗi thật', icon: 'lu:bug', status: 'todo' },
-          { text: 'Chấm bằng code, model, người', icon: 'lu:scale', status: 'todo' },
-          { text: 'pass@k và pass^k', icon: 'lu:dices', status: 'todo' },
-          { text: 'Đọc transcript', icon: 'lu:scroll-text', status: 'todo' },
+          { text: '20–50 task từ lỗi thật', icon: 'lu:bug', status: 'todo', link: '/ai/evals#dataset' },
+          { text: 'Chấm bằng code, model, người', icon: 'lu:scale', status: 'todo', link: '/ai/evals#graders' },
+          { text: 'pass@k và pass^k', icon: 'lu:dices', status: 'todo', link: '/ai/evals#metrics' },
+          { text: 'Đọc transcript', icon: 'lu:scroll-text', status: 'todo', link: '/ai/evals#transcript' },
         ],
       },
       {
