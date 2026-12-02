@@ -209,7 +209,7 @@ Thay cho lịch nén cũ. Hai job yêu cầu rất rộng, nên ôn **phần ch�
   → Cache giảm tải DB, nhưng phải xoá cache khi affiliate đổi thông tin nhận tiền, nếu không sẽ chuyển tiền vào tài khoản cũ.
 
 **Lab:** gửi cùng một webhook 2 lần; gửi sai thứ tự (`Failed` đến sau `Paid`).
-**Ôn:** [Caching](/aspnet-core/questions#caching), [API chậm khi tải tăng](/aspnet-core/questions#slow-api)
+**Ôn:** [Caching](/data/caching#caching), [API chậm khi tải tăng](/aspnet-core/questions#slow-api)
 
 ## M6: Test (khoảng 2–3 ngày)
 

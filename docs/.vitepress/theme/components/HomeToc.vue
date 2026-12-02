@@ -263,6 +263,15 @@ const groups: Group[] = [
         ],
       },
       {
+        text: 'Cache trong PayoutHub',
+        desc: 'Cache-aside cho báo cáo payout, Redis, HybridCache, stampede và invalidation.',
+        link: '/data/caching',
+        q: [
+          { text: 'Nên bắt đầu ở đâu?', link: '/data/caching#caching' },
+          { text: 'Chống stampede trên cả cụm?', link: '/data/caching#cache-stampede' },
+        ],
+      },
+      {
         text: 'LINQ to SQL vs EF Core',
         desc: 'ORM trước EF: .dbml, DataContext, lazy loading bật sẵn, concurrency kiểm mọi cột, và chỗ vỡ khi lên EF Core.',
         link: '/data/linq-to-sql',

@@ -193,27 +193,6 @@ Xem [ví dụ PayoutHub gọi FakeBank](/architecture/resilience#configuration) 
 Khi service phía sau lỗi liên tục, ngắt mạch: fail ngay trong một khoảng thời gian thay vì tiếp tục chờ timeout, để không làm cạn thread và không đè thêm tải lên service đang lỗi. Hết thời gian thì thử lại vài request (half-open).
 :::
 
-## Caching trong ASP.NET Core {#caching}
-
-::: tip Trả lời nhanh
-| Loại | Dùng khi |
-|---|---|
-| `IMemoryCache` | Một instance, dữ liệu nhỏ, chấp nhận mỗi server một bản |
-| `IDistributedCache` (<T>Redis</T>, SQL) | Nhiều instance cần thấy cùng dữ liệu, cache sống qua lần deploy |
-| `HybridCache` (.NET 9) | Gộp cả hai tầng, có sẵn chống <T>cache stampede</T> |
-| Output caching (.NET 7) | Cache nguyên response của endpoint phía server |
-:::
-
-::: warning Bẫy & follow-up
-**"Cache stampede là gì?"**
-
-Cache của một key nóng vừa hết hạn, hàng trăm request cùng lúc thấy miss và cùng query DB. Cách chống: chỉ cho một request nạp lại còn lại chờ (HybridCache làm sẵn), hoặc làm mới cache trước khi hết hạn.
-
-**"Khó nhất của cache là gì?"**
-
-Invalidation: khi dữ liệu gốc đổi thì xóa cache thế nào cho đúng và kịp. Trả lời thực tế: chọn <T>TTL</T> theo mức độ chấp nhận dữ liệu cũ của nghiệp vụ, và xóa chủ động ở luồng ghi với dữ liệu quan trọng.
-:::
-
 ## "API chậm dần khi traffic tăng, bạn xử lý thế nào?" <Badge type="warning" text="câu tình huống" /> {#slow-api}
 
 ::: tip Trả lời nhanh

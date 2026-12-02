@@ -307,10 +307,20 @@ export const stages: Stage[] = [
         text: 'Cache',
         icon: 'si:redis',
         status: 'todo',
-        link: '/aspnet-core/questions#caching',
+        link: '/data/caching',
         kids: [
-          { text: 'In-memory vs distributed', icon: 'lu:memory-stick', status: 'todo' },
-          { text: 'Hết hạn, invalidation', icon: 'lu:calendar-x', status: 'todo' },
+          {
+            text: 'In-memory vs distributed',
+            icon: 'lu:memory-stick',
+            status: 'todo',
+            link: '/data/caching#cache-layers',
+          },
+          {
+            text: 'Hết hạn, invalidation',
+            icon: 'lu:calendar-x',
+            status: 'todo',
+            link: '/data/caching#expiration-invalidation',
+          },
         ],
       },
       {
@@ -580,7 +590,7 @@ export const stages: Stage[] = [
         status: 'todo',
         kids: [
           { text: 'Load balancer', icon: 'lu:split', status: 'todo' },
-          { text: 'Cache', icon: 'si:redis', status: 'todo', link: '/aspnet-core/questions#caching' },
+          { text: 'Cache', icon: 'si:redis', status: 'todo', link: '/data/caching' },
           { text: 'Queue', icon: 'lu:mail', status: 'weak', link: '/architecture/messaging' },
           { text: 'DB replica', icon: 'lu:copy-plus', status: 'todo' },
           { text: 'Sharding, chọn shard key', icon: 'lu:table-2', status: 'todo' },
@@ -644,7 +654,12 @@ export const stages: Stage[] = [
             icon: 'lu:file-chart-column',
             status: 'todo',
           },
-          { text: 'Cache hết hạn, DB bị dội · stampede', icon: 'lu:footprints', status: 'todo' },
+          {
+            text: 'Cache hết hạn, DB bị dội · stampede',
+            icon: 'lu:footprints',
+            status: 'todo',
+            link: '/data/caching#stampede',
+          },
         ],
       },
       {

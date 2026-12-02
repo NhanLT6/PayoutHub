@@ -222,14 +222,15 @@ const terms: Record<string, TermDef> = {
   'cache stampede': {
     title: 'Cache stampede',
     group: design,
-    def: 'Cache của một key nóng hết hạn, hàng trăm request cùng thấy miss và cùng query DB. Chống bằng cách chỉ cho một request nạp lại, còn lại chờ.',
-    link: '/aspnet-core/questions#caching',
+    def: 'Cache của một key nóng hết hạn, nhiều request cùng thấy miss và cùng query DB. HybridCache gộp caller nạp cùng key trong một instance.',
+    link: '/data/caching#stampede',
   },
   ttl: {
     title: 'TTL',
     full: 'Time To Live',
     group: design,
     def: 'Thời gian một mục cache được giữ trước khi tự hết hạn.',
+    link: '/data/caching#expiration',
   },
   redis: {
     title: 'Redis',

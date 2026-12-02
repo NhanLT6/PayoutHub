@@ -165,7 +165,6 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [App ASP.NET Core khởi động thế nào?](/aspnet-core/questions#startup)
 - [Controller hay Minimal API? Dùng cho app lớn được không?](/aspnet-core/questions#controllers-vs-minimal)
 - [Gọi API bên ngoài: IHttpClientFactory và resilience](/aspnet-core/questions#httpclientfactory)
-- [Caching trong ASP.NET Core](/aspnet-core/questions#caching)
 - ["API chậm dần khi traffic tăng, bạn xử lý thế nào?"](/aspnet-core/questions#slow-api)
 
 ## Data
@@ -190,6 +189,12 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [READ COMMITTED giữ được gì khi bật RCSI?](/data/transactions#read-committed-vs-rcsi)
 - [Khi nào check version, khi nào dùng UPDLOCK?](/data/transactions#choose-concurrency-control)
 - [Vì sao UPDLOCK tránh vòng chờ S sang X?](/data/transactions#why-updlock)
+
+### [Cache trong PayoutHub](/data/caching#interview)
+
+- [Caching trong ASP.NET Core nên bắt đầu ở đâu?](/data/caching#caching)
+- [Khi cache hết hạn, HybridCache có bảo đảm chỉ một query trên cả cụm?](/data/caching#cache-stampede)
+- [Đã xoá cache sau khi commit, tại sao vẫn đọc bản cũ?](/data/caching#stale-after-write)
 
 ### [LINQ to SQL vs EF Core](/data/linq-to-sql#interview)
 
