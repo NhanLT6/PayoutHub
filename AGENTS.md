@@ -72,7 +72,7 @@ pnpm docs:build                  # phải "build complete", không lỗi
 npx biome format --write docs/.vitepress/theme        # chỉ format file bạn sửa
 ```
 
-Sau đó chạy `pnpm docs:preview`, mở trang ở độ rộng 1440 và 390, chụp màn hình kiểm tra: SVG không tràn chữ, mermaid render được (không hiện "Syntax error"), dark mode đọc được.
+Sau đó chạy `pnpm docs:preview`, mở trang ở độ rộng 1440 và 390, chụp màn hình (`deviceScaleFactor: 2`) kiểm tra: SVG không tràn chữ, đường nối chạm đúng mép khối, mermaid render được (không hiện "Syntax error"), dark mode đọc được.
 
 Rồi tự rà theo bảng này, ghi kết quả vào mô tả commit:
 
@@ -157,4 +157,10 @@ Làm theo thứ tự, mỗi trang một commit `docs: sửa <trang> sau review`.
 **Transaction:**
 1. Bản đồ: vòng deadlock phải nằm **giữa hai làn A và B** (mỗi làn giữ một khoá và chờ khoá của làn kia), không đặt riêng ở làn B.
 2. Giảm rào đón theo luật mới. Nội dung kỹ thuật giữ nguyên.
+
+**Căn đường nối trong SVG (cả ba bản đồ, và mọi SVG sau này):** Nhân thấy đường nối lệch so với khối. Cụ thể: đường dọc của hai làn A, B chạy xuyên ra sau khối; mũi tên từ ô "UPDATE có điều kiện" xuống "Payout 42 + audit" không chạm mép khối; ở trang Cache, hai đường từ Instance A, B gặp khối Cache-aside ở điểm lệch; ở trang Resilience, mũi tên nét đứt Retry → Fallback xuất phát từ giữa chữ. Luật:
+- Mỗi đường nối bắt đầu và kết thúc **đúng trên mép khối**, tính từ toạ độ `rect` (x, y, width, height), không ước lượng bằng mắt. Mũi tên chạm mép, không đè vào trong và không hở.
+- Đường nối vào giữa cạnh của khối (tâm theo trục), trừ khi có nhiều đường vào cùng cạnh thì chia đều.
+- Không cho đường chạy ra sau khối. Nếu là đường xuyên suốt (làn), cắt thành từng đoạn giữa các khối.
+- Kiểm tra bằng ảnh chụp `deviceScaleFactor: 2`, phóng to từng chỗ nối trước khi commit.
 
