@@ -186,6 +186,8 @@ public class SeoDataClient(HttpClient http)
 
 Có, với request không idempotent (POST tạo đơn, chuyển tiền): retry có thể tạo bản ghi trùng. Chỉ retry tự động cho GET hoặc khi có idempotency key (xem [Idempotency-Key](/aspnet-core/rest-api#idempotency-key)). `AddStandardResilienceHandler()` mặc định retry cả POST; tắt bằng `options.Retry.DisableForUnsafeHttpMethods()`. Thêm <T k="backoff">backoff và jitter</T> để không dồn dập vào service đang lỗi.
 
+Xem [ví dụ PayoutHub gọi FakeBank](/architecture/resilience#configuration) để đặt timeout, retry và giới hạn đồng thời cho một client.
+
 **"<T>Circuit breaker</T> để làm gì?"**
 
 Khi service phía sau lỗi liên tục, ngắt mạch: fail ngay trong một khoảng thời gian thay vì tiếp tục chờ timeout, để không làm cạn thread và không đè thêm tải lên service đang lỗi. Hết thời gian thì thử lại vài request (half-open).

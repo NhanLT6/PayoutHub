@@ -478,10 +478,20 @@ export const stages: Stage[] = [
         text: 'Resilience',
         icon: 'lu:shield-alert',
         status: 'todo',
-        link: '/architecture/microservices#cascading-failure',
+        link: '/architecture/resilience',
         kids: [
-          { text: 'Timeout, retry', icon: 'lu:rotate-ccw', status: 'todo' },
-          { text: 'Circuit breaker', icon: 'lu:zap-off', status: 'todo' },
+          {
+            text: 'Timeout, retry',
+            icon: 'lu:rotate-ccw',
+            status: 'todo',
+            link: '/architecture/resilience#timeout-retry',
+          },
+          {
+            text: 'Circuit breaker',
+            icon: 'lu:zap-off',
+            status: 'todo',
+            link: '/architecture/resilience#circuit-breaker',
+          },
         ],
       },
       {
@@ -647,7 +657,7 @@ export const stages: Stage[] = [
             text: 'API ngân hàng chậm, sập · retry, circuit breaker, bulkhead',
             icon: 'lu:zap-off',
             status: 'weak',
-            link: '/architecture/microservices#cascading-failure',
+            link: '/architecture/resilience',
           },
           {
             text: 'Lưu DB xong, gửi message lỗi · outbox, saga',

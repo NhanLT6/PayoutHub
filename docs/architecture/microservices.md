@@ -302,7 +302,7 @@ builder.Services.AddHttpClient<InventoryClient>(c => c.BaseAddress = new Uri("ht
     .AddStandardResilienceHandler(); // mặc định: 10s mỗi lần thử, 30s tổng, retry có backoff + jitter
 ```
 
-Giá trị mặc định và bẫy retry POST của `AddStandardResilienceHandler()` nằm ở [Gọi API bên ngoài](/aspnet-core/questions#httpclientfactory).
+Xem [pipeline và giá trị mặc định của standard handler](/architecture/resilience#pipeline) và [điều kiện retry POST chuyển tiền](/architecture/resilience#retry).
 
 ## 6. API gateway và service discovery {#api-gateway}
 

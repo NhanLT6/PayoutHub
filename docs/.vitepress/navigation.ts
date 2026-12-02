@@ -70,6 +70,7 @@ export const sidebar: DefaultTheme.Sidebar = [
     collapsed: false,
     items: [
       { text: 'Microservices', link: '/architecture/microservices' },
+      { text: 'Resilience khi gọi ra ngoài', link: '/architecture/resilience' },
       { text: 'Messaging: queue, outbox, saga', link: '/architecture/messaging' },
       { text: 'DDD', link: '/architecture/ddd' },
       { text: 'Công cụ: broker, thư viện', link: '/architecture/tooling' },

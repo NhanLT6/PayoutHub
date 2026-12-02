@@ -213,6 +213,12 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [Làm sao để một service chậm không kéo sập service khác?](/architecture/microservices#stop-cascading)
 - [Bạn sẽ tách một monolith thế nào?](/architecture/microservices#split-monolith)
 
+### [Resilience khi gọi ra ngoài](/architecture/resilience#interview)
+
+- [Timeout sau POST chuyển tiền thì có gửi lại không?](/architecture/resilience#retry-transfer)
+- [Vì sao đã retry còn cần circuit breaker?](/architecture/resilience#retry-and-breaker)
+- [Vì sao cần cả total timeout và attempt timeout?](/architecture/resilience#two-timeouts)
+
 ### [Messaging](/architecture/messaging#interview)
 
 - [Queue và topic khác nhau thế nào?](/architecture/messaging#queue-topic-difference)

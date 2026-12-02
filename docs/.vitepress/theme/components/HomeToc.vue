@@ -298,6 +298,15 @@ const groups: Group[] = [
         ],
       },
       {
+        text: 'Resilience khi gọi ra ngoài',
+        desc: 'PayoutHub gọi FakeBank: timeout, retry an toàn, circuit breaker, bulkhead và đối soát.',
+        link: '/architecture/resilience',
+        q: [
+          { text: 'Retry POST chuyển tiền?', link: '/architecture/resilience#retry-transfer' },
+          { text: 'Vì sao cần breaker?', link: '/architecture/resilience#retry-and-breaker' },
+        ],
+      },
+      {
         text: 'Messaging',
         desc: 'PeekLock, dead-letter, at-least-once, idempotent consumer, queue và topic, outbox, saga.',
         link: '/architecture/messaging',
