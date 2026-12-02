@@ -32,7 +32,7 @@ Theo đúng thứ tự trong `CLAUDE.md` > "Cách viết một trang chủ đề
 7. `## Tự kiểm tra {#self-check}`: câu "tại sao / nếu... thì sao".
 8. `## Nguồn {#sources}`: link tới đúng trang gốc đã đọc. Câu nào không có nguồn thì ghi rõ "(nhận định)".
 
-Độ dài mục tiêu: 300–500 dòng markdown, kể cả hình. Hình nhiều hơn chữ.
+Độ dài mục tiêu: 200–300 dòng markdown, kể cả hình. Nhân thích ngắn gọn, đủ ý: ý nào không suy ra từ nguyên lý của mục hoặc không đổi cách làm thì cắt. Hình nhiều hơn chữ.
 
 Giọng văn: câu ngắn, tự nhiên như người giải thích cho đồng nghiệp. Tránh câu dài nhiều mệnh đề kiểu văn dịch, và tránh rào đón ở mọi câu (điều kiện chỉ ghi khi nó đổi kết quả). Mỗi ô trong bản đồ chủ đề phải gợi một cơ chế khác nhau, không lặp ý của ô khác.
 
