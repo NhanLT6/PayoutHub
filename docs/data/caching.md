@@ -15,8 +15,9 @@ Nhân refresh báo cáo payout theo tuần. Theo một báo cáo từ lúc mỗi
   <path class="lnAcc" d="M229 58 H354 V76" marker-end="url(#cacheArrow)"/>
   <path class="lnAcc" d="M107 134 C107 151 196 148 196 165" marker-end="url(#cacheArrow)"/>
   <path class="lnAcc" d="M354 134 C354 151 256 148 256 165" marker-end="url(#cacheArrow)"/>
-  <path class="lnAcc" d="M226 233 V327 H296.5 V348" marker-end="url(#cacheArrow)"/>
-  <text x="233" y="247" font-size="12" class="muted">Miss</text>
+  <path class="lnAcc" d="M226 233 V257" marker-end="url(#cacheArrow)"/>
+  <path class="lnAcc" d="M317 199 H333" marker-end="url(#cacheArrow)"/>
+  <path class="lnAcc" d="M226 342 V360" marker-end="url(#cacheArrow)"/>
   <a :href="$withBase('/data/caching#problem')" style="text-decoration:none" aria-label="Báo cáo lặp query">
     <rect class="boxAcc" x="94" y="8" width="270" height="39" rx="8"/>
     <path class="lnAcc" d="M110 34 v-12 h5 v12 m5 0 v-18 h5 v18 m5 0 v-9 h5 v9"/>
@@ -32,29 +33,24 @@ Nhân refresh báo cáo payout theo tuần. Theo một báo cáo từ lúc mỗi
     <rect class="boxAcc" x="135" y="165" width="182" height="68" rx="8"/>
     <path class="lnAcc" d="M154 197 h27 m-23 -10 h19 m-19 20 h19"/>
     <text x="196" y="195" font-size="16" font-weight="700">Cache-aside</text>
-    <text x="196" y="216" font-size="13">Hit / Miss</text>
+    <text x="196" y="216" font-size="13">Bản sao báo cáo</text>
   </a>
   <a :href="$withBase('/data/caching#stampede')" style="text-decoration:none" aria-label="Stampede và HybridCache">
-    <rect class="box" x="20" y="250" width="188" height="64" rx="8"/>
-    <path class="lnAcc" d="M33 266 l20 11 m-20 0 h20 m-20 11 l20 -11 h17" marker-end="url(#cacheArrow)"/>
-    <text x="78" y="278" font-size="15" font-weight="700">HybridCache</text>
-    <text class="badT" x="36" y="301" font-size="12">Chỉ gộp trong một instance</text>
+    <rect class="box" x="100" y="257" width="252" height="85" rx="9"/>
+    <text x="115" y="280" font-size="15" font-weight="700">HybridCache</text>
+    <text x="235" y="277" font-size="13">Miss</text>
+    <path class="lnAcc" d="M210 282 L226 304 M226 282 V304 M242 282 L226 304 M226 304 V315" marker-end="url(#cacheArrow)"/>
+    <text class="badT" x="226" y="333" text-anchor="middle" font-size="12">Gộp trong một instance</text>
   </a>
-  <a :href="$withBase('/data/caching#expiration-invalidation')" style="text-decoration:none" aria-label="Expiration và invalidation">
-    <rect class="box" x="251" y="250" width="188" height="64" rx="8"/>
-    <circle class="lnAcc" cx="273" cy="274" r="10"/><path class="lnAcc" d="M273 267 v8 h6"/>
-    <text x="294" y="279" font-size="15" font-weight="700">Hết hạn / xoá</text>
-    <text class="badT" x="266" y="301" font-size="12">DB đổi, bản sao còn cũ</text>
+  <a :href="$withBase('/data/caching#expiration-invalidation')" style="text-decoration:none" aria-label="Hết hạn và xoá bản sao báo cáo">
+    <rect class="box" x="333" y="173" width="118" height="52" rx="8"/>
+    <circle class="lnAcc" cx="347" cy="190" r="6"/><path class="lnAcc" d="M347 186 v4 h3"/>
+    <text x="359" y="195" font-size="12" font-weight="700">Hết hạn / xoá</text>
+    <text class="badT" x="345" y="213" font-size="12">Bản sao còn cũ</text>
   </a>
-  <a :href="$withBase('/data/caching#http-caching')" style="text-decoration:none" aria-label="Cache cả HTTP response">
-    <path class="ln" d="M40 350 h18 l6 6 v21 H40 z m5 -11 h14 m-14 5 h14"/>
-    <text x="73" y="368" font-size="14">Cache HTTP</text>
-  </a>
-  <a :href="$withBase('/data/caching#trade-offs')" style="text-decoration:none" aria-label="Chọn khi nào bỏ qua cache">
-    <rect class="boxOk" x="164" y="348" width="265" height="49" rx="8"/>
-    <text x="183" y="369" font-size="16" font-weight="700">SQL Server</text>
-    <text x="183" y="387" font-size="13">Đọc gốc khi cần dữ liệu mới nhất</text>
-  </a>
+  <rect class="boxOk" x="94" y="360" width="264" height="48" rx="8"/>
+  <text x="226" y="380" text-anchor="middle" font-size="16" font-weight="700">SQL Server</text>
+  <text x="226" y="398" text-anchor="middle" font-size="13">Nạp báo cáo từ dữ liệu gốc</text>
 </svg>
 </div>
 

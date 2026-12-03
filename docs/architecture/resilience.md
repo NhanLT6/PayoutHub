@@ -9,15 +9,11 @@ PayoutHub gửi payout 42 sang FakeBank (bank giả lập trong repo). Theo mộ
 ## Bản đồ chủ đề {#topic-map}
 
 <div class="fig">
-<svg viewBox="0 0 464 400" style="min-width:0; max-width:560px; margin-inline:auto" role="group" aria-label="Request từ worker đi qua các lớp bọc đồng tâm đến FakeBank. Kết quả chưa rõ rẽ sang đối soát.">
+<svg viewBox="0 0 464 377" style="min-width:0; max-width:560px; margin-inline:auto" role="group" aria-label="Request từ worker đi qua các lớp bọc đồng tâm đến FakeBank. Kết quả chưa rõ rẽ sang đối soát.">
   <defs>
     <marker id="bankOut" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker>
     <marker id="bankBack" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headBad" d="M0 0L10 5L0 10z"/></marker>
   </defs>
-  <a :href="$withBase('/architecture/resilience#pipeline')" style="text-decoration:none" aria-label="Thứ tự pipeline từ ngoài vào trong">
-    <text x="320" y="73" font-size="15" font-weight="700">Ngoài → trong</text>
-    <path class="lnAcc" d="M322 88 h28 m-28 6 h21 m-21 6 h14"/>
-  </a>
   <a :href="$withBase('/architecture/resilience#problem')" style="text-decoration:none" aria-label="Worker gửi payout 42">
     <rect class="boxAcc" x="66" y="8" width="192" height="36" rx="7"/>
     <text x="162" y="31" font-size="16" font-weight="700" text-anchor="middle">Worker · payout 42</text>
@@ -44,24 +40,16 @@ PayoutHub gửi payout 42 sang FakeBank (bank giả lập trong repo). Theo mộ
   </a>
   <a :href="$withBase('/architecture/resilience#timeout')" style="text-decoration:none" aria-label="Timeout riêng cho mỗi attempt">
     <rect class="lnAcc" x="90" y="218" width="144" height="72" rx="8"/>
-    <text x="99" y="240" font-size="12" font-weight="700">Từng lượt</text>
+    <text x="148" y="240" text-anchor="end" font-size="12" font-weight="700">Từng lượt</text>
   </a>
   <rect class="boxAcc" x="111" y="253" width="102" height="25" rx="6"/>
   <text x="162" y="271" font-size="14" font-weight="700" text-anchor="middle">FakeBank</text>
   <path class="lnAcc" d="M162 44 V61 M162 61 V101 M162 101 V141 M162 141 V181 M162 181 V218 M162 218 V253" marker-end="url(#bankOut)"/>
-  <path class="lnBad dash" d="M270 233 H288 M288 233 H306 M306 233 H326" marker-end="url(#bankBack)"/>
+  <path class="lnBad dash" d="M288 223 H306 M306 223 H326" marker-end="url(#bankBack)"/>
   <a :href="$withBase('/architecture/resilience#fallback')" style="text-decoration:none" aria-label="Idempotency và đối soát theo mã lệnh">
-    <rect class="boxBad" x="326" y="208" width="128" height="50" rx="8"/>
-    <text x="390" y="230" font-size="15" font-weight="700" text-anchor="middle">Đối soát</text>
-    <text x="390" y="248" font-size="12" text-anchor="middle">Cùng mã lệnh</text>
-  </a>
-  <a :href="$withBase('/architecture/resilience#configuration')" style="text-decoration:none" aria-label="Cấu hình client FakeBank">
-    <path class="lnAcc" d="M327 301 l-6 6 6 6 m17 -12 l6 6 -6 6"/>
-    <text x="359" y="312" font-size="13">Cấu hình</text>
-  </a>
-  <a :href="$withBase('/architecture/resilience#trade-offs')" style="text-decoration:none" aria-label="Chọn mức bảo vệ theo nghiệp vụ">
-    <path class="ln" d="M321 342 h25 m-12 -7 v14"/>
-    <text x="355" y="347" font-size="13">Chọn limit</text>
+    <rect class="boxBad" x="326" y="198" width="128" height="50" rx="8"/>
+    <text x="390" y="220" font-size="15" font-weight="700" text-anchor="middle">Đối soát</text>
+    <text x="390" y="238" font-size="12" text-anchor="middle">Cùng mã lệnh</text>
   </a>
 </svg>
 </div>

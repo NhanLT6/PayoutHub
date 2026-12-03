@@ -9,15 +9,15 @@ Hai người cùng bấm Duyệt payout 42. Transaction quyết định những 
 ## Bản đồ chủ đề {#topic-map}
 
 <div class="fig">
-<svg viewBox="0 0 440 468" style="min-width: 0; max-width: 530px; margin-inline: auto" role="group" aria-label="Hai làn A và B cùng tiến về payout 42. Bấm từng điểm để xem cơ chế.">
+<svg viewBox="0 0 440 489" style="min-width: 0; max-width: 530px; margin-inline: auto" role="group" aria-label="Hai làn A và B cùng tiến về payout 42. Bấm từng điểm để xem cơ chế.">
   <defs>
     <marker id="txForward" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker>
     <marker id="txStop" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headBad" d="M0 0L10 5L0 10z"/></marker>
   </defs>
-  <path class="lnAcc" d="M107 49 V63 M333 49 V63 M107 122 V199 M333 122 V199 M107 225 V263 M333 225 V263"/>
-  <path class="lnAcc" d="M107 316 V326 Q107 350 196 350 Q220 350 220 374" marker-end="url(#txForward)"/>
-  <path class="lnBad dash" d="M333 316 V353" marker-end="url(#txStop)"/>
-  <path class="lnBad" d="M323 353 H343"/>
+  <path class="lnAcc" d="M107 49 V63 M333 49 V63 M107 122 V199 M333 122 V199 M107 225 V247 M333 225 V247 M107 290 V305 M333 290 V305"/>
+  <path class="lnAcc" d="M107 358 V368 Q107 392 196 392 Q220 392 220 416" marker-end="url(#txForward)"/>
+  <path class="lnBad dash" d="M333 358 V395" marker-end="url(#txStop)"/>
+  <path class="lnBad" d="M323 395 H343"/>
   <a :href="$withBase('/data/transactions#problem')" style="text-decoration: none" aria-label="A và B cùng bấm duyệt">
     <circle class="boxAcc" cx="107" cy="30" r="19"/><circle class="boxAcc" cx="333" cy="30" r="19"/>
     <text x="107" y="36" font-size="17" text-anchor="middle" font-weight="700">A</text><text x="333" y="36" font-size="17" text-anchor="middle" font-weight="700">B</text>
@@ -29,11 +29,6 @@ Hai người cùng bấm Duyệt payout 42. Transaction quyết định những 
     <text x="220" y="87" font-size="16" text-anchor="middle" font-weight="700">Đọc Pending</text>
     <text class="badT" x="220" y="108" font-size="13" text-anchor="middle">RCSI theo từng câu</text>
   </a>
-  <a :href="$withBase('/data/transactions#concurrency-strategies')" style="text-decoration: none" aria-label="Optimistic và pessimistic">
-    <rect class="box" x="131" y="133" width="178" height="39" rx="9"/>
-    <path class="lnAcc" d="M143 152 H160 M143 152 L153 145 H160 M143 152 L153 159 H160"/>
-    <text x="231" y="158" text-anchor="middle" font-size="15" font-weight="700">Chờ hay làm lại?</text>
-  </a>
   <a :href="$withBase('/data/transactions#deadlock')" style="text-decoration: none" aria-label="Lock và deadlock">
     <path d="M120 212 C175 172 265 172 320 212 C265 252 175 252 120 212Z" fill="transparent" pointer-events="all"/>
     <path class="lnBad" d="M120 212 C175 172 265 172 320 212" marker-end="url(#txStop)"/>
@@ -44,21 +39,26 @@ Hai người cùng bấm Duyệt payout 42. Transaction quyết định những 
     <text x="220" y="210" text-anchor="middle" font-size="15" font-weight="700">Deadlock giữa A và B</text>
     <text class="badT" x="220" y="228" text-anchor="middle" font-size="12">Hai S cùng xin X</text>
   </a>
+  <a :href="$withBase('/data/transactions#concurrency-strategies')" style="text-decoration: none" aria-label="Pessimistic chờ lượt, optimistic trả xung đột về bên ghi">
+    <rect class="box" x="30" y="247" width="380" height="43" rx="9"/>
+    <path class="lnAcc" d="M107 254 V272" marker-end="url(#txForward)"/>
+    <path class="lnAcc" d="M100 274 H114"/>
+    <text x="120" y="270" font-size="12" class="accT">Chờ</text>
+    <text x="220" y="273" text-anchor="middle" font-size="15" font-weight="700">Chờ hay làm lại?</text>
+    <path class="lnBad" d="M340 254 V271 Q340 281 331 281 Q322 281 322 271 V258" marker-end="url(#txStop)"/>
+    <text x="351" y="270" font-size="12" class="badT">Bật lại</text>
+  </a>
   <a :href="$withBase('/data/transactions#conditional-update')" style="text-decoration: none" aria-label="UPDATE có điều kiện">
-    <rect class="box" x="30" y="263" width="380" height="53" rx="9"/>
-    <path class="lnOk" d="M98 286 l7 7 12 -14"/><path class="lnBad" d="M328 281 l10 10 m0 -10 l-10 10"/>
-    <text x="220" y="286" text-anchor="middle" font-size="16" font-weight="700">UPDATE có điều kiện</text>
-    <text class="okT" x="107" y="308" text-anchor="middle" font-size="13">1 dòng</text><text class="badT" x="333" y="308" text-anchor="middle" font-size="13">0 dòng</text>
+    <rect class="box" x="30" y="305" width="380" height="53" rx="9"/>
+    <path class="lnOk" d="M98 328 l7 7 12 -14"/><path class="lnBad" d="M328 323 l10 10 m0 -10 l-10 10"/>
+    <text x="220" y="328" text-anchor="middle" font-size="16" font-weight="700">UPDATE có điều kiện</text>
+    <text class="okT" x="107" y="350" text-anchor="middle" font-size="13">1 dòng</text><text class="badT" x="333" y="350" text-anchor="middle" font-size="13">0 dòng</text>
   </a>
   <a :href="$withBase('/data/transactions#atomicity')" style="text-decoration: none" aria-label="Commit payout và audit cùng nhau">
-    <rect class="boxAcc" x="120" y="374" width="200" height="61" rx="9"/>
-    <text x="220" y="397" text-anchor="middle" font-size="18" font-weight="700">Payout 42 + audit</text>
-    <text x="220" y="419" text-anchor="middle" font-size="14">Cùng commit / rollback</text>
-    <text class="badT" x="77" y="406" text-anchor="middle" font-size="12">Hai lần</text><text class="badT" x="77" y="423" text-anchor="middle" font-size="12">SaveChanges</text>
-  </a>
-  <a :href="$withBase('/data/transactions#trade-offs')" style="text-decoration: none" aria-label="Biến thể và trade-off">
-    <rect class="box" x="112" y="440" width="216" height="25" rx="6"/><path class="ln" d="M124 455 l23 -5 m-12 2 l-4 7 h8 z"/>
-    <text x="232" y="457" text-anchor="middle" font-size="14">Chọn mức bảo vệ</text>
+    <rect class="boxAcc" x="120" y="416" width="200" height="61" rx="9"/>
+    <text x="220" y="439" text-anchor="middle" font-size="18" font-weight="700">Payout 42 + audit</text>
+    <text x="220" y="461" text-anchor="middle" font-size="14">Cùng commit / rollback</text>
+    <text class="badT" x="77" y="448" text-anchor="middle" font-size="12">Hai lần</text><text class="badT" x="77" y="465" text-anchor="middle" font-size="12">SaveChanges</text>
   </a>
 </svg>
 </div>

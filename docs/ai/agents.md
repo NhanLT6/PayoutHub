@@ -9,12 +9,11 @@ Nhân muốn trợ lý tra cứu affiliate và merchant cho back-office. Bắt �
 ## Bản đồ chủ đề {#topic-map}
 
 <div class="fig">
-<svg viewBox="0 0 500 415" style="min-width:0; max-width:610px; margin-inline:auto" role="group" aria-label="Một yêu cầu tra cứu đi từ lấy dữ liệu một lần đến workflow có đường cố định, rồi đến vòng agent theo kết quả tool.">
+<svg viewBox="0 0 500 371" style="min-width:0; max-width:610px; margin-inline:auto" role="group" aria-label="Một yêu cầu tra cứu đi từ lấy dữ liệu một lần đến workflow có đường cố định, rồi đến vòng agent theo kết quả tool.">
   <defs><marker id="assistArrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker></defs>
   <path class="lnAcc" d="M250 58 V76" marker-end="url(#assistArrow)"/>
   <path class="lnAcc" d="M250 134 V155" marker-end="url(#assistArrow)"/>
   <path class="lnAcc" d="M250 270 V291" marker-end="url(#assistArrow)"/>
-  <path class="lnAcc" d="M250 359 V381" marker-end="url(#assistArrow)"/>
   <a :href="$withBase('/ai/agents#problem')" style="text-decoration:none" aria-label="Câu hỏi tra cứu back-office">
     <rect class="boxAcc" x="80" y="14" width="340" height="44" rx="9"/>
     <text x="250" y="42" font-size="17" text-anchor="middle" font-weight="700">Vì sao affiliate bị giữ payout?</text>
@@ -58,11 +57,6 @@ Nhân muốn trợ lý tra cứu affiliate và merchant cho back-office. Bắt �
     <text x="109" y="330" font-size="13">LLM</text><text x="188" y="330" font-size="13">Tool</text>
     <text x="236" y="319" font-size="16" font-weight="700">Agent chọn bước</text>
     <text class="badT" x="236" y="341" font-size="13">Lỗi lan qua vòng sau</text>
-  </a>
-  <a :href="$withBase('/ai/agents#trade-offs')" style="text-decoration:none" aria-label="Chọn theo kết quả và chi phí">
-    <rect class="box" x="132" y="381" width="236" height="31" rx="7"/>
-    <path class="ln" d="M148 401 l24 -8 m-12 4 l-4 7 h8 z"/>
-    <text x="263" y="401" font-size="14" text-anchor="middle">Đo lợi ích trước khi nâng</text>
   </a>
 </svg>
 </div>

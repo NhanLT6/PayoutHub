@@ -56,10 +56,6 @@ Trợ lý back-office giải thích vì sao payout của một affiliate bị gi
     <path class="lnOk" d="M65 414 v-13 h12 v13 m7 0 v-17 h12 v17"/>
     <text x="110" y="411" font-size="15" font-weight="700">Capability và regression</text>
   </a>
-  <a :href="$withBase('/ai/evals#trade-offs')" style="text-decoration:none" aria-label="Chọn model và mức tự động">
-    <path class="ln" d="M353 409 h20 m-10 -8 v16"/>
-    <text x="381" y="414" font-size="13">Mức tự động</text>
-  </a>
 </svg>
 </div>
 
