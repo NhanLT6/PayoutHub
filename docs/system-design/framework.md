@@ -126,8 +126,8 @@ GIẢ ĐỊNH (nói to và hỏi lại; không phải số đo thật)
   A5  một dòng conversion ≈ 200 byte kể cả index             (giả định)
   A6  bank: 0,5 s mỗi lệnh, tối đa 20 lệnh/s                 (giả định, hỏi hợp đồng)
 
-GHI   500.000 / 86.400 s           ≈ 6 /s     → đỉnh ≈ 60 /s
-ĐỌC   100.000 × 20% × 10           = 200.000 /ngày ≈ 2,3 /s → đỉnh ≈ 23 /s
+GHI   500.000 / 86.400 s           ≈ 6 dòng ghi/s  → đỉnh ≈ 60 dòng ghi/s
+ĐỌC   100.000 × 20% × 10           = 200.000 request/ngày ≈ 2,3 request/s → đỉnh ≈ 23 request/s
 LƯU   500.000 × 200 B              = 100 MB/ngày ≈ 36 GB/năm (≈ 180 triệu dòng)
 RUN   100.000 lệnh × 0,5 s         = 50.000 s ≈ 14 giờ nếu gọi tuần tự
       100.000 lệnh / 20 lệnh/s     = 5.000 s  ≈ 83 phút ở trần của bank
@@ -139,7 +139,7 @@ RUN   100.000 lệnh × 0,5 s         = 50.000 s ≈ 14 giờ nếu gọi tuần
 <text x="20" y="24" font-size="12.5" font-weight="600" class="muted">Tải cần chở so với ống chứa</text>
 <rect class="boxOk" x="200" y="44" width="500" height="54" rx="8"/>
 <rect class="boxAcc" x="200" y="60" width="40" height="22" rx="4"/>
-<text x="20" y="68" font-size="13" font-weight="600">SQL Server</text><text x="20" y="86" font-size="11.5" class="muted">ghi đỉnh ≈ 60/s</text>
+<text x="20" y="68" font-size="13" font-weight="600">SQL Server</text><text x="20" y="86" font-size="11.5" class="muted">ghi đỉnh ≈ 60 dòng/s</text>
 <text x="252" y="76" font-size="12" class="okT">còn rất nhiều chỗ: chưa cần cache, sharding (nhận định, cần đo)</text>
 <rect class="boxBad" x="200" y="128" width="500" height="54" rx="8"/>
 <rect class="boxAcc" x="200" y="128" width="500" height="54" rx="8" style="fill-opacity:0.35"/>
@@ -149,7 +149,7 @@ RUN   100.000 lệnh × 0,5 s         = 50.000 s ≈ 14 giờ nếu gọi tuần
 <p class="fig-caption">Phần tô xanh dương là tải cần chở. DB gần như trống; bank đầy kín. Phép tính chỉ ra điểm nghẽn trước khi vẽ hộp nào.</p>
 </div>
 
-- **Vì ghi đỉnh chỉ khoảng 60/s**, một SQL Server đủ; nói "sharding" ở đây là thêm độ phức tạp không có lý do. Ngưỡng thật của DB phải đo bằng load test, không đoán.
+- **Vì ghi đỉnh chỉ khoảng 60 dòng mỗi giây** (60 conversion mới được INSERT vào SQL Server mỗi giây lúc cao điểm), một SQL Server đủ. <T>Sharding</T> là chia dữ liệu ra nhiều database server, mỗi server giữ một phần dòng; nó chỉ cần khi một server không chịu nổi lượng ghi, nên ở đây là thêm độ phức tạp không có lý do. Ngưỡng thật của DB phải đo bằng load test, không đoán. Bảng tăng 180 triệu dòng mỗi năm thì thứ đau trước là đọc và xoá dữ liệu cũ, không phải ghi: xem [Bảng phình to](/data/large-tables).
 - **Vì đọc ít và mỗi affiliate chỉ xem dữ liệu của mình**, cache chưa có việc để làm.
 - **Vì đợt payout bị chặn bởi bank chứ không phải DB**, mọi công sức thiết kế dồn vào chặng gọi bank. Dòng cuối là định luật Little (số việc đang chạy = tốc độ × thời gian mỗi việc): nó cho biết cần bao nhiêu lệnh song song, không hơn.
 

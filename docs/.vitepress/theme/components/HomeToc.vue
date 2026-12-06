@@ -272,6 +272,15 @@ const groups: Group[] = [
         ],
       },
       {
+        text: 'Bảng phình to',
+        desc: 'Bảng click affiliate lên vài tỷ dòng: index, bảng tổng hợp, partition, archive, sharding, và sửa khi đã lỡ thiết kế sai.',
+        link: '/data/large-tables',
+        q: [
+          { text: 'Bảng click vài tỷ dòng?', link: '/data/large-tables#large-click-table' },
+          { text: 'Partition khác sharding?', link: '/data/large-tables#partition-vs-shard' },
+        ],
+      },
+      {
         text: 'LINQ to SQL vs EF Core',
         desc: 'ORM trước EF: .dbml, DataContext, lazy loading bật sẵn, concurrency kiểm mọi cột, và chỗ vỡ khi lên EF Core.',
         link: '/data/linq-to-sql',

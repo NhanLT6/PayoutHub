@@ -62,6 +62,7 @@ export const sidebar: DefaultTheme.Sidebar = [
       { text: 'SQL chậm và index', link: '/data/sql-performance' },
       { text: 'Transaction và lock', link: '/data/transactions' },
       { text: 'Cache trong PayoutHub', link: '/data/caching' },
+      { text: 'Bảng phình to: partition, sharding', link: '/data/large-tables' },
       { text: 'LINQ to SQL vs EF Core', link: '/data/linq-to-sql' },
       { text: 'Semantic layer: sinh SQL thống kê', link: '/data/semantic-layer' },
     ],

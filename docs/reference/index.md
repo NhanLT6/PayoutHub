@@ -196,6 +196,12 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [Khi cache hết hạn, HybridCache có bảo đảm chỉ một query trên cả cụm?](/data/caching#cache-stampede)
 - [Đã xoá cache sau khi commit, tại sao vẫn đọc bản cũ?](/data/caching#stale-after-write)
 
+### [Bảng phình to](/data/large-tables#interview)
+
+- [Bảng tracking click lên vài tỷ dòng, bạn xử lý thế nào?](/data/large-tables#large-click-table)
+- [Partition khác sharding ở đâu?](/data/large-tables#partition-vs-shard)
+- [Lúc đầu không tính tới bảng lớn, giờ sửa sao mà không downtime?](/data/large-tables#fix-wrong-design)
+
 ### [LINQ to SQL vs EF Core](/data/linq-to-sql#interview)
 
 - ["Hệ thống bạn dùng ORM gì?" Giới thiệu LINQ to SQL cho người chưa nghe tên](/data/linq-to-sql#what-is-linq-to-sql)

@@ -90,6 +90,20 @@ const terms: Record<string, TermDef> = {
     link: '/data/transactions#rcsi',
   },
 
+  // --- Bảng lớn ---
+  sharding: {
+    title: 'Sharding',
+    group: data,
+    def: 'Chia dữ liệu ra **nhiều database server**, mỗi server giữ một phần dòng theo một shard key (vd hash của `AffiliateId`). Tăng được sức ghi, đổi lại mất JOIN và transaction giữa các server. Khác partition: partition chia ngăn trong **một** server.',
+    link: '/data/large-tables#sharding',
+  },
+  partitioning: {
+    title: 'Partition (bảng)',
+    group: data,
+    def: 'Chia một bảng thành nhiều ngăn theo giá trị một cột (vd tháng của `ClickedAt`), vẫn trên cùng server và vẫn là một bảng với app. Xoá cả ngăn bằng `SWITCH` hoặc `TRUNCATE ... WITH (PARTITIONS)` gần như tức thì.',
+    link: '/data/large-tables#partition',
+  },
+
   // --- SQL performance ---
   ssms: {
     title: 'SSMS',
