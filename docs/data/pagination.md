@@ -299,6 +299,18 @@ CREATE INDEX IX_Status_CreatedAt ON Payouts (Status, CreatedAt);
 - `IX_Status_CreatedAt` chỉ có 3 cột: `Status`, `CreatedAt` và `Id` (SQL Server tự thêm khoá của bảng vào mọi index), sắp sẵn theo đúng thứ tự đó.
 - `Payouts` (bảng thật, tức clustered index) có đủ mọi cột, sắp theo `Id`.
 
+Đây là hai vùng dữ liệu riêng trên đĩa, mỗi vùng là một tập page của riêng nó. `CREATE INDEX` chép 3 cột đó ra một vùng mới; từ đó mỗi lần ghi, SQL Server cập nhật cả hai:
+
+```text
+IX_Status_CreatedAt (sắp theo Status, CreatedAt)     Payouts (sắp theo Id)
+Status    CreatedAt         Id                       Id    AffiliateId  Amount     CreatedAt         Status   Note ...
+Pending   2026-11-30 09:15  48213                    17    A-8          1.200.000  2026-01-04 08:00  Paid     ...
+Pending   2026-11-30 09:14  48190                    902   A-3          450.000    2026-01-05 10:20  Paid     ...
+Pending   2026-11-30 09:10  48177                    ...
+```
+
+Trong execution plan, hai vùng hiện thành hai bước có tên riêng: `Index Seek (IX_Status_CreatedAt)` đọc vùng trái, `Key Lookup (PK_Payouts)` hoặc `Clustered Index Seek (PK_Payouts)` đọc vùng phải.
+
 Câu thường lấy thêm `AffiliateId`, `Amount`, mà `IX_Status_CreatedAt` không có. Vì vậy với **mỗi** dòng đọc trong IX, SQL Server cầm `Id` sang `Payouts` lấy hai cột còn thiếu. Bước "cầm Id sang bảng tra" này tên là **Key Lookup**: SQL không có chữ JOIN nào, nhưng plan tự thêm một phép nối ngầm giữa IX và `Payouts`. Mỗi lần tra là một lần seek trong `Payouts`, khoảng 3 page. Plan chạy theo thứ tự: đọc IX, tra `Payouts`, **rồi mới** tới bước OFFSET bỏ dòng. Bước bỏ đứng sau bước tra, nên 1.800 dòng sắp bị bỏ cũng đã bị tra:
 
 <div class="fig">
@@ -344,7 +356,7 @@ Câu thường lấy thêm `AffiliateId`, `Amount`, mà `IX_Status_CreatedAt` kh
 <p class="fig-caption">Số page là minh hoạ, cỡ độ lớn. "Tra" = Key Lookup. Ôn lại: vì sao bên trái phải tra cả dòng sắp bị bỏ? Bên phải, bước 1 lấy cột gì mà không cần sang Payouts?</p>
 </div>
 
-**Vì sao viết `Payouts` hai lần?** SQL không có cú pháp "đọc từ index này", chỉ có tên bảng. Cách để optimizer bỏ 1.800 dòng chỉ trong IX là viết riêng một bước **chỉ đòi cột IX có sẵn** (`Id`): bước đó không cần tra lần nào. Bước sau đòi đủ cột nên mới sang `Payouts`, cho đúng 50 `Id`. Nhìn như một bảng JOIN với chính nó, thực chất là hai lần đọc vào hai chỗ khác nhau. Viết bằng CTE thì thấy rõ hai bước; kết quả giống hệt câu thường:
+**Vì sao viết `Payouts` hai lần?** SQL không có cú pháp "đọc từ index này", chỉ có tên bảng. Cách để optimizer bỏ 1.800 dòng chỉ trong IX là viết riêng một bước **chỉ đòi cột IX có sẵn** (`Id`): bước đó không cần tra lần nào. Bước sau đòi đủ cột nên mới sang `Payouts`, cho đúng 50 `Id`. Nhìn như một bảng JOIN với chính nó, thực chất bước 1 chỉ đọc vùng `IX_Status_CreatedAt`, bước 2 mới đọc vùng `Payouts`. Viết bằng CTE thì thấy rõ hai bước; kết quả giống hệt câu thường:
 
 ::: code-group
 
