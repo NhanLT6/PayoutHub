@@ -450,6 +450,7 @@ Một index `(Status, CreatedAt)` cũng phục vụ luôn query chỉ lọc `WHE
 - **Số lần lật quyết định tất cả**: optimizer ước lượng số dòng; vài chục lần thì Seek + Key Lookup rẻ, vài chục nghìn lần thì Scan rẻ hơn và nó **bỏ qua index** của bạn. Đó là lý do "đã có index mà plan vẫn Scan".
 - **Muốn phủ được thì query không được đòi mọi cột**: `SELECT *` cần cả `Note` (chuỗi dài), index phủ được nó sẽ to gần bằng bảng. Màn hình list chỉ hiện 4 cột, nên chỉ lấy 4 cột.
 - **Giá**: index to hơn (đĩa, RAM), và mỗi INSERT / UPDATE các cột INCLUDE phải ghi thêm vào index. Chỉ INCLUDE cột query nóng thật sự cần.
+- **Covering tính theo từng bảng**: query JOIN `Affiliates` thì index của `Payouts` chỉ cần phủ các cột của `Payouts` mà query dùng (cột lọc, cột sắp, cột JOIN `AffiliateId`, cột lấy ra). Phía `Affiliates`, JOIN theo khoá chính thì clustered index đã chứa đủ cột, không cần thêm gì.
 
 ```sql
 CREATE NONCLUSTERED INDEX IX_Payouts_Status_CreatedAt
@@ -556,6 +557,7 @@ Chấp nhận được khi đó là **quyết định có chủ đích**: hai th
 - **UPDATE** cột nằm trong index thì entry trong index phải chuyển chỗ. Approve một payout đổi `Status` từ `Pending` sang `Approved`: với index `(Status, CreatedAt)`, entry bị xoá khỏi khối `Pending` và chèn vào khối `Approved`. Với filtered index `Pending`, entry rời khỏi index. Update cột không nằm trong index nào (`Note`) thì không tốn thêm gì.
 - **Dung lượng và RAM**: index chiếm đĩa, và khi được dùng thì chiếm <T>buffer pool</T>, tranh chỗ với dữ liệu khác.
 - **Index trùng nhau**: `(Status)` thừa khi đã có `(Status, CreatedAt)`, vì index sau dùng được phần đầu khoá.
+- **Chiều đọc**: mỗi câu SELECT chỉ dùng index optimizer chọn, index thừa không làm nó chậm trực tiếp. Cái giá gián tiếp: index tranh RAM với dữ liệu cần đọc, optimizer có thêm lựa chọn để cân, và lần ghi chậm hơn thì giữ lock lâu hơn, câu đọc phải chờ lâu hơn (khi chưa bật RCSI).
 
 Nên chỉ tạo index cho query **thật sự chạy thường xuyên và thật sự chậm** (Query Store cho biết là query nào), và định kỳ xem index nào không ai đọc:
 

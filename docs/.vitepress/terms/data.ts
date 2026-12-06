@@ -188,7 +188,7 @@ const terms: Record<string, TermDef> = {
     title: 'Deferred join',
     group: data,
     def: 'Chạy `OFFSET` trên một index hẹp chỉ lấy `Id`, rồi mới JOIN về bảng lấy đủ cột cho đúng số dòng của trang. Dòng bị bỏ không phải lật sang bảng.',
-    link: '/data/pagination#speed-up-offset',
+    link: '/data/pagination#deferred-join',
   },
   selectivity: {
     title: 'Selectivity',

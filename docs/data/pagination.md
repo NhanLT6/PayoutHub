@@ -279,27 +279,204 @@ Chỗ hay bị hỏi khi đi vào chi tiết, mỗi ý suy ra từ việc cursor
 
 ## 6. Tối ưu một API OFFSET đang chậm {#speed-up-offset}
 
-**Client cũ đã gọi `?page=37`, không đổi API ngay được. Chi phí nằm ở ba chỗ: tìm đúng thứ tự, đọc rồi bỏ dòng, và đếm tổng. Mỗi nấc dưới chữa một chỗ, rẻ trước đắt sau.**
+**Client cũ đã gọi `?page=37`, không đổi API ngay được. Chi phí nằm ở ba chỗ: tìm đúng thứ tự, đọc rồi bỏ dòng, và đếm tổng. Mỗi nấc dưới chữa một chỗ, rẻ trước đắt sau.** Đo trước bằng logical reads ([cách đo](/data/sql-performance#statistics-io)) để biết chậm ở câu lấy dữ liệu hay ở `COUNT(*)`.
 
-1. **Index khớp `WHERE` + `ORDER BY` + `Id`**: `(Status, CreatedAt DESC, Id DESC)`, hoặc `(Status, CreatedAt)` vì SQL Server đọc index ngược được. Hết Sort, hết quét bảng. Đọc plan để chắc: [Bốn cờ đỏ](/data/sql-performance#red-flags).
-2. **Bỏ dòng trên thứ hẹp nhất (<T>deferred join</T>)**: chạy `OFFSET` trên một index chỉ có khoá, lấy ra 50 `Id`, rồi mới JOIN về bảng lấy đủ cột. 1.800 dòng bị bỏ chỉ tốn đọc index, không ai lật sang bảng cho chúng. Index đã phủ đủ cột (`INCLUDE`) thì nấc này lợi ít.
+### Nấc 1: index khớp WHERE, ORDER BY và Id {#offset-index}
 
-   ```sql
-   SELECT p.Id, p.AffiliateId, p.Amount, p.CreatedAt
-   FROM (
-       SELECT Id
-       FROM Payouts
-       WHERE Status = 'Pending'
-       ORDER BY CreatedAt DESC, Id DESC
-       OFFSET 1800 ROWS FETCH NEXT 50 ROWS ONLY
-   ) AS pageIds
-   JOIN Payouts AS p ON p.Id = pageIds.Id
-   ORDER BY p.CreatedAt DESC, p.Id DESC;
-   ```
+**Index có thứ tự đúng như `ORDER BY` thì DB đọc ra là đã sắp xong, không phải gom hết rồi Sort.** Với `WHERE Status = 'Pending' ORDER BY CreatedAt DESC, Id DESC`: index `(Status, CreatedAt)` là đủ, vì `Id` đã nằm cuối khoá và SQL Server đọc index ngược được.
 
-3. **Đừng đếm lại mỗi request**: cache tổng số vài phút, hiện "hơn 10.000" thay cho số chính xác, hoặc bỏ tổng và trả `hasMore` (lấy dư 1 dòng như [mục 5](#cursor)).
-4. **Giới hạn độ sâu**: chặn `page` quá một ngưỡng (trả 400, gợi ý thêm bộ lọc hoặc dùng export). Elasticsearch làm đúng điều này với `index.max_result_window`, mặc định `from + size` không quá 10.000. Trước khi chặn, xem log ai gọi trang sâu: thường là job đồng bộ kéo hết dữ liệu, không phải người.
-5. **Thêm `cursor` bên cạnh `page`**: response trả thêm `nextCursor`. Client cũ giữ `page`, client mới và job đồng bộ chuyển sang `cursor`. Đo lượng gọi `page` sâu giảm dần rồi mới bỏ.
+- Không tạo index cho mọi kiểu lọc. Index là bản sao phải ghi thêm ở mỗi INSERT/UPDATE; chiều đọc thì câu query chỉ dùng index nó chọn, nhưng index thừa vẫn chiếm RAM và làm ghi chậm. Chọn theo vài query nóng nhất, xoá index không ai đọc: [Giá của index](/data/sql-performance#index-cost).
+- Kiểm bằng plan: hết Sort, hết Scan. Xem [Bốn cờ đỏ](/data/sql-performance#red-flags).
+
+### Nấc 2: bỏ dòng trên index hẹp (deferred join) {#deferred-join}
+
+**Kết quả giống hệt câu thường; khác ở chỗ SQL Server lật sang bảng bao nhiêu lần.** Index `(Status, CreatedAt)` chỉ có `Status`, `CreatedAt`, `Id`. Câu thường lấy thêm `AffiliateId`, `Amount` thì với **mỗi** dòng nó đi qua, kể cả 1.800 dòng sắp bị bỏ, phải lật sang bảng lấy cột còn thiếu ([Key Lookup](/data/sql-performance#covering)), rồi mới tới bước bỏ:
+
+```text
+Câu thường:     seek → lật bảng × 1.850 → bỏ 1.800 → trả 50      ≈ 5.500 page
+Deferred join:  seek trên index, bỏ 1.800, lấy 50 Id               ≈ 10 page
+                → lật bảng × 50 → trả 50                           ≈ 150 page
+(số minh hoạ, cỡ độ lớn: mỗi lần lật khoảng 3 page)
+```
+
+Subquery chỉ đòi `Id`, cột mà index có sẵn, nên phần bỏ 1.800 dòng chạy hoàn toàn trên index. Chỉ 50 `Id` của trang mới JOIN về bảng:
+
+::: code-group
+
+```sql [SQL]
+SELECT p.Id, p.AffiliateId, p.Amount, p.CreatedAt
+FROM (
+    SELECT Id
+    FROM Payouts
+    WHERE Status = 'Pending'
+    ORDER BY CreatedAt DESC, Id DESC
+    OFFSET 1800 ROWS FETCH NEXT 50 ROWS ONLY
+) AS pageIds
+JOIN Payouts AS p ON p.Id = pageIds.Id
+ORDER BY p.CreatedAt DESC, p.Id DESC;
+```
+
+```csharp [EF Core]
+// Câu con: chỉ lấy Id, chưa chạy (IQueryable)
+var pageIds = db.Payouts
+    .Where(p => p.Status == PayoutStatus.Pending)
+    .OrderByDescending(p => p.CreatedAt)
+    .ThenByDescending(p => p.Id)
+    .Skip((page - 1) * 50)
+    .Take(50)
+    .Select(p => p.Id);
+
+// EF dịch Contains thành WHERE Id IN (câu con): một câu SQL
+var rows = await db.Payouts
+    .Where(p => pageIds.Contains(p.Id))
+    .OrderByDescending(p => p.CreatedAt)
+    .ThenByDescending(p => p.Id)
+    .Select(p => new PayoutRow(p.Id, p.Amount, p.CreatedAt, p.AffiliateId))
+    .ToListAsync(ct);
+```
+
+:::
+
+- Index đã `INCLUDE (AffiliateId, Amount)` thì câu thường cũng không lật nữa, deferred join hết tác dụng. Nó có ích khi không muốn phình index: màn hình lấy nhiều cột, cột dài, hoặc nhiều màn hình lấy các bộ cột khác nhau.
+- Xem SQL EF sinh ra trong log ([EF log](/data/sql-performance#ef-log)) để chắc là một câu, không phải hai.
+
+### Nấc 3: tổng số trang {#total-count}
+
+**`COUNT(*)` phải đi qua mọi dòng khớp điều kiện, ở mỗi request. Cách gửi nó về (một câu hay hai câu) không đổi lượng việc đó; chỉ có đếm ít đi mới rẻ hơn.**
+
+- **Hai câu** (một `COUNT(*)`, một lấy trang) là cách bình thường. Có index `(Status, CreatedAt)` thì câu đếm chỉ đọc index hẹp. Tốn thêm một round trip, khoảng 1 ms trong cùng data center.
+- **Thêm cột `COUNT(*) OVER()`** vào mỗi dòng: một câu, nhưng DB vẫn phải đếm hết các dòng khớp trước khi trả dòng đầu (thường kèm một bảng tạm), và lặp cùng một con số trên 50 dòng. Chỉ tiết kiệm round trip, nhiều khi chậm hơn hai câu (nhận định, đo trên dữ liệu của mình).
+- Trả về trong body cùng trang: `{ "items": [...], "page": 37, "pageSize": 50, "totalCount": 20412 }`.
+
+Đếm ít đi, từ đơn giản tới mạnh:
+
+- **Chỉ đếm khi bộ lọc đổi**: trang 1 trả `totalCount`, client giữ lại cho các trang sau.
+- **Cache theo bộ lọc** vài phút: "Trang 37 / 412" lệch vài dòng không ai thấy.
+- **Đếm tới ngưỡng**: `SELECT COUNT(*) FROM (SELECT TOP (10001) 1 AS x FROM Payouts WHERE ...) AS t`; ra 10.001 thì hiện "hơn 10.000". Câu này dừng sau 10.001 dòng.
+- **Bỏ tổng**, chỉ trả `hasMore` (lấy dư 1 dòng như [mục 5](#cursor)).
+
+### Nấc 4: giới hạn độ sâu {#max-depth}
+
+**Trang càng sâu càng đắt, và người thật hiếm khi đi quá vài trang, nên chặn ở một ngưỡng là hợp lý.** Quá ngưỡng thì trả 400, gợi ý thêm bộ lọc hoặc dùng export. Elasticsearch làm đúng điều này với `index.max_result_window`, mặc định `from + size` không quá 10.000. Trước khi chặn, xem log ai gọi trang sâu: thường là job đồng bộ kéo hết dữ liệu, chính là đối tượng nên chuyển sang cursor ở nấc 5.
+
+### Nấc 5: thêm cursor bên cạnh page {#add-cursor}
+
+**Cùng một endpoint, cùng thứ tự sắp, hai cách chỉ chỗ bắt đầu: `page` (vị trí) hoặc `cursor` (giá trị). Vì thứ tự giống nhau, response nào cũng tính được `nextCursor` từ dòng cuối, nên client đang ở trang 37 chuyển sang cursor ngay từ trang 38.**
+
+```text
+GET /api/payouts/pending?page=37   → items, totalCount, hasMore, nextCursor
+GET /api/payouts/pending?cursor=…  → items, hasMore, nextCursor  (không có totalCount)
+Gửi cả hai                          → 400
+```
+
+Thứ tự triển khai:
+
+1. **Thống nhất thứ tự sắp trước.** Nhánh `page` phải sắp đúng `CreatedAt DESC, Id DESC` như nhánh cursor. Thiếu `Id` thì cursor tính từ trang `page` có thể bỏ sót dòng trùng `CreatedAt`.
+2. **Một query gốc, hai nhánh** (code bên dưới). Bộ lọc và điều kiện phân quyền nằm ở query gốc, nên hai nhánh không lệch nhau.
+3. **Chỉ thêm, không đổi.** `nextCursor`, `hasMore` là field mới; client cũ bỏ qua field lạ nên không cần lên version API.
+4. **Chuyển client của mình trước**: màn hình cuộn vô hạn và job đồng bộ dùng `cursor` từ trang đầu.
+5. **Đo rồi mới siết**: log số lần gọi theo độ sâu `page` và theo client. Khi chỉ còn màn hình quản trị dùng trang nông thì bật nấc 4. Báo trước cho client ngoài bằng header `Deprecation` và `Sunset` trên các response `page` sâu.
+
+::: code-group
+
+```csharp [PayoutQueries.cs]
+using Microsoft.EntityFrameworkCore;
+using PayoutHub.Api.Paging;
+using PayoutHub.Core.Domain;
+using PayoutHub.Infrastructure.Persistence;
+
+namespace PayoutHub.Api.Payouts;
+
+public sealed class PayoutQueries(PayoutDbContext db)
+{
+    public const int PageSize = 50;
+
+    // Query gốc: một bộ lọc, một thứ tự cho cả hai nhánh
+    private IQueryable<Payout> PendingOrdered() =>
+        db.Payouts
+            .Where(p => p.Status == PayoutStatus.Pending)
+            .OrderByDescending(p => p.CreatedAt)
+            .ThenByDescending(p => p.Id);
+
+    public async Task<PendingPage> ByPageAsync(int page, CancellationToken ct)
+    {
+        var query = PendingOrdered();
+        var total = await query.CountAsync(ct);   // nấc 3: cache số này
+        var rows = await query.Skip((page - 1) * PageSize).Take(PageSize + 1)
+            .Select(p => new PayoutRow(p.Id, p.Amount, p.CreatedAt, p.AffiliateId))
+            .ToListAsync(ct);
+        return PendingPage.From(rows, total);
+    }
+
+    public async Task<PendingPage> AfterAsync(PayoutCursor after, CancellationToken ct)
+    {
+        var rows = await PendingOrdered()
+            .Where(p =>
+                p.CreatedAt < after.C
+                || (p.CreatedAt == after.C && p.Id < after.Id))
+            .Take(PageSize + 1)
+            .Select(p => new PayoutRow(p.Id, p.Amount, p.CreatedAt, p.AffiliateId))
+            .ToListAsync(ct);
+        return PendingPage.From(rows, total: null);
+    }
+}
+
+public sealed record PendingPage(List<PayoutRow> Items, bool HasMore, string? NextCursor, int? TotalCount)
+{
+    // Lấy dư 1 dòng: có dòng thứ 51 thì còn trang sau; cursor luôn tính từ dòng cuối
+    public static PendingPage From(List<PayoutRow> rows, int? total)
+    {
+        var hasMore = rows.Count > PayoutQueries.PageSize;
+        var items = rows.Take(PayoutQueries.PageSize).ToList();
+        var next = hasMore
+            ? new PayoutCursor(items[^1].CreatedAt, items[^1].Id, "newest").Encode()
+            : null;
+        return new PendingPage(items, hasMore, next, total);
+    }
+}
+```
+
+```csharp [PayoutsController.cs]
+using Microsoft.AspNetCore.Mvc;
+using PayoutHub.Api.Paging;
+using PayoutHub.Api.Payouts;
+
+namespace PayoutHub.Api.Controllers;
+
+[ApiController]
+[Route("api/payouts")]
+public sealed class PayoutsController(PayoutQueries queries) : ControllerBase
+{
+    private const int MaxPage = 200;   // nấc 4
+
+    [HttpGet("pending")]
+    public async Task<ActionResult<PendingPage>> GetPending(int? page, string? cursor, CancellationToken ct)
+    {
+        if (page is not null && cursor is not null)
+            return Problem(statusCode: 400, title: "Chỉ gửi page hoặc cursor, không gửi cả hai.");
+
+        if (cursor is not null)
+        {
+            if (!PayoutCursor.TryDecode(cursor, "newest", out var after))
+                return Problem(statusCode: 400, title: "Cursor không hợp lệ hoặc đã đổi kiểu sắp.");
+            return await queries.AfterAsync(after!, ct);
+        }
+
+        var p = page ?? 1;
+        if (p < 1 || p > MaxPage)
+            return Problem(statusCode: 400, title: $"page phải từ 1 tới {MaxPage}. Trang sâu hơn: dùng cursor.");
+        return await queries.ByPageAsync(p, ct);
+    }
+}
+```
+
+```csharp [Program.cs]
+builder.Services.AddScoped<PayoutQueries>();
+```
+
+:::
+
+`PayoutCursor` là class ở [mục 5](#cursor). Nếu endpoint có bộ lọc (vd `affiliateId`), ghi kèm bộ lọc vào cursor như kiểu sắp, lệch thì trả 400.
 
 ## Câu hỏi phỏng vấn {#interview}
 
@@ -327,7 +504,7 @@ OFFSET đếm theo vị trí: nhảy được tới trang bất kỳ, nhưng tra
 ### API có `page=37` đang chậm, tối ưu thế nào? {#slow-deep-page}
 
 ::: tip Trả lời nhanh
-Đo trước: chậm ở câu lấy dữ liệu hay ở `COUNT(*)`. Rồi leo từng nấc: index khớp `WHERE` + `ORDER BY` + `Id`, deferred join, cache hoặc bỏ tổng số, giới hạn độ sâu, thêm `cursor` bên cạnh `page`. Xem [Tối ưu API OFFSET](#speed-up-offset).
+Đo trước: chậm ở câu lấy dữ liệu hay ở `COUNT(*)`. Rồi leo từng nấc: [index khớp](#offset-index) `WHERE` + `ORDER BY` + `Id`, [deferred join](#deferred-join), [đếm ít đi](#total-count), [giới hạn độ sâu](#max-depth), [thêm `cursor` bên cạnh `page`](#add-cursor).
 :::
 
 ::: details Câu trả lời mẫu (English)
@@ -339,7 +516,9 @@ OFFSET đếm theo vị trí: nhảy được tới trang bất kỳ, nhưng tra
 :::
 
 ::: warning Bẫy & follow-up
-**"Sao không đổi hết sang keyset?"** Client cũ đang dùng `page`, và màn hình quản trị cần số trang. Thêm `cursor` song song rồi chuyển dần.
+**"Sao không đổi hết sang keyset?"** Client cũ đang dùng `page`, và màn hình quản trị cần số trang. Thêm `cursor` song song, cùng thứ tự sắp, response nào cũng trả `nextCursor`, rồi chuyển dần. Xem [Nấc 5](#add-cursor).
+
+**"Trả tổng số bằng một câu `COUNT(*) OVER()` cho đỡ hai lần query?"** Đỡ một round trip, không đỡ việc đếm: DB vẫn đi qua mọi dòng khớp. Xem [Nấc 3](#total-count).
 
 **"Thêm index rồi mà trang sâu vẫn chậm?"** Index bỏ được Sort nhưng vẫn phải đi qua 1.800 dòng để đếm, vì index không lưu số thứ tự. Xem [OFFSET](#offset).
 :::
