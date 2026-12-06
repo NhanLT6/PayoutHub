@@ -500,9 +500,13 @@ Dùng khi giá trị cần tìm là phần nhỏ và cố định (`Pending`, `I
 ```sql
 SELECT TOP (50) Id, AffiliateId, Amount, CreatedAt
 FROM Payouts
-WHERE Status = 'Pending'
-  AND (CreatedAt > @lastCreatedAt
-       OR (CreatedAt = @lastCreatedAt AND Id > @lastId))   -- Id phá hoà khi trùng CreatedAt
+WHERE
+    Status = 'Pending'
+    AND (
+        CreatedAt > @lastCreatedAt
+        -- trùng CreatedAt thì Id quyết định ai đứng sau
+        OR (CreatedAt = @lastCreatedAt AND Id > @lastId)
+    )
 ORDER BY CreatedAt, Id;
 ```
 
