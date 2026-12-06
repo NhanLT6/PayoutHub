@@ -290,72 +290,82 @@ Chỗ hay bị hỏi khi đi vào chi tiết, mỗi ý suy ra từ việc cursor
 
 ### Nấc 2: bỏ dòng trên index hẹp (deferred join) {#deferred-join}
 
-**Bảng có index thì dữ liệu nằm ở hai chỗ riêng: danh bạ (nonclustered index, chỉ có cột khoá và `Id`) và sổ chính (clustered index, chính là bảng, đủ mọi cột). Query cần cột mà danh bạ không có thì phải cầm `Id` sang sổ chính tra, mỗi dòng một lần.** Bước tra đó tên là **Key Lookup**, execution plan ghi đúng tên này (trang [SQL chậm](/data/sql-performance#covering) gọi nôm là "lật"). Mỗi lần tra là một lần seek trong sổ chính, khoảng 3 page.
+**Index là một bảng nhỏ riêng mà SQL Server tự giữ cho đúng. Câu query không ghi tên index; optimizer tự chọn đọc ở đâu, dựa vào những cột câu đó cần.** Trang này dùng index:
 
-Index `(Status, CreatedAt)` chỉ có `Status`, `CreatedAt`, `Id`; câu cần thêm `AffiliateId`, `Amount`. SQL Server chạy theo thứ tự trong plan: tìm trong danh bạ, tra sổ chính, **rồi mới** tới bước OFFSET bỏ dòng. Bước bỏ đứng sau bước tra, nên 1.800 dòng sắp bị bỏ cũng đã bị tra:
+```sql
+CREATE INDEX IX_Status_CreatedAt ON Payouts (Status, CreatedAt);
+```
+
+- `IX_Status_CreatedAt` chỉ có 3 cột: `Status`, `CreatedAt` và `Id` (SQL Server tự thêm khoá của bảng vào mọi index), sắp sẵn theo đúng thứ tự đó.
+- `Payouts` (bảng thật, tức clustered index) có đủ mọi cột, sắp theo `Id`.
+
+Câu thường lấy thêm `AffiliateId`, `Amount`, mà `IX_Status_CreatedAt` không có. Vì vậy với **mỗi** dòng đọc trong IX, SQL Server cầm `Id` sang `Payouts` lấy hai cột còn thiếu. Bước "cầm Id sang bảng tra" này tên là **Key Lookup**: SQL không có chữ JOIN nào, nhưng plan tự thêm một phép nối ngầm giữa IX và `Payouts`. Mỗi lần tra là một lần seek trong `Payouts`, khoảng 3 page. Plan chạy theo thứ tự: đọc IX, tra `Payouts`, **rồi mới** tới bước OFFSET bỏ dòng. Bước bỏ đứng sau bước tra, nên 1.800 dòng sắp bị bỏ cũng đã bị tra:
 
 <div class="fig">
-<svg viewBox="0 0 720 280" style="min-width: 0; max-width: 720px; margin-inline: auto" role="img" aria-label="Câu thường: 1.850 dòng trong danh bạ đều sang sổ chính tra cột, rồi mới bỏ 1.800. Deferred join: bỏ 1.800 dòng ngay trong danh bạ, chỉ 50 Id sang sổ chính tra.">
+<svg viewBox="0 0 720 280" style="min-width: 0; max-width: 720px; margin-inline: auto" role="img" aria-label="Câu thường: 1.850 dòng trong IX_Status_CreatedAt đều sang Payouts tra cột, rồi mới bỏ 1.800. Deferred join: bỏ 1.800 dòng ngay trong IX, chỉ 50 Id sang Payouts tra.">
   <defs>
     <marker id="djBad" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headBad" d="M0 0L10 5L0 10z"/></marker>
     <marker id="djOk" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headOk" d="M0 0L10 5L0 10z"/></marker>
   </defs>
   <text x="20" y="28" font-size="13" font-weight="700" class="badT">Câu thường: tra rồi mới bỏ</text>
-  <rect class="box" x="20" y="44" width="130" height="170" rx="6"/>
-  <text x="30" y="64" font-size="12" font-weight="600">Danh bạ = index</text>
+  <rect class="box" x="20" y="44" width="140" height="170" rx="6"/>
+  <text x="30" y="64" font-size="11" font-weight="600" class="mono">IX_Status_CreatedAt</text>
   <text x="30" y="88" font-size="10.5" class="mono">Pending · Id 17</text>
   <text x="30" y="110" font-size="10.5" class="mono">Pending · Id 902</text>
   <text x="30" y="132" font-size="10.5" class="mono">Pending · Id 4950</text>
   <text x="30" y="154" font-size="12" class="muted">⋮</text>
   <text x="30" y="202" font-size="11" class="muted">đi qua 1.850 dòng</text>
   <rect class="box" x="230" y="44" width="110" height="170" rx="6"/>
-  <text x="285" y="64" font-size="12" font-weight="600" text-anchor="middle">Sổ chính</text>
-  <text x="285" y="80" font-size="10.5" text-anchor="middle" class="muted">= bảng, đủ cột</text>
+  <text x="285" y="64" font-size="12" font-weight="600" text-anchor="middle" class="mono">Payouts</text>
+  <text x="285" y="80" font-size="10.5" text-anchor="middle" class="muted">bảng, đủ mọi cột</text>
   <g class="lnMuted"><line x1="242" y1="100" x2="328" y2="100"/><line x1="242" y1="120" x2="328" y2="120"/><line x1="242" y1="140" x2="328" y2="140"/><line x1="242" y1="160" x2="328" y2="160"/><line x1="242" y1="180" x2="328" y2="180"/></g>
-  <g class="lnBad"><path d="M150 85 L228 100" marker-end="url(#djBad)"/><path d="M150 107 L228 120" marker-end="url(#djBad)"/><path d="M150 129 L228 140" marker-end="url(#djBad)"/><path d="M150 151 L228 160" marker-end="url(#djBad)"/><path d="M150 173 L228 180" marker-end="url(#djBad)"/></g>
-  <text x="190" y="204" font-size="12" font-weight="700" text-anchor="middle" class="badT">tra × 1.850</text>
+  <g class="lnBad"><path d="M160 85 L228 100" marker-end="url(#djBad)"/><path d="M160 107 L228 120" marker-end="url(#djBad)"/><path d="M160 129 L228 140" marker-end="url(#djBad)"/><path d="M160 151 L228 160" marker-end="url(#djBad)"/><path d="M160 173 L228 180" marker-end="url(#djBad)"/></g>
+  <text x="196" y="204" font-size="12" font-weight="700" text-anchor="middle" class="badT">tra × 1.850</text>
   <rect class="boxBad" x="20" y="230" width="320" height="36" rx="6"/>
   <text x="180" y="253" font-size="12" text-anchor="middle">rồi mới bỏ 1.800, trả 50 · ≈ 5.500 page</text>
   <line class="lnMuted" x1="360" y1="12" x2="360" y2="270"/>
   <text x="380" y="28" font-size="13" font-weight="700" class="okT">Deferred join: bỏ rồi mới tra</text>
   <rect class="box" x="380" y="44" width="150" height="170" rx="6"/>
-  <text x="390" y="64" font-size="12" font-weight="600">Danh bạ = index</text>
+  <text x="390" y="64" font-size="11" font-weight="600" class="mono">IX_Status_CreatedAt</text>
   <rect class="box dash" x="390" y="74" width="130" height="78" rx="4"/>
   <text x="455" y="108" font-size="11.5" text-anchor="middle" class="muted">bỏ 1.800 dòng</text>
   <text x="455" y="126" font-size="11.5" text-anchor="middle" class="muted">ngay tại đây</text>
   <rect class="boxOk" x="390" y="162" width="130" height="40" rx="4"/>
   <text x="455" y="187" font-size="11.5" text-anchor="middle" class="okT">50 Id của trang</text>
   <rect class="box" x="600" y="44" width="110" height="170" rx="6"/>
-  <text x="655" y="64" font-size="12" font-weight="600" text-anchor="middle">Sổ chính</text>
-  <text x="655" y="80" font-size="10.5" text-anchor="middle" class="muted">= bảng, đủ cột</text>
+  <text x="655" y="64" font-size="12" font-weight="600" text-anchor="middle" class="mono">Payouts</text>
+  <text x="655" y="80" font-size="10.5" text-anchor="middle" class="muted">bảng, đủ mọi cột</text>
   <g class="lnMuted"><line x1="612" y1="100" x2="698" y2="100"/><line x1="612" y1="120" x2="698" y2="120"/><line x1="612" y1="140" x2="698" y2="140"/><line x1="612" y1="160" x2="698" y2="160"/><line x1="612" y1="180" x2="698" y2="180"/></g>
   <g class="lnOk"><path d="M520 174 L598 160" marker-end="url(#djOk)"/><path d="M520 190 L598 180" marker-end="url(#djOk)"/></g>
   <text x="560" y="150" font-size="12" font-weight="700" text-anchor="middle" class="okT">tra × 50</text>
   <rect class="boxOk" x="380" y="230" width="330" height="36" rx="6"/>
   <text x="545" y="253" font-size="12" text-anchor="middle">bỏ không tốn tra · ≈ 160 page</text>
 </svg>
-<p class="fig-caption">Số page là minh hoạ, cỡ độ lớn. Ôn lại: vì sao bên trái phải tra cả dòng sắp bị bỏ? Bên phải, câu con lấy cột gì mà không cần sang sổ chính?</p>
+<p class="fig-caption">Số page là minh hoạ, cỡ độ lớn. "Tra" = Key Lookup. Ôn lại: vì sao bên trái phải tra cả dòng sắp bị bỏ? Bên phải, bước 1 lấy cột gì mà không cần sang Payouts?</p>
 </div>
 
-Câu con chỉ đòi `Id`, cột danh bạ có sẵn, nên plan của nó không có bước tra nào trước bước bỏ dòng. Bỏ xong còn 50 `Id`, lúc đó mới JOIN về bảng để lấy đủ cột. Kết quả giống hệt câu thường; chỉ khác số lần tra:
+**Vì sao viết `Payouts` hai lần?** SQL không có cú pháp "đọc từ index này", chỉ có tên bảng. Cách để optimizer bỏ 1.800 dòng chỉ trong IX là viết riêng một bước **chỉ đòi cột IX có sẵn** (`Id`): bước đó không cần tra lần nào. Bước sau đòi đủ cột nên mới sang `Payouts`, cho đúng 50 `Id`. Nhìn như một bảng JOIN với chính nó, thực chất là hai lần đọc vào hai chỗ khác nhau. Viết bằng CTE thì thấy rõ hai bước; kết quả giống hệt câu thường:
 
 ::: code-group
 
 ```sql [SQL]
-SELECT p.Id, p.AffiliateId, p.Amount, p.CreatedAt
-FROM (
+-- Bước 1: chỉ cần Id, IX_Status_CreatedAt trả lời một mình, không tra lần nào
+WITH PageIds AS (
     SELECT Id
     FROM Payouts
     WHERE Status = 'Pending'
     ORDER BY CreatedAt DESC, Id DESC
     OFFSET 1800 ROWS FETCH NEXT 50 ROWS ONLY
-) AS pageIds
-JOIN Payouts AS p ON p.Id = pageIds.Id
+)
+-- Bước 2: 50 Id sang bảng Payouts lấy đủ cột (Key Lookup × 50)
+SELECT p.Id, p.AffiliateId, p.Amount, p.CreatedAt
+FROM PageIds
+JOIN Payouts AS p ON p.Id = PageIds.Id
 ORDER BY p.CreatedAt DESC, p.Id DESC;
 ```
 
 ```csharp [EF Core]
-// Câu con: chỉ lấy Id, chưa chạy (IQueryable)
+// Bước 1: chỉ lấy Id, chưa chạy (IQueryable)
 var pageIds = db.Payouts
     .Where(p => p.Status == PayoutStatus.Pending)
     .OrderByDescending(p => p.CreatedAt)
@@ -364,7 +374,7 @@ var pageIds = db.Payouts
     .Take(50)
     .Select(p => p.Id);
 
-// EF dịch Contains thành WHERE Id IN (câu con): một câu SQL
+// Bước 2: EF dịch Contains thành WHERE Id IN (bước 1): vẫn là một câu SQL
 var rows = await db.Payouts
     .Where(p => pageIds.Contains(p.Id))
     .OrderByDescending(p => p.CreatedAt)
@@ -375,7 +385,7 @@ var rows = await db.Payouts
 
 :::
 
-- Index đã `INCLUDE (AffiliateId, Amount)` thì câu thường cũng không phải tra nữa, deferred join hết tác dụng. Nó có ích khi không muốn phình index: màn hình lấy nhiều cột, cột dài, hoặc nhiều màn hình lấy các bộ cột khác nhau.
+- `IX_Status_CreatedAt` đã `INCLUDE (AffiliateId, Amount)` thì câu thường cũng không phải tra nữa, deferred join hết tác dụng. Nó có ích khi không muốn phình index: màn hình lấy nhiều cột, cột dài, hoặc nhiều màn hình lấy các bộ cột khác nhau.
 - Xem SQL EF sinh ra trong log ([EF log](/data/sql-performance#ef-log)) để chắc là một câu, không phải hai.
 
 ### Nấc 3: tổng số trang {#total-count}
