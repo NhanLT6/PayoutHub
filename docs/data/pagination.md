@@ -75,7 +75,7 @@ Hai cái đau có chung một gốc: hỏi DB theo **vị trí**. Mục 2 nói v
 
 **Index lưu giá trị đã sắp xếp, không lưu số thứ tự của dòng. Muốn tới dòng thứ 1.801 thì phải đi qua 1.800 dòng trước để đếm.** B-tree của SQL Server cho phép seek thẳng tới "dòng có `CreatedAt` = X" vì các page trung gian chứa khoảng giá trị, nhưng không page nào ghi "nhánh này có bao nhiêu dòng". Vì vậy:
 
-- `OFFSET 1800 ROWS FETCH NEXT 50 ROWS ONLY` đọc 1.850 dòng, trả 50. Trang càng sâu, phần đọc rồi bỏ càng lớn. Có index đúng thì chỉ là đọc thừa trên index; `SELECT *` mà index không phủ cột thì mỗi dòng bị bỏ còn có thể tốn thêm một lần lật sang bảng (Key Lookup), hoặc optimizer bỏ index quay về quét cả bảng.
+- `OFFSET 1800 ROWS FETCH NEXT 50 ROWS ONLY` đọc 1.850 dòng, trả 50. Trang càng sâu, phần đọc rồi bỏ càng lớn. Có index đúng thì chỉ là đọc thừa trên index; `SELECT *` mà index không phủ cột thì mỗi dòng bị bỏ còn có thể tốn thêm một lần tra sang bảng (Key Lookup), hoặc optimizer bỏ index quay về quét cả bảng.
 - Màn hình hiện "Trang 37 / 412" còn cần `COUNT(*)`, và câu này đếm **mọi** dòng khớp điều kiện ở mỗi request. Nhiều khi nó chậm hơn chính câu lấy dữ liệu.
 - Có dòng mới chen lên đầu thì vị trí của mọi dòng phía sau dịch xuống một, nên "bỏ 50 dòng đầu" lần sau bỏ khác lần trước (mục 4).
 
@@ -290,16 +290,54 @@ Chỗ hay bị hỏi khi đi vào chi tiết, mỗi ý suy ra từ việc cursor
 
 ### Nấc 2: bỏ dòng trên index hẹp (deferred join) {#deferred-join}
 
-**Kết quả giống hệt câu thường; khác ở chỗ SQL Server lật sang bảng bao nhiêu lần.** Index `(Status, CreatedAt)` chỉ có `Status`, `CreatedAt`, `Id`. Câu thường lấy thêm `AffiliateId`, `Amount` thì với **mỗi** dòng nó đi qua, kể cả 1.800 dòng sắp bị bỏ, phải lật sang bảng lấy cột còn thiếu ([Key Lookup](/data/sql-performance#covering)), rồi mới tới bước bỏ:
+**Bảng có index thì dữ liệu nằm ở hai chỗ riêng: danh bạ (nonclustered index, chỉ có cột khoá và `Id`) và sổ chính (clustered index, chính là bảng, đủ mọi cột). Query cần cột mà danh bạ không có thì phải cầm `Id` sang sổ chính tra, mỗi dòng một lần.** Bước tra đó tên là **Key Lookup**, execution plan ghi đúng tên này (trang [SQL chậm](/data/sql-performance#covering) gọi nôm là "lật"). Mỗi lần tra là một lần seek trong sổ chính, khoảng 3 page.
 
-```text
-Câu thường:     seek → lật bảng × 1.850 → bỏ 1.800 → trả 50      ≈ 5.500 page
-Deferred join:  seek trên index, bỏ 1.800, lấy 50 Id               ≈ 10 page
-                → lật bảng × 50 → trả 50                           ≈ 150 page
-(số minh hoạ, cỡ độ lớn: mỗi lần lật khoảng 3 page)
-```
+Index `(Status, CreatedAt)` chỉ có `Status`, `CreatedAt`, `Id`; câu cần thêm `AffiliateId`, `Amount`. SQL Server chạy theo thứ tự trong plan: tìm trong danh bạ, tra sổ chính, **rồi mới** tới bước OFFSET bỏ dòng. Bước bỏ đứng sau bước tra, nên 1.800 dòng sắp bị bỏ cũng đã bị tra:
 
-Subquery chỉ đòi `Id`, cột mà index có sẵn, nên phần bỏ 1.800 dòng chạy hoàn toàn trên index. Chỉ 50 `Id` của trang mới JOIN về bảng:
+<div class="fig">
+<svg viewBox="0 0 720 280" style="min-width: 0; max-width: 720px; margin-inline: auto" role="img" aria-label="Câu thường: 1.850 dòng trong danh bạ đều sang sổ chính tra cột, rồi mới bỏ 1.800. Deferred join: bỏ 1.800 dòng ngay trong danh bạ, chỉ 50 Id sang sổ chính tra.">
+  <defs>
+    <marker id="djBad" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headBad" d="M0 0L10 5L0 10z"/></marker>
+    <marker id="djOk" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headOk" d="M0 0L10 5L0 10z"/></marker>
+  </defs>
+  <text x="20" y="28" font-size="13" font-weight="700" class="badT">Câu thường: tra rồi mới bỏ</text>
+  <rect class="box" x="20" y="44" width="130" height="170" rx="6"/>
+  <text x="30" y="64" font-size="12" font-weight="600">Danh bạ = index</text>
+  <text x="30" y="88" font-size="10.5" class="mono">Pending · Id 17</text>
+  <text x="30" y="110" font-size="10.5" class="mono">Pending · Id 902</text>
+  <text x="30" y="132" font-size="10.5" class="mono">Pending · Id 4950</text>
+  <text x="30" y="154" font-size="12" class="muted">⋮</text>
+  <text x="30" y="202" font-size="11" class="muted">đi qua 1.850 dòng</text>
+  <rect class="box" x="230" y="44" width="110" height="170" rx="6"/>
+  <text x="285" y="64" font-size="12" font-weight="600" text-anchor="middle">Sổ chính</text>
+  <text x="285" y="80" font-size="10.5" text-anchor="middle" class="muted">= bảng, đủ cột</text>
+  <g class="lnMuted"><line x1="242" y1="100" x2="328" y2="100"/><line x1="242" y1="120" x2="328" y2="120"/><line x1="242" y1="140" x2="328" y2="140"/><line x1="242" y1="160" x2="328" y2="160"/><line x1="242" y1="180" x2="328" y2="180"/></g>
+  <g class="lnBad"><path d="M150 85 L228 100" marker-end="url(#djBad)"/><path d="M150 107 L228 120" marker-end="url(#djBad)"/><path d="M150 129 L228 140" marker-end="url(#djBad)"/><path d="M150 151 L228 160" marker-end="url(#djBad)"/><path d="M150 173 L228 180" marker-end="url(#djBad)"/></g>
+  <text x="190" y="204" font-size="12" font-weight="700" text-anchor="middle" class="badT">tra × 1.850</text>
+  <rect class="boxBad" x="20" y="230" width="320" height="36" rx="6"/>
+  <text x="180" y="253" font-size="12" text-anchor="middle">rồi mới bỏ 1.800, trả 50 · ≈ 5.500 page</text>
+  <line class="lnMuted" x1="360" y1="12" x2="360" y2="270"/>
+  <text x="380" y="28" font-size="13" font-weight="700" class="okT">Deferred join: bỏ rồi mới tra</text>
+  <rect class="box" x="380" y="44" width="150" height="170" rx="6"/>
+  <text x="390" y="64" font-size="12" font-weight="600">Danh bạ = index</text>
+  <rect class="box dash" x="390" y="74" width="130" height="78" rx="4"/>
+  <text x="455" y="108" font-size="11.5" text-anchor="middle" class="muted">bỏ 1.800 dòng</text>
+  <text x="455" y="126" font-size="11.5" text-anchor="middle" class="muted">ngay tại đây</text>
+  <rect class="boxOk" x="390" y="162" width="130" height="40" rx="4"/>
+  <text x="455" y="187" font-size="11.5" text-anchor="middle" class="okT">50 Id của trang</text>
+  <rect class="box" x="600" y="44" width="110" height="170" rx="6"/>
+  <text x="655" y="64" font-size="12" font-weight="600" text-anchor="middle">Sổ chính</text>
+  <text x="655" y="80" font-size="10.5" text-anchor="middle" class="muted">= bảng, đủ cột</text>
+  <g class="lnMuted"><line x1="612" y1="100" x2="698" y2="100"/><line x1="612" y1="120" x2="698" y2="120"/><line x1="612" y1="140" x2="698" y2="140"/><line x1="612" y1="160" x2="698" y2="160"/><line x1="612" y1="180" x2="698" y2="180"/></g>
+  <g class="lnOk"><path d="M520 174 L598 160" marker-end="url(#djOk)"/><path d="M520 190 L598 180" marker-end="url(#djOk)"/></g>
+  <text x="560" y="150" font-size="12" font-weight="700" text-anchor="middle" class="okT">tra × 50</text>
+  <rect class="boxOk" x="380" y="230" width="330" height="36" rx="6"/>
+  <text x="545" y="253" font-size="12" text-anchor="middle">bỏ không tốn tra · ≈ 160 page</text>
+</svg>
+<p class="fig-caption">Số page là minh hoạ, cỡ độ lớn. Ôn lại: vì sao bên trái phải tra cả dòng sắp bị bỏ? Bên phải, câu con lấy cột gì mà không cần sang sổ chính?</p>
+</div>
+
+Câu con chỉ đòi `Id`, cột danh bạ có sẵn, nên plan của nó không có bước tra nào trước bước bỏ dòng. Bỏ xong còn 50 `Id`, lúc đó mới JOIN về bảng để lấy đủ cột. Kết quả giống hệt câu thường; chỉ khác số lần tra:
 
 ::: code-group
 
@@ -337,16 +375,26 @@ var rows = await db.Payouts
 
 :::
 
-- Index đã `INCLUDE (AffiliateId, Amount)` thì câu thường cũng không lật nữa, deferred join hết tác dụng. Nó có ích khi không muốn phình index: màn hình lấy nhiều cột, cột dài, hoặc nhiều màn hình lấy các bộ cột khác nhau.
+- Index đã `INCLUDE (AffiliateId, Amount)` thì câu thường cũng không phải tra nữa, deferred join hết tác dụng. Nó có ích khi không muốn phình index: màn hình lấy nhiều cột, cột dài, hoặc nhiều màn hình lấy các bộ cột khác nhau.
 - Xem SQL EF sinh ra trong log ([EF log](/data/sql-performance#ef-log)) để chắc là một câu, không phải hai.
 
 ### Nấc 3: tổng số trang {#total-count}
 
-**`COUNT(*)` phải đi qua mọi dòng khớp điều kiện, ở mỗi request. Cách gửi nó về (một câu hay hai câu) không đổi lượng việc đó; chỉ có đếm ít đi mới rẻ hơn.**
+**Response cần trả lời hai câu hỏi khác nhau: "trang này có gì" và "tổng cộng bao nhiêu". Gộp kiểu nào thì DB vẫn phải làm cả hai việc, gộp chỉ bớt được round trip (một lần đi về giữa API và DB, khoảng 1 ms trong cùng data center).** Ba cách đưa hai kết quả vào cùng một response:
 
-- **Hai câu** (một `COUNT(*)`, một lấy trang) là cách bình thường. Có index `(Status, CreatedAt)` thì câu đếm chỉ đọc index hẹp. Tốn thêm một round trip, khoảng 1 ms trong cùng data center.
-- **Thêm cột `COUNT(*) OVER()`** vào mỗi dòng: một câu, nhưng DB vẫn phải đếm hết các dòng khớp trước khi trả dòng đầu (thường kèm một bảng tạm), và lặp cùng một con số trên 50 dòng. Chỉ tiết kiệm round trip, nhiều khi chậm hơn hai câu (nhận định, đo trên dữ liệu của mình).
-- Trả về trong body cùng trang: `{ "items": [...], "page": 37, "pageSize": 50, "totalCount": 20412 }`.
+1. **API gọi DB hai lần**: `CountAsync` rồi lấy trang. Đây là cách mặc định và nên dùng. Hai câu chạy nối tiếp, không chạy song song được trên cùng một `DbContext` (EF Core không cho hai thao tác cùng lúc trên một context).
+2. **Một câu, thêm cột tổng vào mỗi dòng**: viết bằng SQL là `COUNT(*) OVER()`, cột này mang cùng một giá trị ở mọi dòng. Bớt một round trip, nhưng DB vẫn phải đếm hết các dòng khớp, thường còn gom chúng vào một bảng tạm (spool) trước khi trả dòng đầu, nên có thể chậm hơn câu `COUNT` riêng. Thêm một lỗi khó thấy: gọi trang quá cuối thì không có dòng nào, nên cũng không có tổng.
+3. **Một round trip, hai kết quả**: gửi hai câu `SELECT` trong cùng một lần gọi, đọc lần lượt từng kết quả (Dapper `QueryMultiple`, hoặc ADO.NET `reader.NextResult()`). Không có cột thừa. EF Core không hỗ trợ sẵn, và hiếm khi đáng thêm thư viện chỉ để bớt 1 ms.
+
+```csharp
+var total = await query.CountAsync(ct);                       // lần 1: tổng
+var items = await query.Skip((page - 1) * 50).Take(50)        // lần 2: trang
+    .Select(p => new PayoutRow(p.Id, p.Amount, p.CreatedAt, p.AffiliateId))
+    .ToListAsync(ct);
+return new PagedResult<PayoutRow>(items, page, 50, total);   // { items, page, pageSize, totalCount }
+```
+
+Phần đáng tối ưu là câu đếm, không phải số lần gọi: `COUNT(*)` đi qua mọi dòng khớp điều kiện ở mỗi request. Có index `(Status, CreatedAt)` thì nó chỉ đọc index hẹp, nhưng 2 triệu dòng khớp vẫn là 2 triệu entry.
 
 Đếm ít đi, từ đơn giản tới mạnh:
 
@@ -518,7 +566,7 @@ OFFSET đếm theo vị trí: nhảy được tới trang bất kỳ, nhưng tra
 ::: warning Bẫy & follow-up
 **"Sao không đổi hết sang keyset?"** Client cũ đang dùng `page`, và màn hình quản trị cần số trang. Thêm `cursor` song song, cùng thứ tự sắp, response nào cũng trả `nextCursor`, rồi chuyển dần. Xem [Nấc 5](#add-cursor).
 
-**"Trả tổng số bằng một câu `COUNT(*) OVER()` cho đỡ hai lần query?"** Đỡ một round trip, không đỡ việc đếm: DB vẫn đi qua mọi dòng khớp. Xem [Nấc 3](#total-count).
+**"Trả tổng số bằng cột `COUNT(*) OVER()` cho đỡ hai lần query?"** Đỡ một round trip, không đỡ việc đếm: DB vẫn đi qua mọi dòng khớp, và trang rỗng thì mất luôn tổng. Mặc định là hai câu, rồi giảm số lần đếm. Xem [Nấc 3](#total-count).
 
 **"Thêm index rồi mà trang sâu vẫn chậm?"** Index bỏ được Sort nhưng vẫn phải đi qua 1.800 dòng để đếm, vì index không lưu số thứ tự. Xem [OFFSET](#offset).
 :::
@@ -542,7 +590,7 @@ Không gây SQL injection vì giá trị đi vào tham số, không lộ dữ li
 :::
 
 ::: details 5. Deferred join giúp gì, và khi nào gần như không giúp?
-Giúp khi index không phủ cột: 1.800 dòng bị bỏ chỉ đọc trên index hẹp, chỉ 50 dòng được lật sang bảng. Không giúp mấy khi index đã `INCLUDE` đủ cột, vì khi đó phần bỏ vốn đã chỉ đọc trên index.
+Giúp khi index không phủ cột: 1.800 dòng bị bỏ chỉ đọc trên index hẹp, chỉ 50 dòng phải tra sang bảng (Key Lookup). Không giúp mấy khi index đã `INCLUDE` đủ cột, vì khi đó phần bỏ vốn đã chỉ đọc trên index.
 :::
 
 ## Nguồn {#sources}
