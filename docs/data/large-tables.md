@@ -98,7 +98,7 @@ CREATE INDEX IX_Clicks_Affiliate_Time
 ```
 
 - Có index này, bảng 20 triệu hay 2 tỷ dòng thì query vẫn seek thẳng tới đúng đoạn của affiliate đó. Cách đọc plan và thứ tự cột ở [Thứ tự cột trong index](/data/sql-performance#column-order).
-- Danh sách click dài thì phân trang bằng keyset (`WHERE ClickedAt < @last`), vì `OFFSET 100000` vẫn phải đọc rồi bỏ 100.000 dòng. Xem [Keyset](/data/sql-performance#keyset).
+- Danh sách click dài thì phân trang bằng keyset (`WHERE ClickedAt < @last`), vì `OFFSET 100000` vẫn phải đọc rồi bỏ 100.000 dòng. Xem [Keyset](/data/pagination#keyset).
 - **Còn đau:** báo cáo cho merchant "tổng click theo affiliate trong quý" vẫn phải cộng hàng trăm triệu dòng, và job xoá dữ liệu cũ vẫn chậm. Index không chữa được hai việc đó.
 
 ## 3. Bậc 2: bảng tổng hợp {#rollup}

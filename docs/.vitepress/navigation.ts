@@ -60,6 +60,7 @@ export const sidebar: DefaultTheme.Sidebar = [
     items: [
       { text: 'EF Core: query, tracking, concurrency', link: '/data/ef-core' },
       { text: 'SQL chậm và index', link: '/data/sql-performance' },
+      { text: 'Phân trang: OFFSET, keyset, cursor', link: '/data/pagination' },
       { text: 'Transaction và lock', link: '/data/transactions' },
       { text: 'Cache trong PayoutHub', link: '/data/caching' },
       { text: 'Bảng phình to: partition, sharding', link: '/data/large-tables' },

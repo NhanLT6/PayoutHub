@@ -176,7 +176,19 @@ const terms: Record<string, TermDef> = {
     full: 'seek method',
     group: data,
     def: 'Phân trang bằng cách nhớ khoá của dòng cuối trang trước (`WHERE CreatedAt > @last`) thay vì `OFFSET`, nên trang sâu vẫn là một lần seek.',
-    link: '/data/sql-performance#keyset',
+    link: '/data/pagination#keyset',
+  },
+  'cursor pagination': {
+    title: 'Cursor pagination',
+    group: data,
+    def: 'Keyset pagination gói thành một chuỗi mờ (`nextCursor`): server mã hoá giá trị sắp xếp của dòng cuối, client chỉ gửi lại chuỗi đó. Không liên quan tới `DECLARE CURSOR` của SQL Server.',
+    link: '/data/pagination#cursor',
+  },
+  'deferred join': {
+    title: 'Deferred join',
+    group: data,
+    def: 'Chạy `OFFSET` trên một index hẹp chỉ lấy `Id`, rồi mới JOIN về bảng lấy đủ cột cho đúng số dòng của trang. Dòng bị bỏ không phải lật sang bảng.',
+    link: '/data/pagination#speed-up-offset',
   },
   selectivity: {
     title: 'Selectivity',

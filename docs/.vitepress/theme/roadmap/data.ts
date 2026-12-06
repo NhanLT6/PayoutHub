@@ -344,7 +344,7 @@ export const stages: Stage[] = [
         icon: 'lu:chart-no-axes-column-increasing',
         status: 'todo',
         kids: [
-          { text: 'Keyset pagination', icon: 'lu:bookmark', status: 'todo', link: '/data/sql-performance#keyset' },
+          { text: 'Keyset pagination', icon: 'lu:bookmark', status: 'todo', link: '/data/pagination' },
           { text: 'Read replica', icon: 'lu:copy-plus', status: 'todo' },
           { text: 'Partition, archive', icon: 'lu:table-2', status: 'todo', link: '/data/large-tables#partition' },
           { text: 'SQL hay NoSQL', icon: 'lu:git-fork', status: 'todo' },

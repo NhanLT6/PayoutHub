@@ -182,7 +182,11 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [`WHERE Status = 'Pending' ORDER BY CreatedAt`: tạo index gì?](/data/sql-performance#index-where-order-by)
 - [Sao không index hết các cột cho nhanh?](/data/sql-performance#too-many-indexes)
 - [Vì sao `WHERE YEAR(CheckIn) = 2026` chậm?](/data/sql-performance#sargable-question)
-- [OFFSET, keyset và cursor khác nhau thế nào?](/data/sql-performance#offset-keyset-cursor)
+
+### [Phân trang](/data/pagination#interview)
+
+- [OFFSET, keyset và cursor khác nhau thế nào?](/data/pagination#offset-keyset-cursor)
+- [API có `page=37` đang chậm, tối ưu thế nào?](/data/pagination#slow-deep-page)
 
 ### [Transaction và lock](/data/transactions#interview)
 

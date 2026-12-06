@@ -272,6 +272,15 @@ const groups: Group[] = [
         ],
       },
       {
+        text: 'Phân trang',
+        desc: 'OFFSET đếm vị trí, keyset neo giá trị, cursor cho API; dòng mới chen vào, cache trang, tối ưu API page=37 đang chậm.',
+        link: '/data/pagination',
+        q: [
+          { text: 'OFFSET, keyset, cursor?', link: '/data/pagination#offset-keyset-cursor' },
+          { text: 'page=37 chậm, tối ưu sao?', link: '/data/pagination#slow-deep-page' },
+        ],
+      },
+      {
         text: 'Bảng phình to',
         desc: 'Bảng click affiliate lên vài tỷ dòng: index, bảng tổng hợp, partition, archive, sharding, và sửa khi đã lỡ thiết kế sai.',
         link: '/data/large-tables',

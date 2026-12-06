@@ -1,0 +1,379 @@
+---
+title: "Phân trang: OFFSET, keyset và cursor"
+---
+
+# Phân trang: OFFSET, keyset và cursor
+
+Phân trang là chia một danh sách dài thành từng phần nhỏ. Có hai cách hỏi DB "phần tiếp theo": **đếm vị trí** (OFFSET, "bỏ 1.800 dòng đầu") hoặc **neo theo giá trị** (keyset, "lấy sau dòng P50"). Hai cách khác nhau ở tốc độ trang sâu, ở chuyện dòng mới chen vào giữa, và ở việc màn hình có số trang hay không. Cursor pagination trong API là keyset gói lại cho client. Ví dụ xuyên suốt: danh sách payout `Pending` của PayoutHub, mới nhất ở trên, 50 dòng một trang. Trang này cần hiểu index trước: [Index là một danh bạ đã sắp xếp](/data/sql-performance#btree).
+
+## Bản đồ chủ đề {#topic-map}
+
+<div class="fig">
+<svg viewBox="0 0 720 330" style="min-width: 0; max-width: 720px; margin-inline: auto" role="group" aria-label="Danh sách payout mới nhất ở trên. OFFSET đếm từ đầu tới trang 37, keyset neo ở P50, dòng mới N chen lên đầu, client giữ cache từng trang và chuỗi nextCursor, góc dưới là các nấc tối ưu một API page=37 đang chậm.">
+  <defs>
+    <marker id="pgAcc" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker>
+    <marker id="pgBad" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headBad" d="M0 0L10 5L0 10z"/></marker>
+  </defs>
+  <text x="60" y="30" font-size="13" font-weight="700">Payouts, mới nhất ở trên</text>
+  <rect class="box" x="60" y="72" width="160" height="22" rx="4"/><text x="72" y="87" font-size="12">P1</text>
+  <rect class="box" x="60" y="100" width="160" height="22" rx="4"/><text x="72" y="115" font-size="12">P2</text>
+  <text x="140" y="138" font-size="13" text-anchor="middle" class="muted">⋮</text>
+  <rect class="box" x="60" y="146" width="160" height="22" rx="4"/><text x="72" y="161" font-size="12">P49</text>
+  <rect class="box" x="60" y="202" width="160" height="22" rx="4"/><text x="72" y="217" font-size="12">P51</text>
+  <text x="140" y="240" font-size="13" text-anchor="middle" class="muted">⋮</text>
+  <rect class="box" x="60" y="248" width="160" height="22" rx="4"/><text x="72" y="263" font-size="12">P1801 … P1850</text>
+  <text x="232" y="263" font-size="12" class="muted">trang 37</text>
+  <path class="ln" d="M226 72 H232 V196 H226"/>
+  <text x="240" y="138" font-size="12" class="muted">trang 1</text>
+  <a style="text-decoration: none" :href="$withBase('/data/pagination#offset')" aria-label="OFFSET đếm vị trí">
+    <path class="lnBad dash" d="M40 50 V259 H58" marker-end="url(#pgBad)"/>
+    <text x="60" y="300" font-size="12.5" font-weight="700" class="badT">1 · OFFSET 1800: đọc rồi bỏ 1.800 dòng</text>
+  </a>
+  <a style="text-decoration: none" :href="$withBase('/data/pagination#new-rows')" aria-label="Dòng mới chen vào">
+    <rect class="boxBad" x="60" y="44" width="160" height="22" rx="4"/><text x="72" y="59" font-size="12" class="badT">N · vừa tạo</text>
+    <text x="232" y="59" font-size="12.5" font-weight="700" class="badT">3 · N đẩy mọi vị trí xuống</text>
+  </a>
+  <a style="text-decoration: none" :href="$withBase('/data/pagination#keyset')" aria-label="Keyset neo theo giá trị">
+    <rect class="boxAcc" x="60" y="174" width="160" height="22" rx="4"/><text x="72" y="189" font-size="12" class="accT">P50 · dòng cuối trang 1</text>
+    <path class="lnAcc" d="M244 200 V174 H262 L256 180 L262 186 H244"/>
+    <text x="268" y="218" font-size="12.5" font-weight="700" class="accT">2 · keyset: neo ở P50</text>
+  </a>
+  <rect class="box dash" x="440" y="20" width="260" height="190" rx="10"/>
+  <text x="456" y="42" font-size="13" font-weight="700">Client</text>
+  <a style="text-decoration: none" :href="$withBase('/data/pagination#cache')" aria-label="Cache từng trang">
+    <rect class="box" x="456" y="52" width="228" height="30" rx="6"/><text x="468" y="72" font-size="12">trang 1 · tải lại 10:05 (có N)</text>
+    <rect class="box" x="456" y="88" width="228" height="30" rx="6"/><text x="468" y="108" font-size="12">trang 2 · cache 10:00 (từ P51)</text>
+    <text x="456" y="138" font-size="12.5" font-weight="700" class="badT">4 · trộn hai lúc: sót P50</text>
+  </a>
+  <a style="text-decoration: none" :href="$withBase('/data/pagination#cursor')" aria-label="Cursor pagination">
+    <path class="lnAcc dash" d="M264 180 L454 172" marker-end="url(#pgAcc)"/>
+    <rect class="boxAcc" x="456" y="150" width="228" height="48" rx="6"/>
+    <text x="468" y="170" font-size="12.5" font-weight="700" class="accT">5 · nextCursor: "eyJDIjoi…"</text>
+    <text x="468" y="188" font-size="11.5">= base64(CreatedAt, Id của P50)</text>
+  </a>
+  <a style="text-decoration: none" :href="$withBase('/data/pagination#speed-up-offset')" aria-label="Tối ưu API page=37 đang chậm">
+    <rect class="box" x="440" y="226" width="260" height="88" rx="10"/>
+    <text x="456" y="250" font-size="12.5" font-weight="700">6 · API page=37 chậm: 5 nấc</text>
+    <path class="ln" d="M468 262 V306 M492 262 V306 M468 270 H492 M468 279 H492 M468 288 H492 M468 297 H492 M468 306 H492"/>
+    <text x="504" y="279" font-size="11.5">index · deferred join · COUNT</text>
+    <text x="504" y="299" font-size="11.5">giới hạn trang · thêm cursor</text>
+  </a>
+</svg>
+<p class="fig-caption">Ôn lại: vì sao mũi tên OFFSET phải đi qua từng dòng? Vì sao N làm OFFSET lặp dòng mà keyset thì không? Trang 2 lấy từ cache, trang 1 tải lại: P50 đi đâu?</p>
+</div>
+
+## 1. Vấn đề: trang càng sâu càng chậm, và dòng cứ lặp {#problem}
+
+API danh sách payout viết kiểu quen tay: `?page=37&pageSize=50`, bên trong là `Skip((page - 1) * 50).Take(50)`. Hai cái đau xuất hiện khi bảng lớn và có người ghi liên tục:
+
+- Trang 1 trả trong vài ms, trang 37 mất cả giây, trang 2.000 thì timeout. Thêm index không chữa hết.
+- Người dùng bấm "trang sau" thì thấy lại một dòng vừa xem ở trang trước, vì giữa hai lần bấm có payout mới được tạo.
+
+Hai cái đau có chung một gốc: hỏi DB theo **vị trí**. Mục 2 nói vì sao vị trí đắt, mục 3 đổi sang hỏi theo **giá trị**.
+
+## 2. OFFSET: đếm vị trí {#offset}
+
+**Index lưu giá trị đã sắp xếp, không lưu số thứ tự của dòng. Muốn tới dòng thứ 1.801 thì phải đi qua 1.800 dòng trước để đếm.** B-tree của SQL Server cho phép seek thẳng tới "dòng có `CreatedAt` = X" vì các page trung gian chứa khoảng giá trị, nhưng không page nào ghi "nhánh này có bao nhiêu dòng". Vì vậy:
+
+- `OFFSET 1800 ROWS FETCH NEXT 50 ROWS ONLY` đọc 1.850 dòng, trả 50. Trang càng sâu, phần đọc rồi bỏ càng lớn. Có index đúng thì chỉ là đọc thừa trên index; `SELECT *` mà index không phủ cột thì mỗi dòng bị bỏ còn có thể tốn thêm một lần lật sang bảng (Key Lookup), hoặc optimizer bỏ index quay về quét cả bảng.
+- Màn hình hiện "Trang 37 / 412" còn cần `COUNT(*)`, và câu này đếm **mọi** dòng khớp điều kiện ở mỗi request. Nhiều khi nó chậm hơn chính câu lấy dữ liệu.
+- Có dòng mới chen lên đầu thì vị trí của mọi dòng phía sau dịch xuống một, nên "bỏ 50 dòng đầu" lần sau bỏ khác lần trước (mục 4).
+
+```csharp
+// page bắt đầu từ 1; ORDER BY phải có Id để thứ tự không đổi giữa hai lần gọi
+public Task<List<PayoutRow>> GetPageAsync(int page, CancellationToken ct) =>
+    db.Payouts
+        .Where(p => p.Status == PayoutStatus.Pending)
+        .OrderByDescending(p => p.CreatedAt)
+        .ThenByDescending(p => p.Id)
+        .Skip((page - 1) * 50)
+        .Take(50)
+        .Select(p => new PayoutRow(p.Id, p.Amount, p.CreatedAt, p.AffiliateId))
+        .ToListAsync(ct);
+```
+
+EF Core dịch `Skip/Take` thành `OFFSET ... FETCH`. Thiếu `ThenByDescending(p => p.Id)` thì các dòng trùng `CreatedAt` có thể đổi chỗ giữa hai lần chạy, cùng một dòng hiện ở hai trang.
+
+### Khi nào OFFSET vẫn là lựa chọn đúng {#when-offset}
+
+**OFFSET không phải lỗi thiết kế: nó trả lời được câu "trang 37 có gì", điều keyset không làm được.** `OFFSET ... FETCH` có từ SQL Server 2012 và theo chuẩn SQL:2008; trước đó người ta tự viết bằng `ROW_NUMBER()`. Chi phí đọc rồi bỏ chỉ đau ở trang sâu, nên:
+
+- **Hợp OFFSET:** màn hình quản trị có số trang và nút nhảy trang, người dùng hầu như chỉ xem vài trang đầu, cho sắp theo nhiều cột tuỳ ý.
+- **Hợp keyset/cursor:** cuộn vô hạn, API cho hệ khác kéo hết dữ liệu, export theo lô, bảng lớn mà người dùng đi rất sâu.
+- Chọn theo **kiểu màn hình**, không chọn keyset cho mọi chỗ ngay từ đầu (nhận định): keyset cần thứ tự ổn định, index khớp cho từng kiểu sắp, và màn hình mất số trang.
+
+## 3. Keyset: neo theo giá trị của dòng cuối {#keyset}
+
+**Keyset pagination (seek method) nhớ giá trị sắp xếp của dòng cuối trang trước, rồi seek thẳng tới ngay sau nó. Seek tới một giá trị là việc index làm giỏi nhất, nên trang 2 hay trang 2.000 đều là một lần seek và đọc 50 dòng.** Hai giá trị đó do client giữ và gửi lại ở mỗi lần gọi trang sau:
+
+```sql
+-- Hai giá trị lấy từ dòng cuối cùng của trang trước (P50)
+DECLARE @lastCreatedAt datetime2 = '2026-11-30T09:15:00';
+DECLARE @lastId int = 48213;
+
+SELECT TOP (50) Id, AffiliateId, Amount, CreatedAt
+FROM Payouts
+WHERE
+    Status = 'Pending'
+    AND (
+        CreatedAt < @lastCreatedAt
+        -- trùng CreatedAt thì Id quyết định ai đứng sau
+        OR (CreatedAt = @lastCreatedAt AND Id < @lastId)
+    )
+ORDER BY CreatedAt DESC, Id DESC;
+```
+
+```csharp
+// lastCreatedAt và lastId lấy từ dòng cuối cùng của trang trước
+public Task<List<PayoutRow>> GetNextPageAsync(DateTime lastCreatedAt, int lastId, CancellationToken ct) =>
+    db.Payouts
+        .Where(p => p.Status == PayoutStatus.Pending)
+        .Where(p =>
+            p.CreatedAt < lastCreatedAt
+            || (p.CreatedAt == lastCreatedAt && p.Id < lastId))
+        .OrderByDescending(p => p.CreatedAt)
+        .ThenByDescending(p => p.Id)
+        .Select(p => new PayoutRow(p.Id, p.Amount, p.CreatedAt, p.AffiliateId))
+        .Take(50)
+        .ToListAsync(ct);
+```
+
+- Sắp mới nhất ở trên (`DESC`) nên "sau P50" nghĩa là **nhỏ hơn** P50; sắp tăng dần thì đổi `<` thành `>`.
+- `Id` có mặt vì `CreatedAt` có thể trùng: thiếu nó thì dòng trùng thời điểm ở ranh giới trang bị mất hoặc lặp. Index `(Status, CreatedAt)` đã mang sẵn `Id` ở cuối khoá (vì `Id` là khoá của clustered index), nên câu này vẫn là một lần seek. Hai lần `.Where()` được EF Core ghép bằng `AND`, tách ra cho dễ đọc không tốn gì.
+- Đổi lại: không nhảy thẳng tới "trang 37" được, không có "Trang 37 / 412". Chỉ có trang sau, trang trước (mục 5) và về đầu.
+
+## 4. Dòng mới chen vào giữa hai lần gọi {#new-rows}
+
+**OFFSET đếm theo vị trí, keyset neo theo giá trị. Có dòng mới chen lên đầu thì vị trí của mọi dòng phía sau dịch đi, còn giá trị của P50 thì không đổi.** Trang 1 đã trả P1..P50, rồi payout N được tạo:
+
+```text
+Trước:   [P1 P2 ... P49 P50] P51 P52 ...        trang 1 = P1..P50
+Có N:    N P1 P2 ... P49 [P50 P51 ...]
+
+OFFSET 50   bỏ 50 dòng đầu (N, P1..P49)   → trang 2 bắt đầu bằng P50: lặp lại
+Keyset      sau P50                       → trang 2 bắt đầu bằng P51: không lặp
+            N nằm trước trang 1 nên không ở trang sau nào; về trang đầu thì thấy
+```
+
+- Keyset vẫn **không phải ảnh chụp** dữ liệu. Dòng mới có giá trị sắp xếp nằm sau con trỏ thì vẫn hiện ở trang sau (vd sắp `ASC`, dòng mới vào cuối). Dòng đổi cột sắp xếp hoặc rời điều kiện lọc (payout được duyệt, hết `Pending`) thì biến khỏi các trang sau.
+- Cần ảnh chụp thật (export đối soát phải khớp một thời điểm) thì cố định mốc: thêm `CreatedAt <= @snapshotAt` vào mọi trang, hoặc chạy trong một transaction `SNAPSHOT`. Màn hình người xem thường không cần.
+
+### Quay lại trang 1, và khi trang được cache {#cache}
+
+**Cursor của trang sau phải lấy từ dòng cuối của trang đang hiển thị. Hai trang lấy ở hai thời điểm khác nhau thì ranh giới giữa chúng không còn khớp.** Người dùng đang ở trang 2 (lấy lúc 10:00, từ P51), bấm về trang 1:
+
+- **Trang 1 lấy từ cache 10:00:** vẫn là P1..P50, khớp với trang 2. Chưa thấy N, nhưng không sót, không lặp.
+- **Trang 1 tải lại lúc 10:05:** N, P1..P49. P50 bị đẩy ra khỏi trang 1. Nếu bấm "trang sau" mà dùng lại trang 2 trong cache (bắt đầu từ P51) thì **P50 không nằm ở trang nào**. Cách đúng: tính lại cursor từ dòng cuối của trang 1 mới (P49), trang 2 lấy lại thành P50..P99, bỏ cache trang 2 cũ.
+- Với OFFSET thì ngược lại: trang 1 cache cũ (P1..P50) cộng trang 2 lấy mới (`OFFSET 50`, bắt đầu từ P50) cho ra P50 **lặp**.
+
+Cache theo từng cursor không sai, cái sai là ghép trang của hai thời điểm. Danh sách cuộn vô hạn né chuyện này bằng cách không bao giờ tải lại trang đầu: hỏi riêng phần mới phía trên dòng đầu đang hiển thị, hiện nút "Có 3 payout mới", bấm thì chèn lên đầu danh sách:
+
+```sql
+-- @firstCreatedAt, @firstId: dòng đầu tiên đang hiển thị (P1)
+SELECT COUNT(*)
+FROM Payouts
+WHERE
+    Status = 'Pending'
+    AND (
+        CreatedAt > @firstCreatedAt
+        OR (CreatedAt = @firstCreatedAt AND Id > @firstId)
+    );
+```
+
+## 5. Cursor pagination trong API {#cursor}
+
+**<T>Cursor pagination</T> là keyset gói lại: server mã hoá giá trị sắp xếp của dòng cuối thành một chuỗi mờ (opaque), client chỉ việc gửi lại chuỗi đó. Vì client không biết bên trong chứa gì, server đổi được cách sắp mà không phá client.**
+
+```json
+{
+  "items": [ "... 50 payout ..." ],
+  "nextCursor": "eyJDIjoiMjAyNi0xMS0zMFQwOToxNTowMCIsIklkIjo0ODIxMywiUyI6Im5ld2VzdCJ9",
+  "hasMore": true
+}
+```
+
+Chuỗi đó là base64url của `{"C":"2026-11-30T09:15:00","Id":48213,"S":"newest"}`: hai giá trị của P50 cộng tên kiểu sắp. Server giải mã ra `@lastCreatedAt`, `@lastId` rồi chạy đúng câu keyset ở [mục 3](#keyset).
+
+::: code-group
+
+```csharp [PayoutCursor.cs]
+using System.Buffers.Text;
+using System.Text.Json;
+
+namespace PayoutHub.Api.Paging;
+
+// Giá trị sắp xếp của một dòng + kiểu sắp đã tạo ra cursor
+public sealed record PayoutCursor(DateTime C, int Id, string S)
+{
+    public string Encode() =>
+        Base64Url.EncodeToString(JsonSerializer.SerializeToUtf8Bytes(this));
+
+    public static bool TryDecode(string? token, string expectedSort, out PayoutCursor? cursor)
+    {
+        cursor = null;
+        if (string.IsNullOrEmpty(token)) return false;
+        try
+        {
+            cursor = JsonSerializer.Deserialize<PayoutCursor>(Base64Url.DecodeFromChars(token));
+        }
+        catch (Exception ex) when (ex is FormatException or JsonException)
+        {
+            return false;
+        }
+        // cursor tạo cho kiểu sắp khác thì không dùng được
+        return cursor is not null && cursor.S == expectedSort;
+    }
+}
+```
+
+```csharp [PayoutsController.cs]
+using Microsoft.AspNetCore.Mvc;
+using PayoutHub.Api.Paging;
+
+namespace PayoutHub.Api.Controllers;
+
+[ApiController]
+[Route("api/payouts")]
+public sealed class PayoutsController(PayoutQueries queries) : ControllerBase
+{
+    private const int PageSize = 50;
+
+    [HttpGet("pending")]
+    public async Task<IActionResult> GetPending(string? cursor, CancellationToken ct)
+    {
+        PayoutCursor? after = null;
+        if (cursor is not null && !PayoutCursor.TryDecode(cursor, "newest", out after))
+            return Problem(statusCode: 400, title: "Cursor không hợp lệ hoặc đã đổi kiểu sắp.");
+
+        // lấy dư 1 dòng: có dòng thứ 51 nghĩa là còn trang sau
+        var rows = await queries.GetPendingAsync(after, PageSize + 1, ct);
+        var hasMore = rows.Count > PageSize;
+        var items = rows.Take(PageSize).ToList();
+
+        var last = items.LastOrDefault();
+        var next = hasMore && last is not null
+            ? new PayoutCursor(last.CreatedAt, last.Id, "newest").Encode()
+            : null;
+
+        return Ok(new { items, nextCursor = next, hasMore });
+    }
+}
+```
+
+:::
+
+`PayoutQueries.GetPendingAsync` là method `GetNextPageAsync` ở [mục 3](#keyset), chỉ thêm nhánh `after is null` (trang đầu, bỏ điều kiện keyset) và nhận `take`. `Base64Url` có sẵn từ .NET 9.
+
+Chỗ hay bị hỏi khi đi vào chi tiết, mỗi ý suy ra từ việc cursor chỉ chứa **giá trị**:
+
+- **Hết trang:** lấy `PageSize + 1` dòng. Có dòng thừa thì còn trang sau, không cần `COUNT(*)`. Hết thì `nextCursor = null`.
+- **Trang trước:** lấy cursor từ dòng **đầu** trang hiện tại, đảo cả phép so sánh lẫn chiều sắp (`>` và `ORDER BY CreatedAt, Id` tăng dần), lấy 50 dòng, rồi đảo lại thứ tự trong bộ nhớ trước khi trả về.
+- **Đổi kiểu sắp hoặc bộ lọc:** cursor của "mới nhất" mang giá trị `CreatedAt`, đem dùng cho "số tiền lớn nhất" là vô nghĩa. Vì vậy cursor ghi kèm kiểu sắp (`"S"`), lệch thì trả 400 và client quay về trang đầu. Mỗi kiểu sắp cần cột phá hoà `Id` và index riêng, vd `(Status, Amount, Id)`.
+- **Cursor bị sửa hoặc hỏng:** giải mã lỗi thì trả 400, không để thành 500. Sửa giá trị bên trong không gây SQL injection vì chúng đi vào query dưới dạng tham số, và không lộ dữ liệu người khác vì điều kiện phân quyền (vd `AffiliateId = @currentAffiliate`) vẫn nằm trong `WHERE`. Base64 không phải mã hoá: ai cũng đọc được, nên đừng nhét gì bí mật vào. Không muốn client tự chế cursor thì ký thêm <T>HMAC</T> (chữ ký bằng khoá bí mật của server), đa số API không cần.
+- **Dòng làm mốc bị xoá:** không sao, vì so theo giá trị, P50 không cần còn tồn tại. Kiểu chỉ gửi Id (như Stripe `starting_after=po_123`) thì server phải tra Id đó ra giá trị sắp xếp trước, thêm một lần seek (nhận định về cách cài đặt).
+- **API lớn làm cùng một ý:** Stripe dùng `limit`, `starting_after`, `ending_before` và trả `has_more`. GraphQL theo Relay connection spec dùng `first`/`after`, `last`/`before` và `pageInfo { hasNextPage endCursor }`. Microsoft REST API Guidelines gọi là server-driven paging: response trả sẵn `@nextLink` là URL đầy đủ của trang sau, client chỉ việc gọi theo.
+
+### Cursor của SQL Server là thứ khác {#sql-server-cursor}
+
+**`DECLARE c CURSOR ... FETCH NEXT` là duyệt từng dòng phía server và giữ tài nguyên giữa các lần fetch, nên không dùng cho phân trang web: mỗi trang là một HTTP request riêng, không giữ connection giữa các trang.** Nó hay bị hỏi theo kiểu "vì sao tránh cursor": xử lý từng dòng một chậm hơn nhiều so với một câu lệnh xử lý cả tập dòng (set-based). Trùng tên với cursor pagination là trùng hợp.
+
+## 6. Tối ưu một API OFFSET đang chậm {#speed-up-offset}
+
+**Client cũ đã gọi `?page=37`, không đổi API ngay được. Chi phí nằm ở ba chỗ: tìm đúng thứ tự, đọc rồi bỏ dòng, và đếm tổng. Mỗi nấc dưới chữa một chỗ, rẻ trước đắt sau.**
+
+1. **Index khớp `WHERE` + `ORDER BY` + `Id`**: `(Status, CreatedAt DESC, Id DESC)`, hoặc `(Status, CreatedAt)` vì SQL Server đọc index ngược được. Hết Sort, hết quét bảng. Đọc plan để chắc: [Bốn cờ đỏ](/data/sql-performance#red-flags).
+2. **Bỏ dòng trên thứ hẹp nhất (<T>deferred join</T>)**: chạy `OFFSET` trên một index chỉ có khoá, lấy ra 50 `Id`, rồi mới JOIN về bảng lấy đủ cột. 1.800 dòng bị bỏ chỉ tốn đọc index, không ai lật sang bảng cho chúng. Index đã phủ đủ cột (`INCLUDE`) thì nấc này lợi ít.
+
+   ```sql
+   SELECT p.Id, p.AffiliateId, p.Amount, p.CreatedAt
+   FROM (
+       SELECT Id
+       FROM Payouts
+       WHERE Status = 'Pending'
+       ORDER BY CreatedAt DESC, Id DESC
+       OFFSET 1800 ROWS FETCH NEXT 50 ROWS ONLY
+   ) AS pageIds
+   JOIN Payouts AS p ON p.Id = pageIds.Id
+   ORDER BY p.CreatedAt DESC, p.Id DESC;
+   ```
+
+3. **Đừng đếm lại mỗi request**: cache tổng số vài phút, hiện "hơn 10.000" thay cho số chính xác, hoặc bỏ tổng và trả `hasMore` (lấy dư 1 dòng như [mục 5](#cursor)).
+4. **Giới hạn độ sâu**: chặn `page` quá một ngưỡng (trả 400, gợi ý thêm bộ lọc hoặc dùng export). Elasticsearch làm đúng điều này với `index.max_result_window`, mặc định `from + size` không quá 10.000. Trước khi chặn, xem log ai gọi trang sâu: thường là job đồng bộ kéo hết dữ liệu, không phải người.
+5. **Thêm `cursor` bên cạnh `page`**: response trả thêm `nextCursor`. Client cũ giữ `page`, client mới và job đồng bộ chuyển sang `cursor`. Đo lượng gọi `page` sâu giảm dần rồi mới bỏ.
+
+## Câu hỏi phỏng vấn {#interview}
+
+### OFFSET, keyset và cursor khác nhau thế nào? {#offset-keyset-cursor}
+
+::: tip Trả lời nhanh
+OFFSET đếm theo vị trí: nhảy được tới trang bất kỳ, nhưng trang sâu phải đọc rồi bỏ, và dòng mới chen vào làm lặp hoặc sót. Keyset neo theo giá trị dòng cuối: luôn là một lần seek, không lặp, nhưng chỉ có trang sau, trang trước. Cursor pagination là keyset gói thành chuỗi mờ cho client. Xem [OFFSET](#offset), [Keyset](#keyset), [Cursor](#cursor).
+:::
+
+::: details Câu trả lời mẫu (English)
+- OFFSET counts positions; an index stores values, not row numbers, so deep pages read and discard rows, and inserts shift positions so rows repeat.
+- Keyset remembers the last row's sort values and seeks past them; one seek per page, but no jumping to page N.
+- Cursor pagination is keyset behind an opaque token, so clients don't depend on the sort columns.
+- Pick by screen: page numbers for admin grids, keyset or cursor for infinite scroll, APIs and exports.
+:::
+
+::: warning Bẫy & follow-up
+**"Cursor có phải `DECLARE CURSOR` của SQL Server không?"** Không. Đó là duyệt từng dòng phía server. Xem [Cursor của SQL Server](#sql-server-cursor).
+
+**"Keyset có đảm bảo thấy đúng dữ liệu lúc trang đầu không?"** Không, nó không phải ảnh chụp. Dòng đổi cột sắp xếp hoặc rời điều kiện lọc có thể biến mất khỏi các trang sau. Xem [Dòng mới chen vào](#new-rows).
+
+**"Cache từng trang thì sao?"** Được, miễn là cursor trang sau lấy từ trang đang hiển thị. Xem [Cache](#cache).
+:::
+
+### API có `page=37` đang chậm, tối ưu thế nào? {#slow-deep-page}
+
+::: tip Trả lời nhanh
+Đo trước: chậm ở câu lấy dữ liệu hay ở `COUNT(*)`. Rồi leo từng nấc: index khớp `WHERE` + `ORDER BY` + `Id`, deferred join, cache hoặc bỏ tổng số, giới hạn độ sâu, thêm `cursor` bên cạnh `page`. Xem [Tối ưu API OFFSET](#speed-up-offset).
+:::
+
+::: details Câu trả lời mẫu (English)
+- Measure first: the data query or the `COUNT(*)`.
+- Index matching filter + sort + a unique tie-breaker, so no sort and no scan.
+- Deferred join: OFFSET over narrow Ids, then join back for 50 full rows.
+- Cache or drop the total; return `hasMore` by fetching one extra row.
+- Cap page depth; add a cursor parameter for new clients and sync jobs, keep `page` for old ones.
+:::
+
+::: warning Bẫy & follow-up
+**"Sao không đổi hết sang keyset?"** Client cũ đang dùng `page`, và màn hình quản trị cần số trang. Thêm `cursor` song song rồi chuyển dần.
+
+**"Thêm index rồi mà trang sâu vẫn chậm?"** Index bỏ được Sort nhưng vẫn phải đi qua 1.800 dòng để đếm, vì index không lưu số thứ tự. Xem [OFFSET](#offset).
+:::
+
+## Tự kiểm tra {#self-check}
+
+::: details 1. Vì sao có index đúng mà OFFSET 100000 vẫn chậm, còn keyset ở cùng độ sâu thì nhanh?
+Index chỉ seek được tới một giá trị, không tới một vị trí, vì không page nào lưu "nhánh này có bao nhiêu dòng". OFFSET phải đi qua 100.000 dòng để đếm; keyset seek thẳng tới giá trị của dòng cuối.
+:::
+
+::: details 2. Keyset sắp theo CreatedAt mà quên Id. Lỗi gì xảy ra, khi nào?
+Nhiều dòng trùng `CreatedAt` ở ranh giới trang: `CreatedAt < @last` bỏ sót các dòng trùng còn lại, `<=` thì lặp chúng. Thêm `Id` làm cột phá hoà.
+:::
+
+::: details 3. Người dùng tải lại trang 1, rồi bấm "trang sau" và app dùng trang 2 trong cache. Dòng nào bị mất?
+Dòng cuối của trang 1 cũ (P50): nó bị dòng mới đẩy ra khỏi trang 1 mới, còn trang 2 cũ bắt đầu từ P51. Cursor trang sau phải tính từ trang 1 đang hiển thị.
+:::
+
+::: details 4. Client gửi một cursor đã sửa tay. Có nguy hiểm không, server nên làm gì?
+Không gây SQL injection vì giá trị đi vào tham số, không lộ dữ liệu vì điều kiện phân quyền vẫn trong `WHERE`. Giải mã hỏng hoặc kiểu sắp lệch thì trả 400. Cần chặn tự chế thì ký HMAC.
+:::
+
+::: details 5. Deferred join giúp gì, và khi nào gần như không giúp?
+Giúp khi index không phủ cột: 1.800 dòng bị bỏ chỉ đọc trên index hẹp, chỉ 50 dòng được lật sang bảng. Không giúp mấy khi index đã `INCLUDE` đủ cột, vì khi đó phần bỏ vốn đã chỉ đọc trên index.
+:::
+
+## Nguồn {#sources}
+
+- [ORDER BY clause: OFFSET và FETCH](https://learn.microsoft.com/en-us/sql/t-sql/queries/select-order-by-clause-transact-sql) (SQL Server): cú pháp, có từ SQL Server 2012, cần `ORDER BY` duy nhất để kết quả ổn định.
+- [Pagination](https://learn.microsoft.com/en-us/ef/core/querying/pagination) (EF Core docs): offset vs keyset, cột phá hoà, index cho keyset.
+- [Clustered and nonclustered indexes](https://learn.microsoft.com/en-us/sql/relational-databases/indexes/clustered-and-nonclustered-indexes-described): cấu trúc B-tree, khoá clustered nằm trong index nonclustered.
+- [No offset](https://use-the-index-luke.com/no-offset) (Markus Winand): vì sao OFFSET chậm ở trang sâu, seek method.
+- [Stripe API: Pagination](https://docs.stripe.com/api/pagination): `starting_after`, `ending_before`, `has_more`.
+- [GraphQL Cursor Connections Specification](https://relay.dev/graphql/connections.htm) (Relay): `first/after`, `last/before`, `pageInfo`.
+- [Microsoft REST API Guidelines](https://github.com/microsoft/api-guidelines/blob/vNext/azure/Guidelines.md): server-driven paging với `nextLink`.
+- [Elasticsearch: Paginate search results](https://www.elastic.co/guide/en/elasticsearch/reference/current/paginate-search-results.html): giới hạn `index.max_result_window` 10.000.
+- Thứ tự các nấc tối ưu, cách xử lý cache và nút "Có X mục mới" là nhận định từ cách làm phổ biến, không có một nguồn chính thức.
