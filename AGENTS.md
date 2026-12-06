@@ -45,6 +45,7 @@ Giọng văn: câu ngắn, tự nhiên như người giải thích cho đồng n
 - **Không bịa số liệu.** Số dùng để ước lượng phải ghi "giả định" và hiện phép tính. Không viết "nghiên cứu cho thấy" nếu không có link.
 - **Mỗi khẳng định kèm điều kiện**: là mặc định hay phải bật gì, từ phiên bản nào (xem "Độ chính xác" trong `CLAUDE.md`).
 - **SQL mẫu:** mỗi mệnh đề (`SELECT`, `FROM`, `WHERE`, `GROUP BY`, `ORDER BY`) bắt đầu một dòng. Có từ hai điều kiện trở lên thì xuống dòng sau `WHERE`, mỗi điều kiện một dòng thụt 4 space, `AND`/`OR` đứng đầu dòng. Nhóm trong ngoặc thì mở `(` cuối dòng, nội dung thụt thêm một mức, `)` đóng ở dòng riêng. Comment đặt trên dòng, không đặt cuối dòng làm code tràn ngang.
+- **LINQ mẫu:** mỗi lời gọi `.Where`, `.OrderBy`, `.Select`... một dòng. Điều kiện dài thì tách thành nhiều `.Where()` (EF Core ghép bằng `AND`) hoặc xuống dòng sau `p =>`, `||`/`&&` đứng đầu dòng. Biến truyền từ ngoài vào (vd giá trị dòng cuối trang trước) phải hiện rõ: tham số method hoặc `DECLARE` kèm comment nói lấy từ đâu.
 - **Code mẫu là một class thì viết cả class** (using, namespace, class, constructor) kèm dòng đăng ký trong `Program.cs`.
 - **Hình:** chữ trong khối tối đa 2 dòng, không tràn khung. Flow, sequence, state dùng mermaid. SVG vẽ tay chỉ cho bản đồ chủ đề và so sánh hai bên. Hình chỉ toàn hộp chứa chữ thì đừng vẽ, viết thành câu.
 - **Link** tuyệt đối từ gốc `docs/`, không đuôi `.md`: `[EF Core](/data/ef-core#concurrency)`. Trong thẻ HTML dùng `$withBase`.

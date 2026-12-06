@@ -491,13 +491,17 @@ builder.HasIndex(p => p.CreatedAt)
 
 Dùng khi giá trị cần tìm là phần nhỏ và cố định (`Pending`, `IsDeleted = 0`). Nếu màn hình còn lọc `Approved`, `Rejected` thì index `(Status, CreatedAt)` thường gọn hơn là mỗi trạng thái một filtered index.
 
-### Phân trang: TOP và keyset thay vì OFFSET sâu {#keyset}
+### Phân trang: OFFSET, keyset và cursor {#keyset}
 
 **Index cho ra dòng đã sắp xếp, nên DB dừng được ngay khi đủ số dòng cần.** `TOP 50` trên index `(Status, CreatedAt)` đọc đúng 50 dòng đầu khối `Pending`, vài page. Nhưng `OFFSET 10000 ROWS FETCH NEXT 50` vẫn phải **đọc rồi bỏ** 10.000 dòng trước đó, trang càng sâu càng chậm.
 
-**Keyset pagination** (seek method) nhớ dòng cuối của trang trước và seek thẳng tới sau nó:
+**Keyset pagination** (seek method) nhớ **giá trị** của dòng cuối trang trước, rồi seek thẳng tới sau nó. Hai giá trị đó do client giữ và gửi lại ở mỗi lần gọi trang sau:
 
 ```sql
+-- Hai giá trị lấy từ dòng cuối cùng của trang trước
+DECLARE @lastCreatedAt datetime2 = '2026-11-30T09:15:00';
+DECLARE @lastId int = 48213;
+
 SELECT TOP (50) Id, AffiliateId, Amount, CreatedAt
 FROM Payouts
 WHERE
@@ -511,16 +515,61 @@ ORDER BY CreatedAt, Id;
 ```
 
 ```csharp
-var page = await db.Payouts
-    .Where(p => p.Status == PayoutStatus.Pending
-             && (p.CreatedAt > lastCreatedAt || (p.CreatedAt == lastCreatedAt && p.Id > lastId)))
-    .OrderBy(p => p.CreatedAt).ThenBy(p => p.Id)
-    .Select(p => new PayoutRow(p.Id, p.Amount, p.CreatedAt, p.AffiliateId))
-    .Take(50)
-    .ToListAsync(ct);
+// lastCreatedAt và lastId lấy từ dòng cuối cùng của trang trước
+public Task<List<PayoutRow>> GetNextPageAsync(DateTime lastCreatedAt, int lastId, CancellationToken ct) =>
+    db.Payouts
+        .Where(p => p.Status == PayoutStatus.Pending)
+        .Where(p =>
+            p.CreatedAt > lastCreatedAt
+            || (p.CreatedAt == lastCreatedAt && p.Id > lastId))
+        .OrderBy(p => p.CreatedAt)
+        .ThenBy(p => p.Id)
+        .Select(p => new PayoutRow(p.Id, p.Amount, p.CreatedAt, p.AffiliateId))
+        .Take(50)
+        .ToListAsync(ct);
 ```
 
-`Id` có mặt vì `CreatedAt` có thể trùng; thiếu nó thì dòng trùng thời điểm ở ranh giới trang bị mất hoặc lặp. Index `(Status, CreatedAt)` đã mang sẵn `Id` ở cuối khoá (như hình danh bạ), nên câu này vẫn là một lần seek. Đổi lại: không nhảy thẳng tới "trang 37" được, chỉ "trang sau". Hợp với cuộn vô hạn và API; màn hình cần số trang thì giữ `OFFSET` cho vài trang đầu.
+Hai lần `.Where()` liên tiếp được EF Core ghép bằng `AND` thành một câu SQL, nên tách điều kiện ra cho dễ đọc không tốn gì. `Id` có mặt vì `CreatedAt` có thể trùng; thiếu nó thì dòng trùng thời điểm ở ranh giới trang bị mất hoặc lặp. Index `(Status, CreatedAt)` đã mang sẵn `Id` ở cuối khoá (như hình danh bạ), nên câu này vẫn là một lần seek.
+
+#### Có dòng mới chen vào giữa hai lần gọi {#keyset-new-rows}
+
+**OFFSET đếm theo vị trí, keyset neo theo giá trị của dòng cuối. Có dòng mới chen vào thì vị trí của mọi dòng phía sau dịch đi, còn giá trị của dòng cuối thì không đổi.** Ví dụ danh sách mới nhất ở trên (`ORDER BY CreatedAt DESC`), trang 1 đã trả 50 dòng, dòng cuối là P50, rồi có payout mới N:
+
+```text
+Trước:   [P1 P2 ... P49 P50] P51 P52 ...        trang 1 = P1..P50
+Có N:    N P1 P2 ... P49 [P50 P51 ...]
+
+OFFSET 50   bỏ 50 dòng đầu (N, P1..P49)   → trang 2 bắt đầu bằng P50: lặp lại
+Keyset      CreatedAt < CreatedAt của P50 → trang 2 bắt đầu bằng P51: không lặp
+            N nằm trước trang 1 nên không ở trang sau nào; tải lại trang đầu thì thấy
+```
+
+- Chuyện "dòng 50 bị đẩy thành dòng 51 và lặp lại" là lỗi của **OFFSET**, keyset tránh được nó.
+- Keyset vẫn **không phải ảnh chụp** dữ liệu. Dòng mới có giá trị sắp xếp nằm sau con trỏ thì vẫn xuất hiện ở trang sau (vd sắp `ASC`, dòng mới vào cuối danh sách). Dòng bị đổi cột sắp xếp hoặc rời điều kiện lọc (payout được duyệt, hết `Pending`) thì biến khỏi các trang sau.
+- Đổi lại: không nhảy thẳng tới "trang 37" được, chỉ "trang sau" (và "trang trước" nếu đảo chiều so sánh).
+
+#### Cursor: hai thứ khác nhau cùng một tên {#cursor}
+
+**Trong API, "cursor pagination" chính là keyset được gói lại: server mã hoá giá trị của dòng cuối thành một chuỗi mờ (opaque), client chỉ việc gửi lại chuỗi đó.**
+
+```json
+{
+  "items": [ ... 50 payout ... ],
+  "nextCursor": "eyJjIjoiMjAyNi0xMS0zMFQwOToxNTowMCIsImlkIjo0ODIxM30"
+}
+```
+
+- Chuỗi đó là base64 của `{"c":"2026-11-30T09:15:00","id":48213}`. Server giải mã ra `@lastCreatedAt`, `@lastId` rồi chạy đúng câu keyset ở trên.
+- Lợi so với để client tự gửi `lastCreatedAt`: client không phụ thuộc vào cột sắp xếp, server đổi cách sắp mà không phá API. Chuỗi mờ không phải bảo mật: ai cũng giải mã được, nên server vẫn phải kiểm quyền như thường.
+- **Cursor của SQL Server** (`DECLARE c CURSOR ... FETCH NEXT`) là thứ khác hẳn: duyệt từng dòng phía server, giữ tài nguyên giữa các lần fetch. Không dùng cho phân trang web vì mỗi trang là một HTTP request riêng, không giữ connection giữa các trang. Nó hay bị hỏi theo kiểu "vì sao tránh cursor": xử lý từng dòng một chậm hơn nhiều so với một câu lệnh xử lý cả tập dòng (set-based).
+
+#### Khi nào OFFSET vẫn là lựa chọn đúng {#when-offset}
+
+**OFFSET không phải lỗi thiết kế: nó trả lời được câu "trang 37 có gì", điều keyset không làm được.** `OFFSET ... FETCH` có từ SQL Server 2012 và theo chuẩn SQL:2008; trước đó người ta tự viết bằng `ROW_NUMBER()`.
+
+- **Hợp OFFSET:** màn hình quản trị có số trang và nút nhảy trang, người dùng hầu như chỉ xem vài trang đầu, cho phép sắp theo nhiều cột tuỳ ý. Chi phí đọc rồi bỏ chỉ đau ở trang sâu.
+- **Hợp keyset/cursor:** cuộn vô hạn, API cho hệ khác kéo hết dữ liệu, export theo lô, bảng lớn mà người dùng đi rất sâu.
+- Keyset tốn thêm công: thứ tự sắp phải ổn định và có index khớp cho từng kiểu sắp, cần thêm cột phá hoà (`Id`), và màn hình mất số trang. Vì vậy chọn theo **kiểu màn hình**, không phải chọn keyset cho mọi chỗ ngay từ đầu (nhận định).
 
 ### Đo lại {#re-measure}
 
@@ -713,6 +762,25 @@ Một mình thì yếu, nhưng làm cột đầu so sánh bằng của index gh�
 **"Index có làm chậm SELECT không?"**
 
 Không trực tiếp; nhưng nhiều index tương tự làm optimizer tốn thời gian chọn hơn, và chiếm RAM của buffer pool mà dữ liệu khác cần.
+:::
+
+### OFFSET, keyset và cursor khác nhau thế nào? {#offset-keyset-cursor}
+
+::: tip Trả lời nhanh
+OFFSET đếm theo vị trí: nhảy được tới trang bất kỳ, nhưng trang sâu phải đọc rồi bỏ, và dòng mới chen vào làm lặp hoặc sót. Keyset neo theo giá trị dòng cuối: luôn là một lần seek, không lặp, nhưng chỉ có "trang sau". Cursor pagination là keyset gói thành chuỗi mờ cho client. Xem [Phân trang](#keyset) và [Cursor](#cursor).
+:::
+
+::: details Câu trả lời mẫu (English)
+- OFFSET counts positions; deep pages read and discard rows, and inserts shift positions so rows repeat or get skipped.
+- Keyset remembers the last row's sort values and seeks past them; stable and fast, but no jumping to page N.
+- Cursor pagination is keyset hidden behind an opaque token, so clients don't depend on the sort columns.
+- Pick by screen: page numbers for admin grids, keyset or cursor for infinite scroll, APIs and exports.
+:::
+
+::: warning Bẫy & follow-up
+**"Cursor có phải `DECLARE CURSOR` của SQL Server không?"** Không. Đó là duyệt từng dòng phía server, không dùng cho phân trang web. Xem [Cursor](#cursor).
+
+**"Keyset có đảm bảo thấy đúng dữ liệu lúc trang đầu không?"** Không, nó không phải ảnh chụp. Dòng đổi cột sắp xếp hoặc rời điều kiện lọc có thể biến mất khỏi các trang sau.
 :::
 
 ## Hỏi đáp
