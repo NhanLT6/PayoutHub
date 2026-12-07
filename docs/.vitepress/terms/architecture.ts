@@ -15,7 +15,7 @@ const terms: Record<string, TermDef> = {
   tier: {
     title: 'Tier',
     group: design,
-    def: 'Ranh giới **vật lý**: một chỗ chạy riêng (process, máy). Đi qua nó là đi qua mạng. 3-tier cổ điển: browser, app server, DB server.',
+    def: 'Ranh giới **vật lý**: một chỗ chạy riêng (process, máy). Đi qua nó là đi qua mạng. 3-tier cổ điển: presentation, business, data (vd web server, app server, DB server).',
     link: '/architecture/app-architecture#layer-vs-tier',
   },
   'clean architecture': {

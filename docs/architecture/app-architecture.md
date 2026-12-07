@@ -144,7 +144,7 @@ Vì bốn việc dính nhau trong một class nên ba cái đau xuất hiện c�
 <rect class="box dash" x="40" y="38" width="220" height="164" rx="8"/>
 <text x="150" y="56" font-size="10.5" text-anchor="middle" class="muted">một process</text>
 <g font-size="11" text-anchor="middle"><rect class="boxAcc" x="70" y="66" width="160" height="22" rx="4"/><text x="150" y="81">Endpoints</text><rect class="boxAcc" x="70" y="100" width="160" height="22" rx="4"/><text x="150" y="115">Application</text><rect class="boxAcc" x="70" y="134" width="160" height="22" rx="4"/><text x="150" y="149">Domain</text><rect class="boxAcc" x="70" y="168" width="160" height="22" rx="4"/><text x="150" y="183">Infrastructure</text></g>
-<text x="150" y="222" font-size="10.5" text-anchor="middle">qua ranh giới = gọi hàm, không thể mất</text>
+<text x="150" y="222" font-size="10.5" text-anchor="middle">qua ranh giới = gọi hàm, không có lỗi mạng</text>
 <line class="lnMuted" x1="300" y1="30" x2="300" y2="226"/>
 <g font-size="11" text-anchor="middle">
 <rect class="boxOk" x="330" y="96" width="86" height="56" rx="6"/><text x="373" y="128">Browser</text>
@@ -164,7 +164,7 @@ Vì bốn việc dính nhau trong một class nên ba cái đau xuất hiện c�
 
 - Vì layer chỉ là cách sắp code, nên **app N-layer chạy trên một tier là bình thường**: Microsoft ghi rõ đây là trường hợp rất phổ biến.
 - Vì mỗi tier thêm một lần đi qua mạng, nên tách tier là quyết định vận hành (scale, bảo mật, deploy riêng), không phải quyết định tổ chức code.
-- "3-tier" cổ điển là browser, app server, DB server. "3-layer" là UI, BLL, DAL. Nói đúng từ khi phỏng vấn là một điểm cộng nhỏ, vì nhiều người dùng lẫn.
+- "3-tier" cổ điển là presentation, business, data chạy ở ba chỗ (vd web server, app server, DB server). "3-layer" là UI, BLL, DAL trong cùng một app. Nói đúng từ khi phỏng vấn là một điểm cộng nhỏ, vì nhiều người dùng lẫn.
 
 ## 3. Một trang tiến hoá qua các kiến trúc {#story}
 
@@ -227,7 +227,7 @@ Mỗi bước dưới đây chữa đúng cái đau của bước trước, và 
 <p class="fig-caption">Đọc Bước 0 tới Bước 4. Tự trả lời: Bước 1 sang Bước 2 đổi đúng mũi tên nào? Bước 3 chặn được gì mà Bước 2 không chặn? Bước 4 thêm gì so với Bước 3, và trả bằng gì?</p>
 </div>
 
-Bước 1 và 2 thuộc trục 1 (sắp code bên trong), bước 3 và 4 thuộc trục 2 (chia hệ thống). Không phải trang nào cũng cần đi hết: phần lớn app dừng ở bước 1 hoặc 2 là đúng. [Mục 8](#choose) nói khi nào leo tiếp.
+Bước 0 là điểm xuất phát; bước 1 và 2 thuộc trục 1 (sắp code bên trong), bước 3 và 4 thuộc trục 2 (chia hệ thống). Không phải trang nào cũng cần đi hết: phần lớn app dừng ở bước 1 hoặc 2 là đúng. [Mục 8](#choose) nói khi nào leo tiếp.
 
 ## 4. Trục 1: sắp code bên trong một app {#axis-inside}
 
@@ -275,7 +275,7 @@ Vì Application không còn biết Infrastructure, nên:
 
 - **Chọn Clean khi luật nghiệp vụ là phần đáng giá nhất**: test được luật bằng Fake viết tay, đổi LINQ to SQL sang EF Core chỉ sửa Infrastructure. Trang cấu hình gói có luật cascade và validate giảm giá: đáng.
 - **Tránh Clean khi app là CRUD thuần**: không có luật để bảo vệ, nên interface, mapping, DTO chỉ là thêm file cho mỗi cột mới. N-layer, hoặc thậm chí endpoint gọi thẳng `DbContext`, là đủ.
-- **Onion và Hexagonal (ports and adapters)** là cùng một ý với tên khác: domain ở giữa, mọi thứ chạm thế giới ngoài (DB, HTTP, queue) là adapter cắm vào interface (port) do lõi định nghĩa. Khi phỏng vấn, nói được "cả ba là một nguyên lý: phụ thuộc chỉ hướng vào trong" là đủ.
+- **Onion và Hexagonal (ports and adapters)** là các biến thể rất gần nhau (khác ở chi tiết như số vòng của Onion, port của Hexagonal), chung một nguyên lý: domain ở giữa, mọi thứ chạm thế giới ngoài (DB, HTTP, queue) là adapter cắm vào interface (port) do lõi định nghĩa. Khi phỏng vấn, nói được "cả ba là một nguyên lý: phụ thuộc chỉ hướng vào trong" là đủ.
 
 Ở PayoutHub, chiều reference `Api → Infrastructure → Core` là đúng mô hình này: `Core` khai báo interface, `Infrastructure` cài đặt, và `Core` không reference project nào. Nguyên lý đứng sau là [DIP](/dotnet/solid-patterns), còn chỗ ghép interface với class cài đặt là <T>composition root</T> trong `Program.cs` ([DI](/aspnet-core/dependency-injection)).
 
@@ -308,7 +308,7 @@ Vì Application không còn biết Infrastructure, nên:
 Vì mỗi slice tự quyết cách làm của nó, nên:
 
 - **Chọn khi app có nhiều use case độc lập** và phần lớn là đọc, ghi đơn giản: slice CRUD dùng thẳng `DbContext`, slice có luật thì gọi domain. Không phải ép mọi request qua cùng 4 layer.
-- **Tránh khi team chưa quen refactor**: code chung giữa các slice dễ bị copy thay vì rút ra domain. Chính Bogard nói kiểu này cần team nhận ra lúc nào logic phải dời vào domain.
+- **Tránh khi team chưa quen refactor**: code chung giữa các slice dễ bị copy thay vì rút ra domain. Bogard viết rằng kiểu này giả định team hiểu code smell và refactor, nhận ra lúc một handler làm quá nhiều để dời logic vào domain.
 - **Không loại trừ Clean**: slice là cách xếp folder theo trục tính năng, domain thuần vẫn có thể nằm ở giữa. Nhiều codebase dùng slice cho tầng Application và Clean cho phần lõi.
 
 ## 5. Trục 2: chia hệ thống thành mấy phần {#axis-deploy}
@@ -317,7 +317,7 @@ Trục này hỏi một câu khác: **ranh giới giữa các phần nghiệp v�
 
 ### Modular monolith: ranh giới do compiler giữ {#modular-monolith}
 
-**Mỗi module chỉ lộ ra một hợp đồng (interface + DTO trong project `.Contracts`), còn lại là `internal`, nên module khác dùng nhầm phần bên trong là lỗi compile.** Vẫn một lần deploy, một process.
+**Mỗi module chỉ lộ ra một hợp đồng (interface + DTO trong project `.Contracts`), còn lại là `internal`, nên module khác dùng nhầm phần bên trong là lỗi compile.** Điều kiện: mỗi module là một project (assembly) riêng và không mở `InternalsVisibleTo`; module chỉ là folder trong cùng một project thì `internal` không chặn gì. Vẫn một lần deploy, một process.
 
 <div class="fig">
 <svg viewBox="0 0 760 270" role="img" aria-label="Một app chứa hai module Merchants và Plans. Merchants gọi Plans qua cổng Contracts được, gọi thẳng class internal bị lỗi compile. Dưới là một DB với schema riêng cho mỗi module, JOIN sang bảng của module khác bị cấm">
@@ -337,7 +337,7 @@ Trục này hỏi một câu khác: **ranh giới giữa các phần nghiệp v�
 <line class="lnMuted" x1="575" y1="156" x2="442" y2="212"/>
 <path class="lnBad dash" d="M120 156 Q 160 262 404 244" fill="none" marker-end="url(#aaBad)"/><text x="30" y="214" font-size="10" class="badT">✕ JOIN bảng module khác</text>
 </svg>
-<p class="fig-caption">Hai cách chặn: compiler chặn gọi class <code>internal</code>; quy ước (schema riêng, test kiến trúc) chặn đọc bảng của module khác. Tự hỏi: cái nào khó giữ hơn, và vì sao nó quyết định việc tách service sau này?</p>
+<p class="fig-caption">Hai cách chặn: compiler chặn gọi class <code>internal</code> (khi mỗi module là một project riêng); quy ước (schema riêng, test kiến trúc) chặn đọc bảng của module khác. Tự hỏi: cái nào khó giữ hơn, và vì sao nó quyết định việc tách service sau này?</p>
 </div>
 
 Vì ranh giới đã có mà chưa phải trả giá mạng, nên:
@@ -364,6 +364,7 @@ public enum PlanTier { Basic = 100, Pro = 200, Enterprise = 300 }
 ```
 
 ```csharp [Plans/PlansModule.cs]
+// Class library muốn dùng IEndpointRouteBuilder cần <FrameworkReference Include="Microsoft.AspNetCore.App" /> trong .csproj.
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -383,7 +384,7 @@ public static class PlansModule
 
     public static IEndpointRouteBuilder MapPlansEndpoints(this IEndpointRouteBuilder app)
     {
-        PlanEndpoints.Map(app);
+        PlanEndpoints.Map(app); // internal static class, chứa MapGet/MapPut của module
         return app;
     }
 }
@@ -405,7 +406,7 @@ app.Run();
 
 ### Microservices: ranh giới do mạng giữ {#microservices}
 
-**Mỗi module thành một process riêng, deploy riêng, DB riêng; thứ duy nhất thêm so với modular monolith là tách deploy và runtime**, và cái giá là mọi lời gọi giữa module thành lời gọi qua mạng. Khi nào đáng và khi nào không đã có ở trang riêng: [ba nấc monolith, modular, microservices](/architecture/microservices#evolution), [khi nào không nên tách](/architecture/microservices#when-not).
+**Mỗi module thành một process riêng, deploy riêng, DB riêng; so với modular monolith, cái thêm vào là tách deploy, runtime và DB** (tách DB thường là phần khó nhất), và cái giá là mọi lời gọi giữa module thành lời gọi qua mạng. Khi nào đáng và khi nào không đã có ở trang riêng: [ba nấc monolith, modular, microservices](/architecture/microservices#evolution), [khi nào không nên tách](/architecture/microservices#when-not).
 
 Tóm một câu để nối hai trang: tách thẳng từ Bước 2 lên Bước 4, bỏ qua Bước 3, thì ranh giới được vẽ lần đầu trên mạng; vẽ sai sẽ thành <T>distributed monolith</T> ([vì sao modular hoá trước](/architecture/microservices#modularize-first)).
 
@@ -444,7 +445,7 @@ flowchart LR
   B --> S["Search<br/>cập nhật index"]
 ```
 
-- **Chọn khi việc phụ không cần xong trong cùng request**: email, đồng bộ hệ thống ngoài, cập nhật index. Request lưu xong là trả về, việc phụ làm sau.
+- **Chọn khi việc phụ không cần xong trong cùng request**: email, đồng bộ hệ thống ngoài, cập nhật index. Request lưu xong là trả về, việc phụ làm sau, **với điều kiện** event đi qua broker hoặc hàng đợi nền. Publish trong process thường chạy handler ngay trong request, nên chỉ tách rời code, không tách rời thời gian.
 - **Giá là khó theo luồng**: không còn một call stack đọc từ trên xuống, phải dựa vào log và <T k="distributed tracing">tracing</T>. Qua broker thì thêm at-least-once, idempotency, outbox: xem [Messaging](/architecture/messaging).
 - **Tránh khi bên phát cần kết quả ngay** ("còn hàng không?"): đó là một câu hỏi, gọi thẳng interface hoặc API.
 
@@ -479,13 +480,21 @@ Năm bước, mỗi bước là một câu hỏi trả lời bằng bằng chứ
 2. **Liệt kê và xếp trách nhiệm** theo hình trên. Đoạn nào phụ thuộc HTTP vào Endpoints, điều phối vào Application, luật thuần vào Domain, DB vào Infrastructure.
 3. **Đưa luật từ UI lên server.** Luật cascade là luật trên một hàng qua cả ba gói, không thuộc riêng `Plan` nào, nên nó là một hàm thuần ở Domain: nhận trạng thái ba gói, trả trạng thái mới, không I/O. UI vẫn nên khoá checkbox để người dùng thấy luật; server áp lại để dữ liệu luôn đúng.
 4. **Vẽ ranh giới module**: module khác cần gì? Chỉ cần đọc giới hạn của gói, nên `.Contracts` lộ đúng `IPlansApi` và DTO, còn lại `internal`.
-5. **Chạy song song theo <T>strangler fig</T>.** App mới đứng trước, route của trang này chuyển sang, các trang khác vẫn về app cũ ([chạy song song](/dotnet/framework-vs-core#side-by-side)). Vì hai app **dùng chung DB** trong giai đoạn này, nên schema cũ là hợp đồng: cột cũ lưu tính năng dạng bitmask `bigint` thì giữ nguyên, domain mới dùng kiểu rõ nghĩa (vd `HashSet<Feature>`), việc đổi qua lại nằm ở một `ValueConverter` trong Infrastructure.
+5. **Chạy song song theo <T>strangler fig</T>.** App mới đứng trước, route của trang này chuyển sang, các trang khác vẫn về app cũ ([chạy song song](/dotnet/framework-vs-core#side-by-side)). Vì hai app **dùng chung DB** trong giai đoạn này, nên schema cũ là hợp đồng: cột cũ lưu tính năng dạng bitmask `bigint` thì giữ nguyên, domain mới dùng kiểu rõ nghĩa (vd `HashSet<Feature>`), việc đổi qua lại nằm ở một `ValueConverter` trong Infrastructure. Kiểu đích là collection nên cần thêm `ValueComparer`: thiếu nó, EF Core không thấy thay đổi khi `Add`/`Remove` trong set và lặng lẽ không lưu.
 
 Hàm luật chỉ cần chữ ký và bảng ví dụ; phần thân là bài tập:
 
 ```csharp
-// Domain: hàm thuần. Gói thấp bật thì mọi gói cao hơn phải bật; gói thấp hơn giữ nguyên.
-public static IReadOnlyDictionary<PlanTier, bool> Apply(IReadOnlyDictionary<PlanTier, bool> input);
+namespace Affiliate.Plans.Domain;
+
+// Hàm thuần. Gói thấp bật thì mọi gói cao hơn phải bật; gói thấp hơn giữ nguyên.
+// PlanTier nằm ở Plans.Contracts nên Domain reference Contracts của chính module: chấp nhận được,
+// vì Contracts chỉ chứa kiểu dữ liệu, không kéo theo hạ tầng.
+internal static class TierCascade
+{
+    public static IReadOnlyDictionary<PlanTier, bool> Apply(IReadOnlyDictionary<PlanTier, bool> input)
+        => throw new NotImplementedException(); // bài tập
+}
 ```
 
 | Vào: Basic / Pro / Enterprise | Ra |
@@ -542,7 +551,7 @@ Layer là ranh giới logic trong code, qua nó là gọi hàm trong process. Ti
 
 ::: details Câu trả lời mẫu (English)
 - Layers: logical separation of code by responsibility; crossing one is an in-process call.
-- Tiers: physical deployment targets (browser, app server, DB server); crossing one is a network call.
+- Tiers: physical deployment targets (e.g. web, app and database servers); crossing one is a network call.
 - An N-layer app deployed to a single tier is common.
 - Adding a tier is an operational decision (scale, security), not a code-organisation one.
 :::
@@ -688,7 +697,7 @@ Nếu cùng một project thì không ai: endpoint gọi thẳng repository vẫ
 - Microsoft Learn: [CQRS pattern](https://learn.microsoft.com/azure/architecture/patterns/cqrs) (mức một DB và mức nhiều store, khi nào không nên)
 - Microsoft Learn: [Event-driven architecture style](https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/event-driven)
 - Jimmy Bogard: [Vertical Slice Architecture](https://jimmybogard.com/vertical-slice-architecture/)
-- Alistair Cockburn: [Hexagonal architecture](https://alistair.cockburn.us/hexagonal-architecture/)
+- Alistair Cockburn: [Hexagonal architecture](https://alistair.cockburn.us/hexagonal-architecture/) (ports and adapters, ở [N-layer và Clean](#n-layer-vs-clean))
 - Martin Fowler: [Strangler Fig Application](https://martinfowler.com/bliki/StranglerFigApplication.html), [MonolithFirst](https://martinfowler.com/bliki/MonolithFirst.html)
 - Kamil Grzybek: [Modular Monolith with DDD](https://github.com/kgrzybek/modular-monolith-with-ddd) (mẫu module, schema riêng, test kiến trúc)
 - [NetArchTest](https://github.com/BenMorris/NetArchTest)
