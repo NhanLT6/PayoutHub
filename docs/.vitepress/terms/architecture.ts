@@ -5,6 +5,39 @@ const design = 'Thiết kế & nguyên tắc' as const
 const web = 'Web & API' as const
 
 const terms: Record<string, TermDef> = {
+  // --- Kiến trúc ứng dụng ---
+  layer: {
+    title: 'Layer',
+    group: design,
+    def: 'Ranh giới **logic** trong code (namespace, project) theo trách nhiệm. Đi qua nó là gọi hàm trong cùng process. Khác [[tier]].',
+    link: '/architecture/app-architecture#layer-vs-tier',
+  },
+  tier: {
+    title: 'Tier',
+    group: design,
+    def: 'Ranh giới **vật lý**: một chỗ chạy riêng (process, máy). Đi qua nó là đi qua mạng. 3-tier cổ điển: browser, app server, DB server.',
+    link: '/architecture/app-architecture#layer-vs-tier',
+  },
+  'clean architecture': {
+    title: 'Clean architecture',
+    full: 'cùng ý với Onion, Hexagonal',
+    group: design,
+    def: 'Phụ thuộc chỉ hướng vào trong: lõi (domain, application) khai báo interface, Infrastructure cài đặt. Test luật bằng Fake, đổi DB không sửa luật.',
+    link: '/architecture/app-architecture#n-layer-vs-clean',
+  },
+  'vertical slice': {
+    title: 'Vertical slice',
+    group: design,
+    def: 'Xếp code theo use case: mỗi tính năng một folder chứa endpoint, handler, query. Giảm coupling giữa slice, tăng coupling trong slice.',
+    link: '/architecture/app-architecture#vertical-slice',
+  },
+  cqrs: {
+    title: 'CQRS',
+    full: 'Command Query Responsibility Segregation',
+    group: design,
+    def: 'Tách model ghi (luật, validate) khỏi model đọc (DTO phẳng). Mức cơ bản dùng chung một DB; read store riêng là mức nâng cao, đổi lấy độ trễ.',
+    link: '/architecture/app-architecture#cqrs',
+  },
   // --- Microservices ---
   'modular monolith': {
     title: 'Modular monolith',

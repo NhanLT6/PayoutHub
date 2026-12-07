@@ -338,6 +338,8 @@ Vì tách service thực chất là dời một ranh giới đã có ra ngoài m
 3. **Mỗi module chỉ đụng bảng của mình**: bỏ các `JOIN` xuyên module, thay bằng gọi interface hoặc nghe event trong process. Đây là bước lâu nhất, và cũng chính là việc khó nhất khi tách service sau này.
 4. **Giữ ranh giới bằng test**: một test kiến trúc (vd NetArchTest) fail khi module này dùng class bên trong của module kia.
 
+Hình và code mẫu của cổng `.Contracts`: [Modular monolith](/architecture/app-architecture#modular-monolith).
+
 Xong bước 3 của một module thì module đó tách ra service gần như chỉ là đổi lời gọi interface thành lời gọi HTTP hoặc message.
 
 **Bỏ qua bước này, tách thẳng cả app thành microservices thì sao?** Ranh giới được vẽ lần đầu ngay trên mạng. Code còn dính nhau nên service phải gọi nhau liên tục, còn chung DB, và phải deploy cùng nhau: đó là [distributed monolith](#database-per-service), trả mọi cái giá của microservices mà không có deploy độc lập. Vẽ sai thì sửa bằng đổi API và chuyển data giữa hai DB, thay vì dời code giữa hai folder. Ngoại lệ: một phần **vốn đã ít dính** (vd Notification chỉ nghe event) thì tách thẳng bằng strangler được, vì chỉ cần ranh giới của đúng lát đó sạch, không cần cả app.

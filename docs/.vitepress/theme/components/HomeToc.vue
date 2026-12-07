@@ -315,6 +315,16 @@ const groups: Group[] = [
     hint: 'Microservices, messaging, DDD ở mức khái niệm',
     pages: [
       {
+        text: 'Kiến trúc ứng dụng',
+        desc: 'Layer khác tier; N-layer, Clean, Vertical slice, modular monolith, microservices: mỗi kiểu chữa đau gì, tốn gì; migrate một trang legacy thành module.',
+        link: '/architecture/app-architecture',
+        q: [
+          { text: 'Clean vs N-layer', link: '/architecture/app-architecture#clean-vs-n-layer' },
+          { text: 'Modular monolith', link: '/architecture/app-architecture#modular-monolith-q' },
+          { text: 'Migrate trang legacy', link: '/architecture/app-architecture#migrate-legacy-page' },
+        ],
+      },
+      {
         text: 'Microservices',
         desc: 'Khi nào tách, chia ranh giới theo nghiệp vụ, DB riêng, sync hay async bằng một câu hỏi, cascading failure.',
         link: '/architecture/microservices',

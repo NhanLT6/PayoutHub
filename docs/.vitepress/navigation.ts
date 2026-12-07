@@ -72,6 +72,7 @@ export const sidebar: DefaultTheme.Sidebar = [
     text: '5 · Kiến trúc phân tán',
     collapsed: false,
     items: [
+      { text: 'Kiến trúc ứng dụng: layer → service', link: '/architecture/app-architecture' },
       { text: 'Microservices', link: '/architecture/microservices' },
       { text: 'Resilience khi gọi ra ngoài', link: '/architecture/resilience' },
       { text: 'Messaging: queue, outbox, saga', link: '/architecture/messaging' },

@@ -220,6 +220,16 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 
 ## Kiến trúc phân tán
 
+### [Kiến trúc ứng dụng](/architecture/app-architecture#interview)
+
+- [Layer và tier khác nhau thế nào?](/architecture/app-architecture#layer-vs-tier-q)
+- [Clean architecture khác N-layer ở đâu, khi nào không nên dùng?](/architecture/app-architecture#clean-vs-n-layer)
+- [Vertical slice là gì, chọn nó thay Clean khi nào?](/architecture/app-architecture#vertical-slice-q)
+- [Modular monolith là gì, vì sao không lên microservices luôn?](/architecture/app-architecture#modular-monolith-q)
+- [CQRS là gì, có cần hai database không?](/architecture/app-architecture#cqrs-q)
+- [Dự án mới bạn chọn kiến trúc nào?](/architecture/app-architecture#choose-architecture)
+- [Migrate một trang legacy thế nào?](/architecture/app-architecture#migrate-legacy-page)
+
 ### [Microservices](/architecture/microservices#interview)
 
 - [Khi nào nên và không nên dùng microservices?](/architecture/microservices#when-microservices)

@@ -214,7 +214,7 @@ Chiến lược là **strangler fig**, không viết lại một lần: app ASP.
 | 1. Thư viện | Multi-target shared library (.NET Framework + .NET 10), hoặc tách lõi thành .NET Standard 2.0; gỡ LINQ to SQL và MSMQ khỏi lõi bằng interface | Lõi build được ở cả hai nền |
 | 2. Dữ liệu | EF Core chạy cạnh LINQ to SQL trên cùng DB, chuyển từng module | Lõi không còn LINQ to SQL |
 | 3. Cạnh biên | App Core + YARP; chuyển endpoint nóng trước, rồi API công khai (kiểm bằng contract test) | Endpoint nóng và API do app mới phục vụ |
-| 4. Dashboard | Theo khu vực, bắt đầu từ khu vực ít trang và ít rủi ro; trang lớn tách nghiệp vụ trước khi viết lại | Mỗi khu vực xong thì bỏ route ở app cũ |
+| 4. Dashboard | Theo khu vực, bắt đầu từ khu vực ít trang và ít rủi ro; trang lớn tách nghiệp vụ trước khi viết lại ([cách tách một trang](/architecture/app-architecture#migrate-page)) | Mỗi khu vực xong thì bỏ route ở app cũ |
 | 5. Nền | Worker sang Worker Service, queue sang broker, lịch sang Quartz/Hangfire | Tắt MSMQ |
 | 6. Kết thúc | Tắt app .NET Framework, bỏ System.Web adapters | |
 
