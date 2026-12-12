@@ -399,8 +399,34 @@ Pixel là request (ảnh 1x1) trình duyệt tự gửi khi trang cảm ơn tả
 
 ## Tự kiểm tra: tracking pixel và attribution {#self-check}
 
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
+
 1. Pixel của bạn trả `Cache-Control: max-age=3600`. Chuyện gì xảy ra với khách mua hai đơn trong một giờ?
+
+   ::: details Đáp án
+   Request nào trùng URL đã cache (reload trang cảm ơn, hoặc CDN cache bỏ qua query string) thì trình duyệt hay CDN trả ảnh từ cache, request không tới server, và sự kiện mất mà không ai thấy lỗi. Pixel luôn phải trả `Cache-Control: no-store`. Xem [Thiết kế endpoint nhận pixel](#pixel-server).
+   :::
+
 2. Khách click trên Safari, mua trên Safari, nhưng không được ghi công. Pixel nằm ở đâu thì giải thích được chuyện này?
+
+   ::: details Đáp án
+   Pixel nằm trên domain tracking (`track.example.com`), khác domain shop trên thanh địa chỉ, nên cookie `click_id` là cookie bên thứ ba. Safari ITP chặn cookie này, nên pixel tới server mà không có `click_id` và đơn không được ghi công. Chữa bằng cookie first-party (master tag, CNAME) hoặc postback. Xem [Cookie bên thứ ba](#cookies).
+   :::
+
 3. Vì sao khử trùng phải ở bước ghi cuối chứ không ở từng endpoint?
+
+   ::: details Đáp án
+   Vì pixel, postback và webhook của nền tảng có thể cùng bắn một đơn qua các endpoint khác nhau. Mỗi endpoint chỉ thấy phần của mình, nên khử trùng riêng ở từng endpoint vẫn để lọt đơn bị ghi hai lần. Khử trùng theo `order_id` ở bước ghi cuối thì gom được mọi nguồn. Xem [Bảo mật và chống gian lận](#security).
+   :::
+
 4. Khách click đối tác A (bài review) rồi đối tác B (trang coupon) rồi mua. Ai là closer, ai là introducer, và nếu click của A đã hết hạn thì sao?
+
+   ::: details Đáp án
+   Closer chọn theo priority trước, thời gian sau. Nếu hai click cùng priority thì B (mới nhất) là closer, còn A (sớm nhất) là introducer. Nếu priority khác nhau thì click có priority cao hơn là closer, dù nó sớm hơn. Nếu click của A đã hết hạn trước lúc mua thì A bị loại, B giữ cả vai closer lẫn introducer. Xem [Hành trình nhiều điểm chạm](#touchpoints).
+   :::
+
 5. Vì sao không thể đặt chữ ký HMAC trong pixel JS?
+
+   ::: details Đáp án
+   Mọi thứ trong JS chạy trên trình duyệt đều công khai. Đặt secret ở đó thì ai cũng đọc được và tự ký giao dịch giả. Vì vậy chữ ký chỉ dùng được cho postback gọi từ server của người bán. Xem [Bảo mật và chống gian lận](#security).
+   :::
