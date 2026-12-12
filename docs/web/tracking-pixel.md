@@ -10,7 +10,10 @@ Liên quan: [SEO](/web/seo) (cùng nhóm web, khác mục tiêu), [Bảo mật A
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="tkInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="tkBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker><marker id="tkAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: tracking pixel và attribution {#topic-map}
+
+**Tracking đi theo bốn bước: khách bấm link đối tác qua server tracking (ghi click, set cookie, 302), trang cảm ơn tải pixel kèm cookie đó, server nối click với đơn hàng, rồi chọn đối tác nào được ghi công khi hành trình có nhiều điểm chạm.** Bốn bẫy hay bị hỏi: cookie bên thứ ba bị chặn, reload trang cảm ơn làm bắn trùng, pixel bị cache, và ai cũng gọi được URL pixel. Ngoài pixel còn nhiều cách khác để mang định danh qua (postback, CNAME first-party, coupon, impression, app nền tảng), và phần bảo mật dựa trên chữ ký HMAC kèm timestamp, khử trùng theo `order_id`, lọc bot.
+
 
 <div class="fig">
 <svg viewBox="0 0 720 330" role="img" aria-label="Bản đồ chủ đề. Đọc 1 đến 4: khách bấm link đối tác, server tracking ghi click và set cookie rồi 302; khách mua hàng, trang cảm ơn tải pixel kèm cookie; server nối thành giao dịch; chọn closer trong hành trình nhiều điểm chạm. Bẫy đỏ: cookie bên thứ ba bị chặn, reload trang cảm ơn bắn trùng, ai cũng gọi được URL pixel, pixel bị cache. Hàng dưới: các loại tracking khác, bảo mật và chống gian lận.">
@@ -76,20 +79,36 @@ Liên quan: [SEO](/web/seo) (cùng nhóm web, khác mục tiêu), [Bảo mật A
 <p class="fig-caption">Đọc 1 đến 4 theo đường đi của một khách. Tự hỏi: ở bước 2, vì sao pixel nằm trên domain khác trang bán hàng thì có thể không nhận được cookie từ bước 1? Vì sao postback (ô xanh) không bị ảnh hưởng?</p>
 </div>
 
-## 1. Vấn đề: hai nửa không biết nhau {#problem}
+::: details Câu hỏi thường gặp
+- How does affiliate tracking work end to end?
+- Hệ thống tracking affiliate hoạt động thế nào từ click tới đơn hàng?
+- What is attribution in performance marketing?
+- Attribution (ghi công) là gì?
+- Tracking pixel nằm ở đâu trong luồng tracking?
+:::
 
-Khách bấm link của đối tác A trên một blog, xem shop, ba ngày sau quay lại mua. Server của shop thấy một đơn hàng, nhưng **không có gì trong đơn nói khách đến từ A**. Mọi kỹ thuật tracking đều là cách mang một **định danh** từ lúc click sang lúc mua:
+## 1. Vấn đề của tracking: nối click với đơn hàng {#problem}
 
-| Định danh | Là gì |
-|---|---|
-| `click_id` | GUID sinh mỗi lần click, thường lưu trong cookie |
-| `visitor_id` | GUID định danh trình duyệt, sống qua nhiều click |
-| Click ID của nền tảng ads | ID click quảng cáo do nền tảng ads sinh, truyền qua URL |
-| `partner_id`, `partner_code` | Báo thẳng đối tác nào, không cần click |
-| Coupon | Mã giảm giá gắn với một đối tác |
-| Fingerprint | Băm IP + User-Agent khi không có cookie; yếu hơn nhiều |
+**Mọi kỹ thuật tracking đều là cách mang một định danh từ lúc click sang lúc mua, vì bản thân đơn hàng không nói khách đến từ đối tác nào.**
 
-## 2. Click redirect: nửa đầu {#click}
+Ví dụ: khách bấm link của đối tác A trên một blog, xem shop, ba ngày sau quay lại mua. Server của shop thấy một đơn hàng, nhưng **không có gì trong đơn nói khách đến từ A**. Các định danh hay dùng:
+
+- `click_id`: GUID sinh mỗi lần click, thường lưu trong cookie.
+- `visitor_id`: GUID định danh trình duyệt, sống qua nhiều click.
+- Click ID của nền tảng ads: ID click quảng cáo do nền tảng ads sinh, truyền qua URL.
+- `partner_id`, `partner_code`: báo thẳng đối tác nào, không cần click.
+- Coupon: mã giảm giá gắn với một đối tác.
+- Fingerprint: băm IP + User-Agent khi không có cookie; yếu hơn nhiều.
+
+::: details Câu hỏi thường gặp
+- How do you know which partner a sale came from?
+- Làm sao biết đơn hàng đến từ đối tác nào?
+- What identifiers are used for conversion tracking?
+- Tracking dùng những định danh nào (click_id, visitor_id, coupon...)?
+- Không có cookie thì nhận diện khách bằng gì?
+:::
+
+## 2. Click redirect: server tracking ghi click và set cookie {#click}
 
 **Link của đối tác không trỏ thẳng tới shop mà đi qua server tracking**, nên server có cơ hội ghi click và đặt cookie trước khi chuyển tiếp:
 
@@ -98,7 +117,15 @@ Khách bấm link của đối tác A trên một blog, xem shop, ba ngày sau q
 
 Mọi loại tracking khác đều dựa trên bước này; chúng chỉ khác ở cách mang `click_id` sang nửa sau.
 
-## 3. Tracking pixel: nửa sau kiểu kinh điển {#pixel}
+::: details Câu hỏi thường gặp
+- How does a tracking link redirect work?
+- Link affiliate redirect hoạt động thế nào?
+- Why does the click go through a tracking server before the shop?
+- Vì sao click phải đi qua server tracking rồi mới tới shop?
+- Cookie click_id được set với những thuộc tính nào?
+:::
+
+## 3. Tracking pixel: cách đếm conversion ở trang cảm ơn {#pixel}
 
 **Pixel là một request mà trình duyệt tự gửi khi trang cảm ơn tải; giá trị nằm ở query string và cookie đi kèm, không phải ở cái ảnh.**
 
@@ -113,7 +140,15 @@ Biến thể: **image pixel** (thẻ `<img>`, chạy cả khi tắt JS), **JS pi
 
 Pixel được chuộng vì dễ: bên bán dán một đoạn HTML, không cần dev backend.
 
-### Vì sao pixel yếu dần: cookie bên thứ ba {#cookies}
+::: details Câu hỏi thường gặp
+- How does a tracking pixel work?
+- Tracking pixel hoạt động thế nào?
+- Why is a tracking pixel a 1x1 image?
+- Vì sao pixel là ảnh 1x1?
+- Image pixel, JS pixel và iframe pixel khác nhau thế nào?
+:::
+
+### Cookie bên thứ ba: vì sao tracking pixel yếu dần {#cookies}
 
 **Trình duyệt chỉ gửi kèm cookie của domain mà request đi tới, và coi cookie là <T>third-party cookie</T> khi domain đó khác domain trên thanh địa chỉ.** Pixel của `track.example.com` nằm trong trang `shop.com` chính là trường hợp này. Safari (<T>ITP</T>) chặn loại cookie này, Firefox cô lập nó theo từng site, Chrome vẫn giữ nhưng chính sách đổi liên tục. Hệ quả suy ra trực tiếp:
 
@@ -121,7 +156,17 @@ Pixel được chuộng vì dễ: bên bán dán một đoạn HTML, không cầ
 - Các cách chữa đều là **biến cookie thành first-party** (master tag ghi cookie trên domain shop, hoặc domain tracking là subdomain CNAME của shop) hoặc **bỏ hẳn cookie** (postback). Xem [các loại khác](#other-types).
 - Cookie gửi chéo site cần `SameSite=None; Secure` (<T>SameSite</T>), thiếu thì trình duyệt hiện đại không gửi.
 
-### Các rủi ro khác của pixel {#pixel-risks}
+::: details Câu hỏi thường gặp
+- How do you track conversions without cookies?
+- Làm sao đếm conversion khi không dùng cookie?
+- Why do third-party cookies break pixel tracking?
+- Vì sao cookie bên thứ ba làm pixel mất dữ liệu?
+- Safari ITP ảnh hưởng tracking thế nào?
+:::
+
+### Rủi ro của tracking pixel: ad blocker, bắn trùng, giả mạo {#pixel-risks}
+
+**Pixel phụ thuộc hoàn toàn vào trình duyệt của khách, nên mọi thứ trình duyệt làm sai (chặn, reload, đóng sớm) đều thành dữ liệu sai.**
 
 - **Ad blocker** chặn domain tracking: mất sự kiện, không biết lỗi.
 - **Bắn trùng**: khách reload trang cảm ơn, bấm Back, hai tag cùng chạy. Phải khử trùng theo `order_id`.
@@ -129,7 +174,15 @@ Pixel được chuộng vì dễ: bên bán dán một đoạn HTML, không cầ
 - **Không xuyên thiết bị**: click trên điện thoại, mua trên máy tính là hai visitor.
 - **Dễ giả mạo**: ai cũng gọi được URL pixel với tham số tự bịa. Cần [chữ ký](#security).
 
-### Phía server nhận pixel {#pixel-server}
+::: details Câu hỏi thường gặp
+- What are the risks of pixel-based tracking?
+- Pixel tracking có những rủi ro gì?
+- How do you prevent duplicate conversions when the user reloads the thank-you page?
+- Khách reload trang cảm ơn thì làm sao không đếm trùng?
+- Pixel có theo được khách xuyên thiết bị không?
+:::
+
+### Thiết kế endpoint nhận pixel phía server {#pixel-server}
 
 **Endpoint pixel là endpoint nóng nhất hệ thống, nên chỉ validate rồi xếp hàng**, việc nặng (tìm click, tính hoa hồng) làm ở worker:
 
@@ -141,29 +194,90 @@ Pixel được chuộng vì dễ: bên bán dán một đoạn HTML, không cầ
 
 Pixel trả ảnh, không trả JSON, nên lỗi phải vào log, trình duyệt không nhận được thông báo nào. API server-to-server thì trả `400` kèm `{"status":"error","message":"Field 'amount' is invalid."}`.
 
-## 4. Các loại tracking khác {#other-types}
+::: details Câu hỏi thường gặp
+- How would you design a pixel endpoint that handles thousands of requests per second?
+- Thiết kế endpoint pixel chịu tải cao thế nào?
+- Why should the pixel response use Cache-Control no-store?
+- Vì sao pixel phải trả `Cache-Control: no-store`?
+- Pixel lỗi thì báo lỗi ở đâu?
+:::
 
-**Mỗi loại dưới đây là một cách khác để mang định danh từ click sang conversion**, và điểm mạnh, điểm yếu của nó suy ra từ việc nó dựa vào cái gì:
+## 4. Các loại tracking khác ngoài pixel {#other-types}
 
-| Loại | Mang định danh bằng | Mạnh | Yếu |
-|---|---|---|---|
-| Image pixel | cookie bên thứ ba | Dễ nhất | Bị chặn cookie, ad blocker |
-| JS tag / master tag | cookie first-party do JS ghi | Qua ITP tốt hơn, đọc được dữ liệu trang | Phải dán tag, lỗi JS, ad blocker |
-| <T>Postback</T> server-to-server | backend người bán lưu `click_id` rồi gửi lại | Không phụ thuộc trình duyệt, khó chặn | Người bán phải dev tích hợp |
-| First-party custom domain (CNAME) | cookie first-party trên subdomain của shop | Qua hầu hết chặn | DNS + chứng chỉ cho từng người bán; ITP vẫn rút hạn cookie CNAME |
-| App nền tảng thương mại điện tử | webhook đơn hàng của nền tảng | Không cần tag, tin cậy | Phụ thuộc API nền tảng; dễ đếm đôi với pixel cũ |
-| Mobile (MMP postback) | click_id qua deep link | Đo được trong app | Cấu hình hai phía |
-| Coupon (clickless) | mã giảm giá | Bắt traffic ngoài link | Dễ lạm dụng; cần quy tắc khớp, hạn, trạng thái đối tác |
-| Impression / view-through | `visitor_id` từ lượt hiển thị | Ghi công quảng cáo hiển thị | Ưu tiên thấp nhất, dễ gian lận |
-| Direct partner | `partner_id` do server đối tác gửi | Không cần click | Phải kiểm đối tác được phép; cần chữ ký |
-| Network postback | POST JSON từ mạng khác | Gộp nhiều nguồn | Mỗi mạng một định dạng, cần adapter |
-| Manual / import | người nhập | Sửa sai, bù dữ liệu | Phải log ai làm, vì sao |
+**Mỗi loại tracking là một cách khác để mang định danh từ click sang conversion**, nên điểm mạnh, điểm yếu của nó suy ra từ việc nó dựa vào cái gì: dựa vào trình duyệt thì dễ tích hợp nhưng dễ bị chặn; dựa vào server thì chính xác nhưng ai đó phải dev tích hợp; không cần click thì bắt được traffic ngoài link nhưng dễ lạm dụng.
+
+::: details Câu hỏi thường gặp
+- What are the alternatives to pixel tracking?
+- Ngoài pixel còn những cách tracking nào?
+- Server-to-server postback khác pixel thế nào?
+- Which tracking method is the most accurate?
+- Loại tracking nào chính xác nhất?
+:::
+
+### Tracking qua trình duyệt: image pixel, JS tag, CNAME, impression {#browser-types}
+
+**Ba loại này đều để trình duyệt mang định danh, khác nhau ở chỗ cookie là bên thứ ba hay first-party.**
+
+- **Image pixel**: mang định danh bằng cookie bên thứ ba. Mạnh: dễ nhất. Yếu: bị chặn cookie, ad blocker.
+- **JS tag / master tag**: mang định danh bằng cookie first-party do JS ghi. Mạnh: qua ITP tốt hơn, đọc được dữ liệu trang. Yếu: phải dán tag, lỗi JS, ad blocker.
+- **First-party custom domain (CNAME)**: cookie first-party trên subdomain của shop. Mạnh: qua hầu hết chặn. Yếu: DNS + chứng chỉ cho từng người bán; ITP vẫn rút hạn cookie CNAME.
+- **Impression / view-through**: mang `visitor_id` từ lượt hiển thị. Mạnh: ghi công được quảng cáo hiển thị. Yếu: ưu tiên thấp nhất, dễ gian lận.
+
+::: details Câu hỏi thường gặp
+- What is first-party tracking with a CNAME?
+- Tracking first-party bằng CNAME là gì?
+- JS tag khác image pixel ở điểm nào?
+- What is view-through attribution?
+- Impression tracking có đáng tin không?
+:::
+
+### Tracking server-to-server: postback, webhook nền tảng, network {#server-types}
+
+**Các loại này bỏ hẳn trình duyệt khỏi nửa conversion, nên không bị chặn cookie hay ad blocker, nhưng đổi lại phải có tích hợp giữa hai server.**
+
+- **<T>Postback</T> server-to-server**: backend người bán lưu `click_id` rồi gửi lại. Mạnh: không phụ thuộc trình duyệt, khó chặn. Yếu: người bán phải dev tích hợp.
+- **App nền tảng thương mại điện tử**: dùng webhook đơn hàng của nền tảng. Mạnh: không cần tag, tin cậy. Yếu: phụ thuộc API nền tảng; dễ đếm đôi với pixel cũ.
+- **Mobile (MMP postback)**: `click_id` đi qua deep link. Mạnh: đo được trong app. Yếu: cấu hình hai phía.
+- **Network postback**: POST JSON từ mạng affiliate khác. Mạnh: gộp nhiều nguồn. Yếu: mỗi mạng một định dạng, cần adapter.
 
 Một bài học thực tế: site đã tích hợp app nền tảng (nền tảng tự gửi đơn) mà vẫn để pixel cũ ở trang cảm ơn thì **mỗi đơn bị ghi hai lần**. Tắt pixel, hoặc khử trùng ở bước ghi cuối.
 
-## 5. Ai được ghi công {#attribution}
+::: details Câu hỏi thường gặp
+- What is a server-to-server postback?
+- Postback server-to-server là gì?
+- Why can a platform app and a pixel double-count orders?
+- Vì sao vừa có app nền tảng vừa có pixel thì đơn bị đếm hai lần?
+- Tracking trong mobile app làm thế nào?
+:::
 
-### Thứ tự tìm hành động chốt {#closing-action}
+### Tracking không cần click: coupon, direct partner, nhập tay {#clickless-types}
+
+**Các loại này không dựa vào click, nên bắt được traffic ngoài link nhưng phải kiểm chặt vì không có bằng chứng click.**
+
+- **Coupon (clickless)**: định danh là mã giảm giá. Mạnh: bắt traffic ngoài link. Yếu: dễ lạm dụng; cần quy tắc khớp, hạn, trạng thái đối tác.
+- **Direct partner**: `partner_id` do server đối tác gửi. Mạnh: không cần click. Yếu: phải kiểm đối tác được phép; cần chữ ký.
+- **Manual / import**: người nhập. Mạnh: sửa sai, bù dữ liệu. Yếu: phải log ai làm, vì sao.
+
+::: details Câu hỏi thường gặp
+- How does coupon-based attribution work?
+- Ghi công bằng coupon hoạt động thế nào?
+- Can you attribute a sale without a click?
+- Không có click thì có ghi công được không?
+- Nhập tay giao dịch cần kiểm soát gì?
+:::
+
+## 5. Attribution: đối tác nào được ghi công {#attribution}
+
+**Hệ thống chọn đối tác theo hai bước: tìm định danh đáng tin nhất cho giao dịch, rồi nếu hành trình có nhiều điểm chạm thì chọn closer theo priority trước, thời gian sau.**
+
+::: details Câu hỏi thường gặp
+- How do you decide which affiliate gets credit for a sale?
+- Làm sao quyết định đối tác nào được ghi công?
+- How is the closer chosen when several partners were clicked?
+- Closer được chọn theo priority hay theo thời gian?
+:::
+
+### Thứ tự tìm định danh để ghi công {#closing-action}
 
 **Khi có giao dịch, hệ thống thử các định danh theo độ tin cậy giảm dần và dừng ở cái đầu tiên tìm được.** Một thứ tự hợp lý:
 
@@ -175,7 +289,14 @@ Một bài học thực tế: site đã tích hợp app nền tảng (nền tả
 
 Lý do thứ tự: định danh người bán chủ động gửi đáng tin hơn thứ suy ra từ trình duyệt. Khi cùng có cookie và tham số URL cho cùng một thứ, cookie thắng vì URL dễ bị sửa tay.
 
-### Hành trình nhiều điểm chạm {#touchpoints}
+::: details Câu hỏi thường gặp
+- In what order do you check identifiers for attribution?
+- Thứ tự ưu tiên các định danh khi ghi công là gì?
+- Cookie và tham số URL mâu thuẫn thì tin cái nào?
+- Why is a merchant-sent click_id more trusted than a cookie?
+:::
+
+### Hành trình nhiều điểm chạm: closer, introducer, influencer {#touchpoints}
 
 **Một khách có thể đi qua nhiều đối tác trước khi mua; chọn ai bằng priority trước, thời gian sau:**
 
@@ -185,7 +306,15 @@ Lý do thứ tự: định danh người bán chủ động gửi đáng tin hơ
 - Một hành động giữ được nhiều vai (hành trình chỉ một click). Hành động hết hạn trước thời điểm giao dịch bị loại; hết hạn hết thì không ghi công.
 - **Lưu toàn bộ hành trình** (bảng touchpoint) cạnh giao dịch, kể cả khi chỉ trả cho closer: sau này đổi mô hình ghi công (chia đều, theo vị trí) thì đã có dữ liệu.
 
-## 6. Bảo mật và chống gian lận {#security}
+::: details Câu hỏi thường gặp
+- What is the difference between closer, introducer and influencer?
+- Closer, introducer, influencer khác nhau thế nào?
+- How do you handle multi-touch attribution?
+- Khách click nhiều đối tác rồi mới mua thì ai được trả tiền?
+- Vì sao nên lưu cả hành trình touchpoint?
+:::
+
+## 6. Bảo mật và chống gian lận trong tracking {#security}
 
 **Vì tracking quyết định trả tiền cho ai, mọi đầu vào đều có người muốn giả.**
 
@@ -195,14 +324,33 @@ Lý do thứ tự: định danh người bán chủ động gửi đáng tin hơ
 - Lọc bot theo danh sách User-Agent và IP; rate limit theo IP và theo `site_id`; `site_id` là GUID khó đoán, không phải số tự tăng.
 - Kiểm trạng thái: người bán còn hoạt động, đối tác được duyệt cho người bán đó và không bị khoá. Cửa sổ hiệu lực áp theo **từng hành động**, không theo giao dịch.
 
-## 7. Biến thể và trade-off {#trade-offs}
+::: details Câu hỏi thường gặp
+- How do you prevent tracking fraud?
+- Chống gian lận tracking thế nào?
+- How do you sign a postback with HMAC?
+- Ký postback bằng HMAC ra sao?
+- Vì sao khử trùng phải ở bước ghi cuối?
+:::
+
+## 7. Trade-off khi chọn loại tracking {#trade-offs}
+
+**Chọn loại tracking là đổi giữa độ dễ tích hợp (pixel) và độ chính xác (postback), tuỳ người bán có dev hay không.**
 
 - **Pixel vẫn đáng có** cho người bán nhỏ không có dev: dễ tích hợp thắng độ chính xác. Vì cookie bên thứ ba ngày càng bị chặn, đừng dựa riêng vào nó với người bán lớn.
 - **Postback chính xác nhất** vì không qua trình duyệt, nhưng đẩy việc sang người bán (lưu `click_id` vào phiên khách, gọi API khi có đơn). Nó cũng là cách duy nhất vượt qua [giới hạn xuyên thiết bị](#pixel-risks) nếu người bán gửi kèm ID khách hàng của họ.
 - **CNAME first-party** chữa cookie nhưng tốn vận hành (DNS, chứng chỉ cho từng khách) và ITP vẫn rút hạn cookie khi phát hiện CNAME.
 - **Chế độ debug theo người bán** (log chi tiết, `console.log` trong tag, tắt mặc định) giảm hẳn ticket hỗ trợ tích hợp.
 
-Checklist kiểm thử một loại tracking mới:
+::: details Câu hỏi thường gặp
+- When should you use a pixel versus a postback?
+- Khi nào dùng pixel, khi nào dùng postback?
+- What are the trade-offs of CNAME first-party tracking?
+- Người bán nhỏ không có dev thì nên tích hợp tracking kiểu gì?
+:::
+
+### Checklist kiểm thử một loại tracking mới {#test-checklist}
+
+**Kiểm thử tracking mới phải đi qua đúng các bẫy ở trên: ghi công nhiều đối tác, hết hạn, bắn trùng, cookie bị chặn, chữ ký, input bẩn, bot và coupon.**
 
 - [ ] Click rồi mua cùng trình duyệt: ghi công đúng đối tác
 - [ ] Hai click của hai đối tác: closer, introducer, influencer đúng
@@ -214,7 +362,13 @@ Checklist kiểm thử một loại tracking mới:
 - [ ] Bot User-Agent; người bán bị khoá hoặc đã xoá
 - [ ] Coupon: khớp đúng, khớp tiền tố, hết hạn, đối tác chưa được duyệt
 
-## Câu hỏi phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- How do you test a new tracking integration?
+- Test một tích hợp tracking mới thế nào?
+- Những case nào hay bị sót khi test tracking?
+:::
+
+## Câu hỏi phỏng vấn về tracking pixel {#interview}
 
 ### Tracking pixel hoạt động thế nào, và vì sao nó kém chính xác dần? <Badge type="warning" text="câu product" /> {#how-pixel-works}
 
@@ -236,7 +390,14 @@ Pixel là request (ảnh 1x1) trình duyệt tự gửi khi trang cảm ơn tả
 - Follow-up: "Làm sao chống người bán gọi pixel giả?" Không chống được trên pixel; dùng chữ ký trên postback.
 :::
 
-## Tự kiểm tra {#self-check}
+::: details Câu hỏi thường gặp
+- How does a tracking pixel work and why is it becoming less accurate?
+- Tracking pixel hoạt động thế nào, vì sao ngày càng kém chính xác?
+- Explain pixel tracking and third-party cookies.
+- Giải thích pixel tracking và cookie bên thứ ba.
+:::
+
+## Tự kiểm tra: tracking pixel và attribution {#self-check}
 
 1. Pixel của bạn trả `Cache-Control: max-age=3600`. Chuyện gì xảy ra với khách mua hai đơn trong một giờ?
 2. Khách click trên Safari, mua trên Safari, nhưng không được ghi công. Pixel nằm ở đâu thì giải thích được chuyện này?
