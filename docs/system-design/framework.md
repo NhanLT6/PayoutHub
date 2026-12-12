@@ -98,7 +98,12 @@ Cách trả lời hay trượt: vẽ ngay Kafka, Redis, năm microservice. Mỗi
 
 **Chỉ hỏi những câu mà câu trả lời làm đổi thiết kế; câu nào trả lời kiểu gì thiết kế cũng như nhau thì bỏ.** Tách hai loại yêu cầu:
 
-- **Functional** (hệ thống làm gì): merchant gửi conversion, hệ thống tính commission, affiliate xem số dư, finance duyệt, mỗi tháng chạy một đợt payout, bank báo kết quả qua webhook. Chốt luôn cái **không làm**: chống gian lận, đa tiền tệ, app mobile.
+- **Functional** (hệ thống làm gì): viết thành **luồng nghiệp vụ** theo thứ tự xảy ra, vì luồng này là xương sống của mọi bước sau. Chốt luôn cái **không làm**: chống gian lận, đa tiền tệ, app mobile.
+
+  ```text
+  merchant gửi conversion → tính commission → affiliate xem số dư
+    → finance duyệt → đợt payout gọi bank → bank báo kết quả (webhook)
+  ```
 - **Non-functional** (làm tốt tới mức nào): tải, độ trễ, độ nhất quán, thời gian một đợt payout. Đây là phần quyết định kiến trúc, nên hỏi kỹ nhất.
 
 | Câu hỏi | Trả lời (giả định cho bài này) | Thiết kế đổi thế nào |
@@ -111,6 +116,10 @@ Cách trả lời hay trượt: vẽ ngay Kafka, Redis, năm microservice. Mỗi
 
 ::: tip Tiền thì hỏi về nhất quán trước
 Với hệ thống tiền, "nhanh" thường thương lượng được, "trả hai lần" thì không. Câu hỏi về consistency đáng hỏi trước câu hỏi về tải.
+:::
+
+::: info Thứ tự sáu bước không cứng
+Mỗi bước sau làm việc trên từng chặng của luồng ở trên: bước 2 hỏi chặng nào chịu tải bao nhiêu, bước 3 cho mỗi chặng một endpoint và bảng, bước 4 vẽ thành phần cho từng chặng rồi đào sâu chặng đỏ. Trong buổi phỏng vấn thì hay đi vòng: vẽ sơ đồ xong mới thấy thiếu một endpoint, đào sâu mới cần tính lại một con số. Ước lượng tải cũng có thể dời xuống ngay trước chỗ đào sâu nếu người hỏi không cần số sớm (nhận định).
 :::
 
 ## 2. Ước lượng tải (back-of-the-envelope) {#estimation}
