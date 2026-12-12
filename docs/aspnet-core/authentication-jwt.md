@@ -11,7 +11,9 @@ Phần "**bạn được làm gì**" (policy, role, quyền trên từng payout)
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="jzInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="jzOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="jzAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: authentication và JWT {#topic-map}
+
+**Authentication với JWT gồm chín mảnh: JWT chặn gì, ai ký token (HS256 hay RS256), mỗi request token thành `HttpContext.User`, ba loại token, hết hạn thì đổi ngầm, bị trộm và lưu ở đâu, mô hình khách sạn (thẻ và voucher), máy gọi máy, Entra ID và APIM.** Các bẫy hay bị hỏi: JWT được ký chứ không mã hoá, trộm nguyên token thì lọt, token sai không trả 401 ngay, access token không thu hồi được, chữ ký không chống trộm, voucher cũ quay lại là dấu hiệu bị trộm, client credentials không có refresh token, và có APIM rồi API vẫn phải kiểm token.
 
 <div class="fig">
 <svg viewBox="0 0 720 588" role="img" aria-label="Bản đồ chủ đề authentication: chín ô, mỗi ô một mục của trang">
@@ -104,9 +106,19 @@ Phần "**bạn được làm gì**" (policy, role, quyền trên từng payout)
 <p class="fig-caption">Mỗi ô một mục, bấm để tới. Chữ đỏ là bẫy hay bị hỏi. Ôn lại: nhìn ô "Mỗi request" và tự giải thích vì sao token sai không trả 401 ngay.</p>
 </div>
 
+::: details Câu hỏi thường gặp
+- How does JWT authentication work in ASP.NET Core?
+- Authentication bằng JWT trong ASP.NET Core hoạt động thế nào?
+- What is the difference between access token, refresh token and ID token?
+- Login xong thì mỗi request API biết người gọi là ai bằng cách nào?
+- How do services authenticate to each other without a user?
+:::
+
 ## 1. JWT chặn được gì, không chặn được gì {#what-jwt-blocks}
 
-<T>JWT</T> gồm 3 phần `header.payload.signature`. **Header** nói thuật toán ký, **payload** chứa thông tin user (`sub`, `role`, `exp`), **signature** là một con số được **tính** từ header + payload bằng một khoá bí mật. Server không "giải mã" signature: nó **tính lại** từ header + payload nhận được, rồi so với signature trong token.
+**Chữ ký JWT chặn được token tự chế và token bị sửa, nhưng không chặn được người trộm nguyên token, vì token thật thì server chấp nhận.** <T>JWT</T> gồm 3 phần `header.payload.signature`. **Header** nói thuật toán ký, **payload** chứa thông tin user (`sub`, `role`, `exp`), **signature** là một con số được **tính** từ header + payload bằng một khoá bí mật. Server không "giải mã" signature: nó **tính lại** từ header + payload nhận được, rồi so với signature trong token.
+
+Bảng dưới là ba cách tấn công và kết quả: hai cách đầu bị chặn, cách thứ ba lọt.
 
 | Kẻ tấn công thử | Kết quả | Vì sao |
 |---|---|---|
@@ -116,7 +128,15 @@ Phần "**bạn được làm gì**" (policy, role, quyền trên từng payout)
 
 Giống **thẻ phòng khách sạn**: lễ tân chỉ đưa thẻ cho người xuất trình giấy tờ (bước **login**, password + <T>MFA</T>). Cửa phòng chỉ kiểm "thẻ do khách sạn này làm, còn hạn", không nhìn mặt người cầm. Nên câu "**ai là thật**" được trả lời **một lần lúc login**; JWT chỉ mang kết quả đó theo mỗi request.
 
-### Ký, không mã hoá {#signed-not-encrypted}
+::: details Câu hỏi thường gặp
+- What does a JWT signature protect against?
+- Chữ ký JWT chặn được gì, không chặn được gì?
+- Can someone forge or modify a JWT?
+- Sửa role trong token thành Admin thì có qua được không?
+- Ai trộm được token thì sao?
+:::
+
+### Ký, không mã hoá: JWT payload ai cũng đọc được {#signed-not-encrypted}
 
 **Chữ ký chỉ chứng minh "không ai sửa", không giấu nội dung.** Payload chỉ là **Base64Url**: ai cầm token cũng decode được (dán vào jwt.io là đọc). Nên không bao giờ để số tài khoản, lương, dữ liệu bệnh nhân vào claim.
 
@@ -126,11 +146,27 @@ Ba từ hay bị lẫn, phân biệt bằng một câu hỏi: **cần khoá đ�
 - **Encryption** (TLS, TDE): cần khoá mới đảo ngược. Dùng để giữ bí mật.
 - **Hashing** (bcrypt cho mật khẩu): không đảo ngược được, chỉ so sánh. Chữ ký và <T>HMAC</T> là hashing cộng khoá: chứng minh toàn vẹn và nguồn gốc, không giữ bí mật.
 
+::: details Câu hỏi thường gặp
+- Is a JWT encrypted?
+- JWT có mã hoá không, để dữ liệu nhạy cảm trong claim được không?
+- What is the difference between encoding, encryption and hashing?
+- Encoding, encryption và hashing khác nhau thế nào?
+:::
+
 ## 2. Ai phát hành và ký token {#issuing}
 
-### Cách 1: server tự phát hành {#self-issued}
+**Token có thể do chính server tự phát hành (HS256, một secret) hoặc do một nhà cung cấp như Entra ID phát hành (RS256, cặp private/public key); hai cách chỉ khác ở ai làm bước login và ai giữ khoá ký.**
 
-Một app vừa có `POST /login` vừa là API, thuật toán **HS256**:
+::: details Câu hỏi thường gặp
+- Who issues and signs the JWT?
+- Nên tự phát hành token hay dùng Entra ID?
+- HS256 vs RS256: which one should I use?
+- Ai giữ khoá ký token?
+:::
+
+### Cách 1: server tự phát hành token bằng HS256 {#self-issued}
+
+**Khi một app vừa có `POST /login` vừa là API, nó tự ký token bằng một secret (HS256), nên ai kiểm được token cũng ký được token.** Một app vừa có `POST /login` vừa là API, thuật toán **HS256**:
 
 1. Cài đặt một lần: dev sinh một **secret** ngẫu nhiên (32 byte trở lên), cất trong <T>Azure Key Vault</T> hoặc config, không để trong code.
 2. `POST /login`: server so password với hash trong DB. Đúng thì tạo header `{alg: HS256}` và payload `{sub: 42, role: Approver, exp: +15 phút}`.
@@ -139,9 +175,16 @@ Một app vừa có `POST /login` vừa là API, thuật toán **HS256**:
 
 Chỉ có một secret, vì bên ký và bên kiểm là cùng một server. Nếu thêm service khác cần kiểm token, service đó cũng phải giữ secret, nghĩa là **ai kiểm được cũng ký được**.
 
-### Cách 2: dùng nhà cung cấp {#identity-provider}
+::: details Câu hỏi thường gặp
+- How do you issue a JWT yourself with HS256?
+- Tự phát hành JWT bằng HS256 thế nào?
+- Where should the signing secret be stored?
+- Vì sao HS256 có vấn đề khi nhiều service cùng kiểm token?
+:::
 
-Chị Lan đăng nhập ở một <T>IdP</T> là <T k="entra id">Microsoft Entra ID</T>, theo chuẩn <T>OAuth 2.0</T> và <T>OpenID Connect</T>. Vẫn 4 bước như trên, **chỉ khác 2 chỗ**: ai làm bước login, và ai giữ khoá ký.
+### Cách 2: dùng nhà cung cấp danh tính (Entra ID, RS256) {#identity-provider}
+
+**Với nhà cung cấp như Entra ID, chỉ Entra ID giữ private key để ký (RS256), còn API chỉ cầm public key để kiểm, nên API không làm ra token được.** Chị Lan đăng nhập ở một <T>IdP</T> là <T k="entra id">Microsoft Entra ID</T>, theo chuẩn <T>OAuth 2.0</T> và <T>OpenID Connect</T>. Vẫn 4 bước như trên, **chỉ khác 2 chỗ**: ai làm bước login, và ai giữ khoá ký. Bảng dưới đặt 4 bước của hai cách cạnh nhau.
 
 | Bước | Cách 1: tự phát hành | Cách 2: Entra ID |
 |---|---|---|
@@ -158,7 +201,18 @@ Chị Lan đăng nhập ở một <T>IdP</T> là <T k="entra id">Microsoft Entra
 <p class="fig-caption">Cách 2 vẽ ra. Private key không bao giờ rời Entra ID. Browser không giữ key nào, chỉ chuyển token.</p>
 </div>
 
-PayoutHub lấy public key ở đâu (bước 3 trên hình)? `Authority` trong code bên dưới là địa chỉ Entra ID. Lúc khởi động, JwtBearer tự gọi `{Authority}/.well-known/openid-configuration`, đọc `jwks_uri`, tải bộ public key (<T>JWKS</T>) và cache lại. Entra ID có nhiều key và **xoay vòng** định kỳ, nên header token ghi <T>kid</T> để API biết dùng key nào.
+Hình trên: (1) chị Lan đăng nhập ở Entra ID bằng mật khẩu + MFA, (2) Entra ID trả token đã ký, (3) API tải public key một lần rồi cache, (4) browser gửi request kèm Bearer token; API tự kiểm `kid`, chữ ký, `iss`, `aud`, `exp` mà không gọi Entra ID, sai bước nào thì 401.
+
+::: details Câu hỏi thường gặp
+- How does an API validate a token issued by Entra ID?
+- Dùng Entra ID thì PayoutHub kiểm token thế nào?
+- Why can't the API forge tokens with the public key?
+- Public key và private key trong RS256 dùng để làm gì?
+:::
+
+### API lấy public key ở đâu: Authority và JWKS {#jwks}
+
+**JwtBearer tự tải bộ public key (JWKS) từ địa chỉ `Authority` lúc khởi động và cache lại, rồi dùng `kid` trong header token để chọn đúng key.** PayoutHub lấy public key ở đâu (bước 3 trên hình)? `Authority` trong code bên dưới là địa chỉ Entra ID. Lúc khởi động, JwtBearer tự gọi `{Authority}/.well-known/openid-configuration`, đọc `jwks_uri`, tải bộ public key (<T>JWKS</T>) và cache lại. Entra ID có nhiều key và **xoay vòng** định kỳ, nên header token ghi <T>kid</T> để API biết dùng key nào.
 
 ```csharp
 // cần package Microsoft.AspNetCore.Authentication.JwtBearer (M3)
@@ -173,6 +227,17 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 app.UseAuthentication();
 ```
+
+::: details Câu hỏi thường gặp
+- Where does JwtBearer get the signing keys from?
+- JWKS là gì, `kid` dùng để làm gì?
+- What do Authority and Audience mean in AddJwtBearer?
+- Entra ID xoay vòng key thì API có phải sửa gì không?
+:::
+
+### Vì sao private key ký được còn public key thì không {#rsa-math}
+
+**Private key ký được còn public key thì không vì toán học một chiều: nhân hai số nguyên tố lớn thì dễ, tách ngược tích ra hai số đó thì gần như không thể.** Phần dưới là ví dụ đồ chơi, mở khi cần đào sâu.
 
 ::: details Vì sao private key ký được còn public key thì không?
 Vì toán học một chiều: **nhân 2 số nguyên tố rất lớn thì dễ, nhưng từ tích tách ngược ra 2 số đó thì gần như không thể**. Public key chứa cái tích. Private key được tính từ 2 số nguyên tố gốc, mà chỉ người sinh key biết.
@@ -197,6 +262,13 @@ Số 7 từ đâu ra? Từ 2 số bí mật 3 và 11:
 Ký là lũy thừa 7, kiểm là lũy thừa 3, gộp lại là lũy thừa 21. Định lý Euler nói: với n = 33, lũy thừa (1 + bội số của 20) luôn trả về đúng số ban đầu (4^21 mod 33 = 4). Nên "ký rồi kiểm" trả lại đúng hash.
 
 Muốn giả chữ ký thì cần d. Muốn có d thì phải có φ = 20, tức là phải tách 33 thành 3 × 11. Với 33 thì dễ, với số 617 chữ số thì máy tính hiện nay chạy hàng tỷ năm cũng chưa xong. Nên public key đăng công khai mà không lộ private key.
+:::
+
+::: details Câu hỏi thường gặp
+- How does RSA signing work, simply?
+- Vì sao public key không ký được token?
+- Why is it safe to publish the public key?
+- Giải thích RS256 bằng ví dụ đơn giản.
 :::
 
 ## 3. Mỗi request: từ Bearer token tới `[Authorize]` {#per-request}
@@ -257,7 +329,19 @@ Muốn giả chữ ký thì cần d. Muốn có d thì phải có φ = 20, tức
 <p class="fig-caption">Tổng quan ba bước, chi tiết từng bước ngay bên dưới. Tự hỏi: token hết hạn gọi vào <code>/health</code> (không có <code>[Authorize]</code>) thì nhận gì? Gọi vào <code>Approve</code> thì sao?</p>
 </div>
 
+Hình trên: request mang Bearer token; (1) JwtBearer kiểm chữ ký, `iss`, `aud`, `exp`; hợp lệ thì (2) dựng `ClaimsPrincipal` trên `HttpContext.User`, không hợp lệ thì `User` ẩn danh và request vẫn đi tiếp; (3) `UseAuthorization` so policy: chưa xác thực trả 401, thiếu role trả 403, thoả thì action chạy.
+
+::: details Câu hỏi thường gặp
+- What happens on each request after login with JWT?
+- Mỗi request, ASP.NET Core biến Bearer token thành `HttpContext.User` thế nào?
+- What is the difference between 401 and 403?
+- UseAuthentication và UseAuthorization làm gì, thứ tự ra sao?
+- Does the API call the identity provider on every request?
+:::
+
 <FlowStep :n="1" title="JwtBearer kiểm token" layer="ASP.NET Core" icon="jwt">
+
+### Bước 1. JwtBearer kiểm chữ ký, iss, aud, exp {#jwt-validation}
 
 **JwtBearer chỉ tin những gì nó tự kiểm được bằng toán và đồng hồ.** Token được ký nên sửa một byte là chữ ký không khớp ([mục 1](#what-jwt-blocks)). Handler kiểm theo thứ tự:
 
@@ -269,9 +353,19 @@ Các kiểm tra này **bật mặc định** trong `TokenValidationParameters` (
 
 Thiếu header hoặc sai một bước thì handler **không trả 401 ngay**: nó ghi log lý do (category `Microsoft.AspNetCore.Authentication`, mức Information) và để `User` ẩn danh. Lý do: middleware này chạy cho **mọi** request, kể cả endpoint không cần đăng nhập như `/health`; quyết định chặn thuộc về bước 3.
 
+::: details Câu hỏi thường gặp
+- What does JwtBearer validate in a token?
+- JwtBearer kiểm những gì trong token?
+- Why does my token still work 5 minutes after it expired?
+- Vì sao token sai mà không trả 401 ngay?
+- Is it OK to disable ValidateAudience?
+:::
+
 </FlowStep>
 
 <FlowStep :n="2" title="Claim thành HttpContext.User" layer="ASP.NET Core" icon="principal">
+
+### Bước 2. Claim trong token thành HttpContext.User {#claims-principal}
 
 **Token hợp lệ thì mỗi claim trong payload thành một `Claim` trong một <T>ClaimsPrincipal</T>, gán vào `HttpContext.User`.** Từ đây code chỉ đọc `User`, không đọc token nữa: `User.IsInRole("Finance")`, `User.FindFirstValue(...)`, và policy ở bước 3.
 
@@ -281,19 +375,35 @@ Mặc định `MapInboundClaims = true`: JwtBearer **đổi tên** claim ngắn 
 Nhiều team tắt `MapInboundClaims = false` để giữ tên gốc. Khi đó claim role mang type `role` (hoặc `roles` với Entra ID), không khớp `RoleClaimType` mặc định, và `RequireRole("Finance")` trả **403 dù token có role**. Sửa bằng `TokenValidationParameters.RoleClaimType = "roles"` (đúng tên claim IdP của bạn dùng).
 :::
 
+::: details Câu hỏi thường gặp
+- How are JWT claims mapped to HttpContext.User?
+- Token có role Finance mà vẫn bị 403, vì sao?
+- What does MapInboundClaims do?
+- Vì sao `User.FindFirst("sub")` trả null?
+:::
+
 </FlowStep>
 
 <FlowStep :n="3" title="Authorization quyết 401 hay 403" layer="ASP.NET Core" icon="verdict">
+
+### Bước 3. Authorization quyết 401 hay 403 {#authz-verdict}
 
 **Authentication chỉ dựng (hoặc không dựng được) danh tính; mã lỗi do authorization chọn, dựa trên đúng một câu hỏi: `User` đã xác thực chưa.** Endpoint có `[Authorize]` mà `User` ẩn danh → authorization gọi lại JwtBearer để *challenge* → **401** kèm `WWW-Authenticate: Bearer` (token sai thì thêm `error="invalid_token"`, vd đã hết hạn). Đã xác thực mà policy không thoả → *forbid* → **403**.
 
 Vì bước này đọc `User` do bước 1 dựng, `UseAuthentication` phải đứng **trước** `UseAuthorization`. Policy được ghép và đánh giá thế nào (requirement, handler, nhiều `[Authorize]` là AND hay OR): [Authorization: luồng một request](/aspnet-core/authorization#flow).
 
+::: details Câu hỏi thường gặp
+- Who decides between 401 and 403 in ASP.NET Core?
+- Khi nào trả 401, khi nào trả 403?
+- Why must UseAuthentication come before UseAuthorization?
+- Challenge và forbid khác nhau thế nào?
+:::
+
 </FlowStep>
 
-### Code {#per-request-code}
+### Code cấu hình JwtBearer và policy trong PayoutHub {#per-request-code}
 
-PayoutHub hiện chưa cài authentication: cần package `Microsoft.AspNetCore.Authentication.JwtBearer` (M3). Cấu hình `Auth:Authority` là địa chỉ IdP, vd `https://login.microsoftonline.com/<tenant-id>/v2.0`.
+**Cấu hình gồm `AddJwtBearer` (Authority, Audience, ClockSkew), một policy `CanApprovePayout`, và `UseAuthentication` đứng trước `UseAuthorization`; controller chỉ đọc người gọi qua `User`.** PayoutHub hiện chưa cài authentication: cần package `Microsoft.AspNetCore.Authentication.JwtBearer` (M3). Cấu hình `Auth:Authority` là địa chỉ IdP, vd `https://login.microsoftonline.com/<tenant-id>/v2.0`.
 
 ::: code-group
 
@@ -358,15 +468,38 @@ public class PayoutsController(IPayoutService payouts) : ControllerBase
 
 :::
 
+::: details Câu hỏi thường gặp
+- How do you configure JWT bearer authentication in ASP.NET Core?
+- Cấu hình AddJwtBearer và policy trong Program.cs thế nào?
+- How do I read the current user id in a controller?
+- Lấy user id từ token trong controller bằng cách nào?
+:::
+
 ### Stateless: nhanh, nhưng không thu hồi được {#stateless}
 
 **Vì bước 1 chỉ cần key đã cache và đồng hồ, mỗi instance API tự kiểm token mà không gọi ai.** Thêm instance không cần chia sẻ session, và IdP chết vài phút thì token đã cấp vẫn dùng được. Cũng vì không tra cứu gì, token của user vừa bị khoá **vẫn hợp lệ tới `exp`**. Cách xử lý chuẩn là access token sống ngắn cộng refresh token thu hồi được ([vì sao cần refresh token](#why-refresh)). Cần khoá ngay lập tức thì phải thêm một lần tra cứu mỗi request (denylist theo `jti`, hoặc kiểm trạng thái user trong DB), tức là đổi lại một phần tính stateless.
+
+::: details Câu hỏi thường gặp
+- Can you revoke a JWT before it expires?
+- JWT stateless có ưu và nhược điểm gì?
+- User bị khoá thì token còn dùng được không?
+- How do you force logout with JWT?
+:::
 
 ## 4. Access token, refresh token, ID token {#token-types}
 
 **Token tự kiểm được thì nhanh nhưng không thu hồi được; token thu hồi được thì phải tra sổ mỗi lần dùng.** Không loại nào có cả hai, nên hệ thống dùng hai token, mỗi cái giữ một nửa. Toàn bộ phần hết hạn, refresh, rotation bên dưới chỉ là hệ quả của mâu thuẫn này, kể bằng một hình ảnh duy nhất: khách sạn.
 
+::: details Câu hỏi thường gặp
+- Why do we need two tokens instead of one?
+- Vì sao cần cả access token lẫn refresh token?
+- What are the types of tokens in OAuth and OpenID Connect?
+- Có những loại token nào?
+:::
+
 ### Vì sao cần refresh token: suy ra từ khách sạn {#why-refresh}
+
+**Thẻ phòng (access token) được cửa tự đọc nên nhanh nhưng không huỷ được, nên phải sống ngắn; voucher đổi thẻ (refresh token) chỉ đổi ở quầy có sổ nên thu hồi được, và mỗi lần đổi bị xé (rotation).**
 
 <div class="fig">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="hInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="hOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="hAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker></defs></svg>
@@ -414,15 +547,31 @@ public class PayoutsController(IPayoutService payouts) : ControllerBase
 
 **Bước 4. Vì voucher sống lâu, bị trộm là nguy hiểm, nên mỗi lần đổi xé voucher cũ (rotation).** Quầy đưa thẻ mới **và voucher mới**, voucher cũ bị đánh dấu "đã xé". Nếu một voucher đã xé lại xuất hiện, nghĩa là **hai người cùng cầm** nó (khách thật và kẻ trộm), quầy không biết ai là ai nên **huỷ cả chuỗi**: cả hai phải đăng nhập lại, kẻ trộm mất quyền.
 
-Ba công dụng của token, đặt vào khách sạn:
+::: details Câu hỏi thường gặp
+- Why do we need refresh tokens?
+- Vì sao cần refresh token, sao không cho access token sống lâu?
+- Explain access and refresh tokens with an analogy.
+- Refresh token thu hồi được còn access token thì không, vì sao?
+- What is refresh token rotation?
+:::
 
-| | Khách sạn | Gửi tới | Sống | Định dạng thường gặp |
-|---|---|---|---|---|
-| **Access token** | Thẻ phòng | API, mỗi request | Ngắn: 15–60 phút | JWT, API tự kiểm chữ ký |
-| <T>Refresh token</T> | Voucher đổi thẻ | **Chỉ** IdP hoặc auth server | Dài: vài giờ tới 90 ngày | Chuỗi ngẫu nhiên (opaque), server lưu trong DB |
-| **ID token** | Phiếu ghi tên khách, đưa cho chính khách | App client (<T>OpenID Connect</T>) | Ngắn | JWT, **không** gửi tới API |
+### Ba loại token: access, refresh, ID token khác nhau ở đâu {#token-comparison}
+
+**Access token đi tới API, refresh token chỉ đi tới IdP hoặc auth server, ID token chỉ cho app client; JWT là một định dạng, không phải một loại token.** Ba công dụng của token, đặt vào khách sạn:
+
+- **Access token**: thẻ phòng. Gửi tới API, mỗi request. Sống ngắn: 15–60 phút. Định dạng thường gặp: JWT, API tự kiểm chữ ký.
+- <T>Refresh token</T>: voucher đổi thẻ. Gửi **chỉ** tới IdP hoặc auth server. Sống dài: vài giờ tới 90 ngày. Định dạng thường gặp: chuỗi ngẫu nhiên (opaque), server lưu trong DB.
+- **ID token**: phiếu ghi tên khách, đưa cho chính khách. Gửi tới app client (<T>OpenID Connect</T>). Sống ngắn. Định dạng thường gặp: JWT, **không** gửi tới API.
 
 **Token** là tên chung, **JWT** là một **định dạng**. Access token **thường** là JWT, nhưng hai từ không đồng nghĩa.
+
+::: details Câu hỏi thường gặp
+- What is the difference between an ID token and an access token?
+- ID token khác access token thế nào?
+- Is every access token a JWT?
+- Access token có phải luôn là JWT không?
+- Nên gửi ID token tới API không?
+:::
 
 ## 5. Token hết hạn thì xử lý thế nào {#expiry}
 
@@ -453,6 +602,14 @@ sequenceDiagram
 - Thư viện như MSAL còn **đổi trước** khi thẻ hết hạn (đọc `exp` ngay trong token), nên phần lớn thời gian user không gặp cả bước 401.
 - Rotation khi tự làm auth server: bảng `RefreshTokens(TokenHash, UserId, FamilyId, UsedAt, RevokedAt)`. Token đến mà `UsedAt` đã có giá trị → revoke mọi dòng cùng `FamilyId`. Lưu **hash**, không lưu token gốc, giống mật khẩu.
 
+::: details Câu hỏi thường gặp
+- What happens when an access token expires?
+- Access token hết hạn thì client xử lý thế nào?
+- How does silent token refresh work with MSAL?
+- Khi nào user phải đăng nhập lại?
+- How do you implement refresh token rotation in your own auth server?
+:::
+
 ## 6. Token bị trộm thì sao {#stolen-token}
 
 **Chữ ký không cứu được, vì token bị trộm là token thật**: cửa thấy thẻ đúng của khách sạn, còn hạn, và mở. Nên chỉ còn hai việc: khó trộm, và trộm được thì dùng được ít.
@@ -461,17 +618,23 @@ sequenceDiagram
 - **Thẻ bị trộm**: dùng được tới `exp`, không hơn, vì vậy [bước 2](#why-refresh) cho nó sống ngắn.
 - **Voucher bị trộm**: lần đổi thứ hai của cùng một voucher làm lộ kẻ trộm ([bước 4](#why-refresh)). Nâng cao: gắn token với key riêng của client (DPoP, mTLS), trộm token thôi chưa đủ.
 
-### Lưu token ở đâu {#token-storage}
+::: details Câu hỏi thường gặp
+- What happens if a JWT is stolen?
+- JWT bị trộm thì làm gì?
+- Does the signature protect against token theft?
+- Làm sao giảm thiệt hại khi token bị lộ?
+- What are DPoP and mTLS token binding?
+:::
 
-Không phải client nào cũng cầm cả 2 token. SPA kiểu Angular + MSAL thì cầm. Kiểu <T>BFF</T> thì browser **không cầm token nào**. Trong browser có 5 chỗ:
+### Lưu token ở đâu trong browser {#token-storage}
 
-| Chỗ | JavaScript đọc được? | <T>XSS</T> lấy token mang đi được? | Ghi chú |
-|---|---|---|---|
-| `localStorage` | Có | **Có** | Còn sau khi đóng tab. Tệ nhất cho refresh token |
-| `sessionStorage` | Có | **Có** | Mất khi đóng tab. MSAL mặc định dùng |
-| Biến trong RAM | Có | Khó hơn | Reload trang là mất, phải xin token lại |
-| Cookie `HttpOnly; Secure` | **Không** | Không | Browser tự gửi kèm, nên phải chống <T>CSRF</T> (`SameSite` + anti-forgery token) |
-| <T>BFF</T> | Không có token | Không | Browser chỉ có cookie session. BFF là một server ASP.NET Core nhỏ cùng domain, giữ cả 2 token, tự gắn token khi gọi API và tự refresh |
+**Trong browser, `localStorage` và `sessionStorage` để XSS mang token đi, biến trong RAM khó hơn, cookie `HttpOnly` thì JavaScript không đọc được nhưng phải chống CSRF, còn BFF để browser không cầm token nào.** Không phải client nào cũng cầm cả 2 token. SPA kiểu Angular + MSAL thì cầm. Kiểu <T>BFF</T> thì browser **không cầm token nào**. Trong browser có 5 chỗ:
+
+- `localStorage`: JavaScript đọc được, <T>XSS</T> lấy token mang đi được: **có**. Còn sau khi đóng tab. Tệ nhất cho refresh token.
+- `sessionStorage`: JavaScript đọc được, XSS mang đi được: **có**. Mất khi đóng tab. MSAL mặc định dùng.
+- Biến trong RAM: JavaScript đọc được, XSS mang đi: khó hơn. Reload trang là mất, phải xin token lại.
+- Cookie `HttpOnly; Secure`: JavaScript **không** đọc được, XSS không mang đi được. Browser tự gửi kèm, nên phải chống <T>CSRF</T> (`SameSite` + anti-forgery token).
+- <T>BFF</T>: browser không có token, XSS không lấy được. Browser chỉ có cookie session. BFF là một server ASP.NET Core nhỏ cùng domain, giữ cả 2 token, tự gắn token khi gọi API và tự refresh.
 
 ```mermaid
 flowchart LR
@@ -480,7 +643,16 @@ flowchart LR
     F <-- "login, refresh" --> I["Entra ID"]
 ```
 
-Chọn theo loại app:
+::: details Câu hỏi thường gặp
+- Where should a SPA store its tokens?
+- Lưu token ở localStorage có an toàn không?
+- What is the BFF pattern?
+- Cookie HttpOnly hay localStorage cho JWT?
+:::
+
+### Chọn chỗ lưu token theo loại app {#storage-by-app}
+
+**App tài chính, y tế dùng BFF; SPA bình thường giữ access token trong RAM và refresh token trong cookie `HttpOnly`; mobile dùng Keychain/Keystore; service gọi service không có refresh token.** Chọn theo loại app:
 
 - **App y tế, tài chính** (dự án y tế, PayoutHub): BFF. Không nhất thiết là hệ thống riêng: thường chính app ASP.NET Core phục vụ file Angular kiêm luôn BFF, dùng <T>YARP</T> chuyển request sang API. BFF dùng cookie nên vẫn phải [chống CSRF](#csrf).
 - **SPA bình thường**: access token trong RAM, refresh token trong cookie `HttpOnly` giới hạn `Path=/auth/refresh`.
@@ -489,9 +661,16 @@ Chọn theo loại app:
 
 Không chỗ nào trong browser an toàn tuyệt đối trước XSS: khi trang đang mở, script độc vẫn gọi API được dưới tên user. Cookie `HttpOnly` và BFF chỉ ngăn script **mang token đi dùng ở chỗ khác, sau này**. Vẫn phải chặn XSS từ gốc bằng <T>output encoding</T> và <T>CSP</T>.
 
+::: details Câu hỏi thường gặp
+- Which token storage should I pick for a finance app vs a normal SPA?
+- App tài chính nên lưu token thế nào?
+- Does HttpOnly cookie fully protect against XSS?
+- Mobile app lưu token ở đâu?
+:::
+
 ### Chống CSRF khi dùng cookie {#csrf}
 
-Cookie `HttpOnly` và BFF chặn được XSS lấy token, nhưng đổi lại mở ra <T>CSRF</T>: **browser tự gắn cookie** vào mọi request tới domain của nó, kể cả request do trang khác khởi tạo.
+**Cookie `HttpOnly` và BFF chặn XSS lấy token nhưng mở ra <T>CSRF</T>, vì browser tự gắn cookie vào mọi request tới domain của nó, kể cả request do trang khác khởi tạo.**
 
 ```text
 Chị Lan đang đăng nhập PayoutHub, mở thêm tab evil.com. Trang đó có form ẩn tự submit:
@@ -501,9 +680,18 @@ Chị Lan đang đăng nhập PayoutHub, mở thêm tab evil.com. Trang đó có
 browser gửi request → TỰ GẮN cookie của payouthub.com → server thấy cookie hợp lệ → duyệt tiền
 ```
 
-Kẻ tấn công không đọc được cookie hay response, chỉ **mượn browser** của chị Lan để gửi lệnh. Bearer token trong header thì không bị, vì browser không tự gắn header và evil.com không đọc được token. Hai hàng rào, dùng cả hai:
+Kẻ tấn công không đọc được cookie hay response, chỉ **mượn browser** của chị Lan để gửi lệnh. Bearer token trong header thì không bị, vì browser không tự gắn header và evil.com không đọc được token. Hai hàng rào, dùng cả hai: `SameSite` trên cookie và anti-forgery token.
 
-**1. `SameSite` trên cookie**: browser có gửi cookie khi request đến từ site khác không.
+::: details Câu hỏi thường gặp
+- What is CSRF?
+- CSRF là gì, vì sao chỉ xảy ra khi dùng cookie?
+- Is a Bearer token in a header vulnerable to CSRF?
+- Tấn công CSRF diễn ra thế nào?
+:::
+
+### SameSite: hàng rào thứ nhất chống CSRF {#samesite}
+
+**`SameSite` trên cookie quyết định browser có gửi cookie khi request đến từ site khác không; `Lax` là mặc định nhưng chưa đủ một mình.** Bảng dưới là ba giá trị và hành vi với request từ site khác.
 
 | Giá trị | Request từ site khác | Ghi chú |
 |---|---|---|
@@ -513,7 +701,16 @@ Kẻ tấn công không đọc được cookie hay response, chỉ **mượn bro
 
 Chưa đủ vì "site" tính theo domain gốc: subdomain bị chiếm (vd `blog.payouthub.com`) vẫn là cùng site, và browser cũ có thể không hỗ trợ.
 
-**2. Anti-forgery token**: một con số ngẫu nhiên mà request thay đổi dữ liệu phải gửi lại trong **header**.
+::: details Câu hỏi thường gặp
+- What do SameSite Strict, Lax and None do?
+- SameSite Lax có chặn được CSRF không?
+- Why is SameSite alone not enough against CSRF?
+- Cookie SameSite=None cần điều kiện gì?
+:::
+
+### Anti-forgery token: hàng rào thứ hai chống CSRF {#antiforgery}
+
+**Anti-forgery token là một con số ngẫu nhiên mà request thay đổi dữ liệu phải gửi lại trong header; evil.com không đọc được nó nên không gắn được.**
 
 ```text
 1. Server set cookie XSRF-TOKEN=abc123      (KHÔNG HttpOnly, để JavaScript đọc được)
@@ -555,6 +752,14 @@ Không làm được, vì browser chặn cả hai việc:
 ASP.NET Core còn phát **một cặp** giá trị (một trong cookie `HttpOnly` riêng, một là `XSRF-TOKEN`) gắn với user đang đăng nhập, nên token kẻ tấn công lấy từ tài khoản của hắn không khớp với cookie của chị Lan.
 
 Hàng rào này **thủng** khi: có <T>XSS</T> trên chính payouthub.com (script chạy trong origin của mình, đọc được token), hoặc CORS cấu hình sai như `SetIsOriginAllowed(_ => true)` + `AllowCredentials()` (evil.com gọi kèm cookie và đọc được response).
+:::
+
+::: details Câu hỏi thường gặp
+- How does an anti-forgery token prevent CSRF?
+- Cấu hình anti-forgery trong ASP.NET Core với Angular thế nào?
+- Why can't evil.com read the XSRF-TOKEN cookie?
+- Khi nào anti-forgery token bị thủng?
+- Vì sao không dùng GET để thay đổi dữ liệu?
 :::
 
 ## 7. Service gọi service: không có người gõ mật khẩu {#machine-to-machine}
@@ -599,6 +804,8 @@ Hàng rào này **thủng** khi: có <T>XSS</T> trên chính payouthub.com (scri
 <p class="fig-caption">Cùng một câu hỏi: bí mật đi bao xa. Tự hỏi: vì sao bên phải không cần refresh token?</p>
 </div>
 
+Hình trên: bên trái, API key là chìa vạn năng đưa ở mọi cửa, mỗi API tra sổ key, secret đi qua mọi cửa và lộ thì dùng được tới khi bị phát hiện; bên phải, client credentials chỉ đưa hợp đồng ở quầy (token endpoint của Entra ID), nhận thẻ 15 phút, các API tự kiểm thẻ.
+
 - **API key = chìa vạn năng đưa ở mọi cửa.** Vì chính secret đi kèm mọi request, nên nó lộ ở log, proxy, máy dev nào cũng là lộ; vì không có hạn, nên dùng được tới khi bạn phát hiện; vì không tự chứa thông tin, nên mỗi API phải tra sổ mỗi lần. Nếu vẫn dùng (đối tác đơn giản, webhook): chỉ lưu **hash** của key, cho mỗi client **nhiều key cùng lúc** để xoay vòng không downtime, <T>rate limiting</T> theo từng key, gửi qua header chứ không qua query string.
 - **<T>Client credentials</T> (OAuth2) = máy trình hợp đồng ở quầy.** Máy đưa `client_id` + secret (hoặc tốt hơn: certificate, <T>managed identity</T>) **chỉ** cho token endpoint, nhận access token 15 phút mang `roles`; từ đó các cửa tự kiểm như [bước 1](#why-refresh). Không có refresh token, vì voucher sinh ra để khỏi bắt **người** gõ lại mật khẩu; máy thì chỉ việc trình hợp đồng lần nữa.
 - **Authorization code + <T>PKCE</T> = khách là người, check-in ở quầy Entra.** App redirect sang trang login của Entra, nhận về một **code** ngắn hạn, rồi đổi code lấy token. PKCE: app gửi kèm hash của một chuỗi bí mật lúc redirect, lúc đổi code phải trình chuỗi gốc, nên kẻ chặn được code cũng không đổi được.
@@ -611,6 +818,14 @@ TokenRequestContext request = new(["api://payouthub/.default"]);   // .default =
 AccessToken token = await credential.GetTokenAsync(request, ct);    // cache lại tới gần ExpiresOn
 httpClient.DefaultRequestHeaders.Authorization = new("Bearer", token.Token);
 ```
+
+::: details Câu hỏi thường gặp
+- How should one service authenticate to another?
+- Service gọi service xác thực bằng gì?
+- API key vs OAuth2 client credentials?
+- Authorization code với PKCE là gì?
+- Vì sao client credentials không có refresh token?
+:::
 
 ## 8. Entra ID và Azure API Management {#entra-apim}
 
@@ -628,7 +843,14 @@ flowchart LR
 - **APIM** (<T>APIM</T>) đứng trước nhiều API: policy `validate-jwt` (hoặc `validate-azure-ad-token`), `rate-limit-by-key`, `quota`, **subscription key** cho khách hàng (chính là API key, nhưng APIM phát, xoay vòng và đếm hộ), versioning, cache, developer portal cho đối tác tự đăng ký.
 - **Bẫy**: "có APIM rồi nên API bỏ `[Authorize]`". Ai vào được mạng nội bộ (hoặc APIM cấu hình sai một route) là gọi thẳng API không cần token. API vẫn kiểm chữ ký, `aud`, role.
 
-## Câu hỏi phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- What are Entra ID and Azure API Management used for?
+- Entra ID và APIM khác nhau thế nào?
+- What is the difference between scopes and app roles in Entra ID?
+- Có APIM rồi API có cần `[Authorize]` không?
+:::
+
+## Câu hỏi phỏng vấn về authentication và JWT {#interview}
 
 ### Đi từ lúc login tới lúc `[Authorize]` cho qua: chuyện gì xảy ra? <Badge type="warning" text="hay bị hỏi" /> {#login-to-authorize}
 
@@ -665,6 +887,13 @@ ClockSkew mặc định 5 phút. Giảm nó trong `TokenValidationParameters`.
 Không, vì kiểm token là stateless: còn hiệu lực tới `exp`. Xem [stateless](#stateless).
 :::
 
+::: details Câu hỏi thường gặp
+- Walk me through what happens from login to `[Authorize]` in ASP.NET Core.
+- Từ lúc login tới lúc `[Authorize]` cho qua, chuyện gì xảy ra?
+- How does JWT bearer authentication validate a request?
+- Khi nào API trả 401, khi nào trả 403?
+:::
+
 ### JWT là gì? Có an toàn để chứa dữ liệu nhạy cảm không? {#jwt}
 
 ::: tip Trả lời nhanh
@@ -685,16 +914,37 @@ JWT = `header.payload.signature`. Payload là JSON chứa claim, chỉ **Base64U
 **"`alg: none`?"** Thư viện phải từ chối token không ký; luôn chỉ định thuật toán được chấp nhận.
 :::
 
+::: details Câu hỏi thường gặp
+- What is a JWT?
+- JWT là gì, gồm những phần nào?
+- Is it safe to put sensitive data in a JWT?
+- Có nên để dữ liệu nhạy cảm trong JWT không?
+:::
+
 ### JWT bị trộm thì sao? {#stolen-token-question}
 
 ::: tip Trả lời nhanh
 JWT là bearer token: ai cầm cũng dùng được tới `exp`, chữ ký chỉ chống **giả** và **sửa**, không chống **trộm**. Nên: chỉ gửi qua TLS, access token sống ngắn, không lưu ở `localStorage` (XSS đọc được), dùng refresh token có rotation để thu hồi được, và với hệ thống nhạy cảm thì gắn token với client (DPoP, mTLS).
 :::
 
+::: details Câu hỏi thường gặp
+- What happens if a JWT is stolen?
+- JWT bị trộm thì sao?
+- How do you limit the damage of a leaked token?
+- Làm sao giảm rủi ro khi token bị lộ?
+:::
+
 ### Access token và refresh token khác nhau thế nào? Hết hạn thì sao? {#access-vs-refresh}
 
 ::: tip Trả lời nhanh
 Access token gửi tới API mỗi request, thường là JWT, sống ngắn và **không thu hồi được**. Refresh token chỉ gửi tới auth server để đổi access token mới, sống lâu, server lưu trong DB nên **thu hồi được**. Access token hết hạn thì client tự đổi ngầm bằng refresh token; user chỉ đăng nhập lại khi refresh token hết hạn hoặc bị thu hồi. Mỗi lần đổi cấp refresh token mới (rotation), token cũ bị dùng lại là dấu hiệu bị trộm. Xem [khách sạn: thẻ phòng và voucher](#why-refresh).
+:::
+
+::: details Câu hỏi thường gặp
+- What is the difference between an access token and a refresh token?
+- Access token và refresh token khác nhau thế nào?
+- What happens when the access token expires?
+- Token hết hạn thì xử lý thế nào?
 :::
 
 ### Refresh token rotation là gì, vì sao cần? <Badge type="warning" text="hay bị hỏi" /> {#refresh-token-rotation}
@@ -717,6 +967,13 @@ Mỗi lần đổi refresh token lấy access token mới, server cấp **refres
 **"Rotation có làm access token thu hồi được không?"** Không. Access token đã cấp vẫn sống tới `exp`; rotation chỉ chặn việc **đổi** thêm.
 :::
 
+::: details Câu hỏi thường gặp
+- What is refresh token rotation and why is it needed?
+- Refresh token rotation là gì?
+- How do you detect a stolen refresh token?
+- Refresh token đã dùng xuất hiện lại thì server làm gì?
+:::
+
 ### API key hay OAuth2 client credentials cho service gọi service? <Badge type="warning" text="câu trade-off" /> {#api-key-vs-client-credentials}
 
 ::: tip Trả lời nhanh
@@ -737,6 +994,13 @@ Hỏi "bí mật đi bao xa". API key đi kèm mọi request, không hết hạn
 **"Secret của client credentials để đâu?"** Key Vault, hoặc tốt hơn là managed identity / certificate, để không có chuỗi secret nào nằm trong config.
 :::
 
+::: details Câu hỏi thường gặp
+- API key or OAuth2 client credentials for service-to-service calls?
+- Service gọi service nên dùng API key hay client credentials?
+- Why is an API key riskier than client credentials?
+- Nếu vẫn dùng API key thì cần lưu ý gì?
+:::
+
 ### Azure API Management làm gì? Có nó rồi API còn phải kiểm token không? {#apim-role}
 
 ::: tip Trả lời nhanh
@@ -754,10 +1018,24 @@ APIM là API gateway đứng trước các API: kiểm JWT ở cổng (`validate
 **"Subscription key của APIM có thay được OAuth không?"** Không: nó nhận diện **ứng dụng khách** để đếm và giới hạn, như một API key; danh tính user và quyền vẫn đi bằng token.
 :::
 
+::: details Câu hỏi thường gặp
+- What does Azure API Management do?
+- APIM làm gì trong hệ thống?
+- If APIM validates the JWT, does the API still need to?
+- Có APIM rồi API còn phải kiểm token không?
+:::
+
 ### Vì sao dùng RS256 thay vì HS256 khi có nhiều service? {#rs256-vs-hs256}
 
 ::: tip Trả lời nhanh
 HS256 dùng một secret chung: service nào kiểm được token thì cũng ký được token, lộ một chỗ là lộ hết. RS256 tách ra: chỉ auth server giữ private key để ký, các service khác chỉ cần public key (tải từ JWKS) để kiểm, không giả được token.
+:::
+
+::: details Câu hỏi thường gặp
+- Why use RS256 instead of HS256 with multiple services?
+- Vì sao dùng RS256 thay vì HS256?
+- What is the difference between HS256 and RS256?
+- HS256 và RS256 khác nhau thế nào?
 :::
 
 ### CSRF là gì? Chặn thế nào? {#csrf-question}
@@ -766,30 +1044,56 @@ HS256 dùng một secret chung: service nào kiểm được token thì cũng k�
 Trang lạ khiến browser của user gửi request tới app của bạn, browser tự gắn cookie nên request được xác thực. Chỉ xảy ra khi xác thực bằng cookie, không xảy ra với Bearer token trong header. Chặn bằng: cookie `SameSite=Lax/Strict`, anti-forgery token gửi trong header (ASP.NET Core `AddAntiforgery`, Angular tự gửi `X-XSRF-TOKEN`), và không đổi dữ liệu bằng GET.
 :::
 
+::: details Câu hỏi thường gặp
+- What is CSRF and how do you prevent it?
+- CSRF là gì, chặn thế nào?
+- Does CSRF affect Bearer tokens?
+- CSRF có xảy ra khi dùng Bearer token không?
+:::
+
 ### SPA nên lưu token ở đâu? {#token-storage-question}
 
 ::: tip Trả lời nhanh
 Không để refresh token ở `localStorage`: XSS đọc được và mang đi. SPA thông thường: access token trong RAM, refresh token trong cookie `HttpOnly; Secure; SameSite` và chống CSRF. App nhạy cảm (y tế, tài chính): dùng BFF, browser chỉ giữ cookie session, token nằm ở server. Dù chọn cách nào vẫn phải chặn XSS bằng output encoding và CSP, vì script độc vẫn gọi API được khi trang đang mở.
 :::
 
-## Tự kiểm tra {#self-check}
-
-::: details 1. Nếu access token sống 24 giờ thì sao khi bị lộ?
-Kẻ trộm dùng được tới 24 giờ và không ai chặn được: API không tra sổ ([bước 2](#why-refresh)). Logout hay đổi mật khẩu chỉ gạch refresh token, không ảnh hưởng thẻ đang cầm. Vì vậy access token sống ngắn, việc "dài" giao cho refresh token thu hồi được.
+::: details Câu hỏi thường gặp
+- Where should a SPA store tokens?
+- SPA nên lưu token ở đâu?
+- Is localStorage safe for JWT?
+- Có nên lưu refresh token trong localStorage không?
 :::
 
-::: details 2. Vì sao refresh token thu hồi được còn access token thì không, dù cả hai đều là "token"?
-Vì nơi kiểm khác nhau: access token được cửa (API) tự kiểm bằng chữ ký, không có sổ; refresh token chỉ được quầy (auth server) kiểm, và quầy tra DB mỗi lần.
-:::
+## Tự kiểm tra: authentication và JWT {#self-check}
 
-::: details 3. Một refresh token đã dùng xuất hiện lần nữa. Server nên làm gì, và vì sao không chỉ từ chối riêng request đó?
-Thu hồi cả chuỗi. Server không biết request trước hay request này mới là của kẻ trộm; chỉ từ chối request này thì có thể đang để kẻ trộm giữ chuỗi hợp lệ.
-:::
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
-::: details 4. Job đối soát chạy lúc 2 giờ sáng gọi PayoutHub API. Vì sao không cần refresh token?
-Không có người để hỏi lại mật khẩu: job trình lại client credential (hoặc managed identity) cho token endpoint để lấy thẻ mới.
-:::
+1. Nếu access token sống 24 giờ thì sao khi bị lộ?
 
-::: details 5. APIM đã `validate-jwt`. Bỏ `[Authorize]` ở API có sao không?
-Có: ai gọi thẳng API (mạng nội bộ, route APIM cấu hình sai) không cần token. Mỗi lớp phải tự đứng được.
-:::
+   ::: details Đáp án
+   Kẻ trộm dùng được tới 24 giờ và không ai chặn được: API không tra sổ ([bước 2](#why-refresh)). Logout hay đổi mật khẩu chỉ gạch refresh token, không ảnh hưởng thẻ đang cầm. Vì vậy access token sống ngắn, việc "dài" giao cho refresh token thu hồi được.
+   :::
+
+2. Vì sao refresh token thu hồi được còn access token thì không, dù cả hai đều là "token"?
+
+   ::: details Đáp án
+   Vì nơi kiểm khác nhau: access token được cửa (API) tự kiểm bằng chữ ký, không có sổ; refresh token chỉ được quầy (auth server) kiểm, và quầy tra DB mỗi lần. Xem [khách sạn: thẻ và voucher](#why-refresh).
+   :::
+
+3. Một refresh token đã dùng xuất hiện lần nữa. Server nên làm gì, và vì sao không chỉ từ chối riêng request đó?
+
+   ::: details Đáp án
+   Thu hồi cả chuỗi. Server không biết request trước hay request này mới là của kẻ trộm; chỉ từ chối request này thì có thể đang để kẻ trộm giữ chuỗi hợp lệ. Xem [khách sạn, bước 4](#why-refresh).
+   :::
+
+4. Job đối soát chạy lúc 2 giờ sáng gọi PayoutHub API. Vì sao không cần refresh token?
+
+   ::: details Đáp án
+   Không có người để hỏi lại mật khẩu: job trình lại client credential (hoặc managed identity) cho token endpoint để lấy thẻ mới. Xem [service gọi service](#machine-to-machine).
+   :::
+
+5. APIM đã `validate-jwt`. Bỏ `[Authorize]` ở API có sao không?
+
+   ::: details Đáp án
+   Có: ai gọi thẳng API (mạng nội bộ, route APIM cấu hình sai) không cần token. Mỗi lớp phải tự đứng được. Xem [Entra ID và APIM](#entra-apim).
+   :::

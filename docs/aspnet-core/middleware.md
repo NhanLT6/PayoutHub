@@ -8,7 +8,9 @@ Phần đầu là bài học kèm hình. [Câu hỏi phỏng vấn](#interview) 
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="aAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker><marker id="aInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="aOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="aBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## 1. Pipeline là các hàm gọi lồng nhau
+## 1. Pipeline là các hàm gọi lồng nhau {#pipeline}
+
+**Middleware là một hàm nhận `HttpContext` và hàm kế tiếp (`next`); pipeline là chuỗi các hàm đó gọi lồng vào nhau, nên chiều ra chạy theo thứ tự ngược lại.**
 
 **Middleware** là một hàm nhận <T>HttpContext</T> và hàm kế tiếp (`next`). Nó làm gì đó, gọi `next`, rồi làm tiếp sau khi `next` trả về.
 
@@ -19,7 +21,19 @@ Phần đầu là bài học kèm hình. [Câu hỏi phỏng vấn](#interview) 
 <p class="fig-caption">Thứ tự khuyến nghị cho một API có auth. PayoutHub hiện mới có lớp 1, 3 và endpoint.</p>
 </div>
 
-### Một lớp middleware trông thế nào
+Hình củ hành xếp theo thứ tự khuyến nghị từ ngoài vào trong: `UseExceptionHandler`, `UseHsts`, `UseHttpsRedirection`, `UseRouting`, `UseCors`, `UseAuthentication`, `UseAuthorization`, `UseRateLimiter`, rồi tới endpoint (`PayoutsController.Approve`). Code trước `next` chạy theo chiều gọi vào, code sau `next` chạy theo chiều trả về.
+
+::: details Câu hỏi thường gặp
+- What is the ASP.NET Core middleware pipeline?
+- Middleware pipeline trong ASP.NET Core là gì?
+- Why does the response go through middleware in reverse order?
+- Vì sao chiều ra của pipeline chạy ngược thứ tự?
+- Thứ tự middleware khuyến nghị cho một API có auth là gì?
+:::
+
+### Một lớp middleware trông thế nào {#middleware-shape}
+
+**Một lớp middleware chạy code trước `next`, gọi `await next(ctx)` để vào lớp trong, rồi chạy code sau khi lớp trong trả về.**
 
 ```cs
 app.Use(async (ctx, next) =>
@@ -30,7 +44,15 @@ app.Use(async (ctx, next) =>
 });
 ```
 
-### Ba luật suy ra từ "hàm lồng nhau"
+::: details Câu hỏi thường gặp
+- What does a middleware look like in code?
+- Viết một middleware bằng app.Use trông thế nào?
+- Code trước và sau next chạy lúc nào?
+:::
+
+### Ba luật suy ra từ "hàm lồng nhau" {#three-rules}
+
+**Vì middleware là các hàm lồng nhau nên có ba luật: lớp ngoài bắt lỗi của lớp trong, lớp trong dùng được thứ lớp ngoài gắn vào `HttpContext`, và không gọi `next` thì lớp trong không chạy.**
 
 1. **Lớp ngoài bắt lỗi của lớp trong**, như `try/catch` bọc lời gọi hàm.
 2. **Lớp trong dùng được thứ lớp ngoài đã gắn** vào `HttpContext` (endpoint, User).
@@ -40,7 +62,17 @@ app.Use(async (ctx, next) =>
 **Middleware** bọc _mọi_ request, chỉ biết `HttpContext`. **[Filter](/aspnet-core/filters)** là một pipeline nhỏ hơn nằm bên trong endpoint MVC, biết action nào, có `ModelState`. Cùng hình củ hành, chỉ khác là filter nằm trong lõi.
 :::
 
-## 2. Exception và short-circuit
+::: details Câu hỏi thường gặp
+- Why does middleware order matter?
+- Vì sao thứ tự middleware quan trọng?
+- What is the difference between middleware and filters?
+- Middleware và filter khác nhau thế nào?
+- Lớp ngoài có bắt được exception của lớp trong không?
+:::
+
+## 2. Exception và short-circuit {#_2-exception-va-short-circuit}
+
+**Exception bay ngược lên và bỏ qua code sau `next` cho tới lớp có `catch`; short-circuit là chủ động không gọi `next` mà tự ghi response, nên đường về hoàn toàn bình thường.**
 
 **Exception** bay ngược lên qua các hàm đang gọi dở, giống `throw` trong method lồng nhau: code sau lời gọi **bị bỏ qua** (trừ `finally`) cho tới hàm có `catch`.
 
@@ -55,13 +87,41 @@ Một lớp **chủ động không gọi** `next` mà tự ghi response rồi `r
 </template>
 </Compare>
 
-## 3. Các middleware có sẵn, mỗi cái một dòng
+Trong ví dụ 5 lớp: endpoint ở lớp 5 throw thì code sau `next` ở lớp 4 và 3 bị bỏ qua, ExceptionHandler ở lớp 2 catch và ghi 500, lớp 1 chạy bình thường và thấy status 500. RateLimiter ở lớp 3 hết quota thì không gọi `next`, tự ghi 429; lớp 4 và 5 không bao giờ chạy, lớp 2 và 1 chạy code sau `next` bình thường.
 
-### ExceptionHandler
+::: details Câu hỏi thường gặp
+- What is short-circuiting in middleware?
+- Short-circuit middleware là gì?
+- How does an exception travel through the pipeline?
+- Exception đi qua pipeline thế nào, code sau next có chạy không?
+- Short-circuit khác exception ở chỗ nào?
+:::
+
+## 3. Các middleware có sẵn, mỗi cái một dòng {#_3-cac-middleware-co-san-moi-cai-mot-dong}
+
+**ASP.NET Core có sẵn các middleware cho các việc chung: ExceptionHandler, HttpsRedirection và HSTS, Routing, CORS, Authentication, Authorization và RateLimiter; mỗi mục dưới đây nói một cái làm gì.**
+
+::: details Câu hỏi thường gặp
+- What built-in middleware does ASP.NET Core have?
+- ASP.NET Core có những middleware có sẵn nào?
+- Mỗi middleware có sẵn làm gì?
+:::
+
+### UseExceptionHandler: try/catch ngoài cùng {#exception-handler}
+
+**UseExceptionHandler là `try/catch` lớn nhất của pipeline, nên phải đặt ngoài cùng để bọc tất cả.**
 
 **UseExceptionHandler**: `try/catch` lớn nhất, đặt ngoài cùng để bọc tất cả. Chi tiết trong [Exception handling](/aspnet-core/exception-handling).
 
-### HttpsRedirection và HSTS
+::: details Câu hỏi thường gặp
+- Where should UseExceptionHandler go in the pipeline?
+- UseExceptionHandler đặt ở đâu trong pipeline?
+- Vì sao ExceptionHandler phải đứng đầu?
+:::
+
+### HttpsRedirection và HSTS {#https-hsts}
+
+**HttpsRedirection là server trả 307 bảo client gọi lại bằng HTTPS; HSTS là header dặn browser tự đổi sang HTTPS mà không gửi HTTP ra mạng nữa.**
 
 **UseHttpsRedirection**: **server** trả 307 bảo client "gọi lại bằng https".
 
@@ -76,11 +136,43 @@ Một lớp **chủ động không gọi** `next` mà tự ghi response rồi `r
 </template>
 </Compare>
 
-### Routing và CORS {#routing}
+Chỉ có HttpsRedirection thì request `http://` đầu tiên vẫn đi hở qua mạng (ví dụ wifi quán cà phê): kẻ gian đọc, sửa được, có thể giữ bạn ở HTTP (SSL stripping) trước khi server kịp trả 307. Có HSTS thì sau lần HTTPS đầu tiên, browser nhận `Strict-Transport-Security: max-age=2592000`, nhớ 30 ngày, và tự đổi `http://` thành `https://` (307 Internal Redirect, không ra mạng).
+
+::: details Câu hỏi thường gặp
+- What is the difference between UseHttpsRedirection and UseHsts?
+- UseHttpsRedirection và UseHsts khác nhau thế nào?
+- What is HSTS and what attack does it prevent?
+- HSTS chống SSL stripping thế nào?
+- Vì sao chỉ có HttpsRedirection thì request đầu vẫn hở?
+:::
+
+### UseRouting và route table {#routing}
+
+**UseRouting chọn endpoint cho request và dán nhãn lên `HttpContext`; còn `Map…` không phải middleware mà là các dòng trong route table, routing chọn route cụ thể nhất.**
 
 **UseRouting**: chọn endpoint cho request và **gắn nhãn** lên `HttpContext` (endpoint nào, có attribute gì). Các lớp sau đọc nhãn này.
 
 **Không gọi `UseRouting()` thì sao?** Với `WebApplication` (.NET 6 trở lên) app vẫn chạy bình thường. Chỉ cần có một `Map…`, `WebApplication` **tự thêm** `UseRouting` ở **đầu** pipeline, trước mọi `Use…` của bạn, và tự thêm lớp chạy endpoint (`UseEndpoints`) ở **cuối**. PayoutHub đang chạy kiểu này, nên lớp nào cũng đã thấy nhãn endpoint.
+
+**`Map…` không phải middleware.** `MapControllers`, `MapGet`, `MapHealthChecks` không xếp thêm lớp vào hàng đợi; chúng **thêm dòng vào route table**. Routing nhìn **cả bảng một lúc** rồi chọn route **cụ thể nhất** (route precedence): literal `/payouts/new` thắng `/payouts/{id}` dù đăng ký trước hay sau. Vì vậy `MapGet` đứng trước hay sau `MapControllers` không quan trọng. Hai route giống hệt nhau (cùng path, cùng method) không báo lỗi lúc start mà ném **`AmbiguousMatchException`** lúc có request khớp.
+
+<div class="fig">
+<svg viewBox="0 0 720 260" role="img" aria-label="Use… là các lớp chạy theo thứ tự; Map… là các dòng trong route table, routing chọn dòng cụ thể nhất"><text x="20" y="28" font-size="14" font-weight="600">Use… : hàng đợi, thứ tự = thứ tự chạy</text><g font-size="12" class="mono" text-anchor="middle"><rect class="box" x="20" y="44" width="150" height="40" rx="8"/><text x="95" y="68">ExceptionHandler</text><rect class="box" x="200" y="44" width="150" height="40" rx="8"/><text x="275" y="68">HttpsRedirection</text><rect class="boxAcc" x="380" y="44" width="130" height="40" rx="8"/><text x="445" y="68">Routing</text><rect class="box" x="540" y="44" width="160" height="40" rx="8"/><text x="620" y="68">endpoint đã chọn</text></g><line class="ln" x1="170" y1="64" x2="196" y2="64" marker-end="url(#aInk)"/><line class="ln" x1="350" y1="64" x2="376" y2="64" marker-end="url(#aInk)"/><line class="ln" x1="510" y1="64" x2="536" y2="64" marker-end="url(#aInk)"/><text x="20" y="128" font-size="14" font-weight="600">Map… : route table, thứ tự đăng ký không quan trọng</text><rect class="boxAcc" x="20" y="142" width="440" height="104" rx="8"/><g font-size="12" class="mono"><text x="36" y="164">GET  /payouts/{id}        ← MapControllers</text><text x="36" y="186" class="okT">GET  /payouts/new         ← MapGet (đăng ký sau)</text><text x="36" y="208">GET  /health              ← MapHealthChecks</text><text x="36" y="230">GET  /                    ← MapGet</text></g><g font-size="12"><text x="480" y="164">Request GET /payouts/new:</text><text x="480" y="186" class="okT">literal cụ thể hơn {id}</text><text x="480" y="208" class="okT">→ chọn /payouts/new</text><text x="480" y="234" class="muted">Giống hệt nhau → AmbiguousMatch</text></g><line class="lnAcc dash" x1="445" y1="84" x2="445" y2="138" marker-end="url(#aAcc)"/><text x="455" y="116" font-size="12" class="accT">tra cả bảng</text></svg>
+<p class="fig-caption">Thứ tự chỉ quan trọng với Use…. Với Map…, routing không duyệt từ trên xuống mà xếp hạng mọi route khớp theo độ cụ thể.</p>
+</div>
+
+::: details Câu hỏi thường gặp
+- What does UseRouting do?
+- UseRouting làm gì?
+- Is MapGet a middleware? Does registration order of routes matter?
+- Đăng ký MapGet trước hay sau MapControllers có quan trọng không?
+- Route precedence trong ASP.NET Core hoạt động thế nào?
+- Không gọi UseRouting() thì app có chạy không?
+:::
+
+### Routing ngầm và tự gọi UseRouting() {#implicit-routing}
+
+**Không gọi `UseRouting()` thì `WebApplication` tự dán nhãn endpoint trước tất cả; tự gọi thì routing đứng đúng chỗ bạn gọi, cần khi có lớp đổi đường dẫn phải chạy trước khi chọn endpoint.**
 
 **Routing ngầm** (không gọi `UseRouting`): nhãn được dán trước tất cả, **kể cả trước `UseExceptionHandler`**.
 
@@ -100,6 +192,8 @@ flowchart LR
 Nếu để routing ngầm, endpoint đã được chọn theo path **cũ** trước khi rewriter kịp đổi, nên request rơi vào 404 hoặc sai endpoint mà không báo lỗi gì.
 
 ::: info Dễ nhầm: UseRouting và UseEndpoints
+`UseRouting` **chọn** endpoint và dán nhãn, `UseEndpoints` **chạy** endpoint đã chọn ở cuối pipeline; không có endpoint khớp thì nhãn là null và cuối cùng ra 404.
+
 | | `UseRouting` | `UseEndpoints` (lớp chạy endpoint) |
 |---|---|---|
 | Làm gì | **Chọn** endpoint: so URL + method với route table, dán nhãn lên `HttpContext` | **Chạy** endpoint đã chọn: gọi action / handler |
@@ -117,12 +211,18 @@ Gần như không. Khi có lỗi, `UseExceptionHandler("/error")` chạy lại p
 Ở đó không có gì tự thêm. Có `UseEndpoints` mà quên `UseRouting` thì app **ném `InvalidOperationException` lúc start**: "EndpointRoutingMiddleware ... must be added to the request execution pipeline before EndpointMiddleware". Dự án migrate từ Startup sang `WebApplication` thường vẫn giữ cặp `UseRouting` / `UseEndpoints` cũ; vẫn chạy, chỉ là không bắt buộc nữa.
 :::
 
-**`Map…` không phải middleware.** `MapControllers`, `MapGet`, `MapHealthChecks` không xếp thêm lớp vào hàng đợi; chúng **thêm dòng vào route table**. Routing nhìn **cả bảng một lúc** rồi chọn route **cụ thể nhất** (route precedence): literal `/payouts/new` thắng `/payouts/{id}` dù đăng ký trước hay sau. Vì vậy `MapGet` đứng trước hay sau `MapControllers` không quan trọng. Hai route giống hệt nhau (cùng path, cùng method) không báo lỗi lúc start mà ném **`AmbiguousMatchException`** lúc có request khớp.
+::: details Câu hỏi thường gặp
+- When do you need to call UseRouting() explicitly?
+- Khi nào phải tự gọi UseRouting()?
+- What is the difference between UseRouting and UseEndpoints?
+- UseRouting và UseEndpoints khác nhau thế nào?
+- Vì sao UseRewriter đứng sau routing ngầm thì ra 404?
+:::
 
-<div class="fig">
-<svg viewBox="0 0 720 260" role="img" aria-label="Use… là các lớp chạy theo thứ tự; Map… là các dòng trong route table, routing chọn dòng cụ thể nhất"><text x="20" y="28" font-size="14" font-weight="600">Use… : hàng đợi, thứ tự = thứ tự chạy</text><g font-size="12" class="mono" text-anchor="middle"><rect class="box" x="20" y="44" width="150" height="40" rx="8"/><text x="95" y="68">ExceptionHandler</text><rect class="box" x="200" y="44" width="150" height="40" rx="8"/><text x="275" y="68">HttpsRedirection</text><rect class="boxAcc" x="380" y="44" width="130" height="40" rx="8"/><text x="445" y="68">Routing</text><rect class="box" x="540" y="44" width="160" height="40" rx="8"/><text x="620" y="68">endpoint đã chọn</text></g><line class="ln" x1="170" y1="64" x2="196" y2="64" marker-end="url(#aInk)"/><line class="ln" x1="350" y1="64" x2="376" y2="64" marker-end="url(#aInk)"/><line class="ln" x1="510" y1="64" x2="536" y2="64" marker-end="url(#aInk)"/><text x="20" y="128" font-size="14" font-weight="600">Map… : route table, thứ tự đăng ký không quan trọng</text><rect class="boxAcc" x="20" y="142" width="440" height="104" rx="8"/><g font-size="12" class="mono"><text x="36" y="164">GET  /payouts/{id}        ← MapControllers</text><text x="36" y="186" class="okT">GET  /payouts/new         ← MapGet (đăng ký sau)</text><text x="36" y="208">GET  /health              ← MapHealthChecks</text><text x="36" y="230">GET  /                    ← MapGet</text></g><g font-size="12"><text x="480" y="164">Request GET /payouts/new:</text><text x="480" y="186" class="okT">literal cụ thể hơn {id}</text><text x="480" y="208" class="okT">→ chọn /payouts/new</text><text x="480" y="234" class="muted">Giống hệt nhau → AmbiguousMatch</text></g><line class="lnAcc dash" x1="445" y1="84" x2="445" y2="138" marker-end="url(#aAcc)"/><text x="455" y="116" font-size="12" class="accT">tra cả bảng</text></svg>
-<p class="fig-caption">Thứ tự chỉ quan trọng với Use…. Với Map…, routing không duyệt từ trên xuống mà xếp hạng mọi route khớp theo độ cụ thể.</p>
-</div>
+### UseCors: server dặn browser origin nào được đọc {#cors}
+
+**CORS là server nói với browser origin nào được đọc response, qua các header `Access-Control-Allow-*`; người thực thi là browser, không phải server.**
+
 
 **UseCors**: <T>CORS</T> là việc **server nói với browser** origin nào được phép đọc response, qua các header `Access-Control-Allow-*`. Người thực thi là browser, không phải server.
 
@@ -131,7 +231,19 @@ Gần như không. Khi có lỗi, `UseExceptionHandler("/error")` chạy lại p
 <p class="fig-caption">Mặc định browser theo same-origin policy: JS ở origin này không đọc được response từ origin khác. CORS là cách server nới lỏng quy định đó cho các origin cụ thể.</p>
 </div>
 
-### Authentication, Authorization, RateLimiter
+Trong hình: JS trên `app.a.com` gọi API ở `api.b.com` qua browser; header `Access-Control-Allow-Origin` khớp thì browser cho JS đọc, không khớp thì giấu response. Postman hay server khác gọi thẳng thì không có browser gác, nên CORS không có tác dụng.
+
+::: details Câu hỏi thường gặp
+- What is CORS and who enforces it?
+- CORS là gì, ai thực thi CORS?
+- Does CORS protect my API from Postman or curl?
+- CORS có chặn được Postman gọi API không?
+- Same-origin policy là gì?
+:::
+
+### Authentication, Authorization, RateLimiter {#auth-rate-limiter}
+
+**Authentication trả lời "bạn là ai" và gán `HttpContext.User`, Authorization trả lời "bạn được làm gì" dựa vào User và policy của endpoint, RateLimiter giới hạn số request trong một khoảng thời gian.**
 
 **UseAuthentication**: đọc token/cookie, trả lời "bạn là ai", gán `HttpContext.User`.
 
@@ -139,7 +251,17 @@ Gần như không. Khi có lỗi, `UseExceptionHandler("/error")` chạy lại p
 
 **UseRateLimiter**: cổng soát vé (<T>rate limiting</T>), giới hạn số request trong một khoảng thời gian. Đặt càng ngoài thì từ chối càng rẻ, nhưng càng biết ít về người gọi.
 
-### Dễ nhầm
+::: details Câu hỏi thường gặp
+- What is the difference between UseAuthentication and UseAuthorization?
+- UseAuthentication và UseAuthorization khác nhau thế nào?
+- Why must UseAuthorization come after UseRouting and UseAuthentication?
+- Vì sao Authorization phải đứng sau Routing và Authentication?
+- Đặt UseRateLimiter ở đâu trong pipeline?
+:::
+
+### Dễ nhầm giữa các middleware có sẵn {#builtin-confusions}
+
+**Năm cặp hay nhầm: HttpsRedirection và HSTS, CORS và Authorization, Authentication và Authorization, `app.Map` và `app.MapGet`, rate limit trả 503 và 429.**
 
 | Dễ nhầm | Khác nhau ở đâu |
 |---|---|
@@ -149,9 +271,28 @@ Gần như không. Khi có lỗi, `UseExceptionHandler("/error")` chạy lại p
 | `app.Map("/path", …)` và `app.MapGet(…)` | `Map` (không có method): **rẽ nhánh pipeline**, thứ tự có ý nghĩa. `MapGet`/`MapControllers`: **thêm route** vào route table, thứ tự không có ý nghĩa |
 | Rate limit trả 503 và 429 | Mặc định là 503 (server quá tải). Đúng nghĩa là 429 (bạn gọi quá nhiều). Đổi bằng `RejectionStatusCode = 429` |
 
-## 4. Ba cách viết middleware
+::: details Câu hỏi thường gặp
+- CORS vs authorization: what is the difference?
+- CORS và Authorization khác nhau thế nào?
+- 401 vs 403: which one for authentication and authorization?
+- app.Map và app.MapGet khác nhau thế nào?
+- Why does the rate limiter return 503 by default instead of 429?
+- Rate limiter mặc định trả 503 hay 429?
+:::
 
-### Ba cách viết
+## 4. Ba cách viết middleware {#_4-ba-cach-viet-middleware}
+
+**Có ba cách viết middleware: inline lambda, convention class và `IMiddleware`; khác nhau cốt lõi là instance sống bao lâu và dependency lấy từ đâu.**
+
+::: details Câu hỏi thường gặp
+- How many ways are there to write middleware in ASP.NET Core?
+- Có mấy cách viết middleware?
+- Custom middleware viết thế nào?
+:::
+
+### Ba cách viết middleware: lambda, convention class, IMiddleware {#three-styles}
+
+**Inline lambda viết thẳng trong `Program.cs`, convention class dựa vào tên `InvokeAsync` mà không có interface kiểm tra, còn `IMiddleware` được compiler kiểm tra chữ ký nhưng phải đăng ký vào DI.**
 
 **Inline lambda** `app.Use((ctx, next) => …)`: viết thẳng trong `Program.cs`. Hợp cho vài dòng, lab.
 
@@ -159,7 +300,16 @@ Gần như không. Khi có lỗi, `UseExceptionHandler("/error")` chạy lại p
 
 **IMiddleware**: class implement interface, compiler kiểm tra chữ ký. Phải đăng ký vào <T>DI</T>.
 
+::: details Câu hỏi thường gặp
+- Convention-based middleware vs IMiddleware: what is the difference?
+- Convention class và IMiddleware khác nhau thế nào?
+- Inline middleware bằng app.Use dùng khi nào?
+- Sai tên InvokeAsync thì lỗi lúc nào?
+:::
+
 ### Instance sống bao lâu {#middleware-lifetime}
+
+**Convention class và lambda chỉ có một instance tạo lúc app start, giống singleton; `IMiddleware` được lấy từ DI mới mỗi request, nên chỉ nó mới giữ service scoped trong constructor được.**
 
 Khác nhau cốt lõi là **instance sống bao lâu**:
 
@@ -175,13 +325,34 @@ Khác nhau cốt lõi là **instance sống bao lâu**:
 <p class="fig-caption">Cùng gọi app.UseMiddleware&lt;T&gt;(). Framework nhìn T có implement IMiddleware không để chọn một trong hai đường.</p>
 </div>
 
+Tóm tắt hai hình: convention class được `new` một lần lúc dựng pipeline, nên constructor chỉ nhận singleton, còn tham số `InvokeAsync` (ví dụ `PayoutDbContext db`) được resolve lại từ scope của từng request. Với `IMiddleware`, `IMiddlewareFactory` xin instance mới từ `RequestServices` mỗi request rồi Release sau khi chạy xong; vì xin từ DI nên class phải được đăng ký (`AddScoped`/`AddTransient`), quên đăng ký thì ném `InvalidOperationException` ở request đầu tiên.
+
 Hay nhầm: "đặt <T>DbContext</T> ở tham số `InvokeAsync` trông như singleton". Không phải. **Instance** middleware sống lâu, nhưng **tham số** `InvokeAsync` được framework lấy lại từ `HttpContext.RequestServices` (scope của request) ở mỗi lần gọi, giống method injection bằng `[FromServices]` ở action. Ngược lại, đặt `DbContext` vào constructor của convention class mới là sai: constructor chỉ chạy một lần, `DbContext` đó bị giam cả đời app (<T>captive dependency</T>).
 
-### Closure
+::: details Câu hỏi thường gặp
+- Can I inject a scoped service into middleware?
+- Inject service scoped (DbContext) vào middleware được không?
+- What is the lifetime of a middleware instance?
+- Middleware instance sống bao lâu?
+- Vì sao DbContext ở tham số InvokeAsync thì không bị captive?
+:::
+
+### Middleware dạng lambda là một closure {#closure}
+
+**Lambda ở `app.Use(…)` là một closure giữ lại các biến bên ngoài nó dùng, nên middleware dạng lambda tạo một lần lúc start rồi dùng chung cho mọi request.**
 
 Lambda ở `app.Use(…)` là một <T>closure</T>: nó giữ lại các biến bên ngoài mà nó dùng, nên chúng sống tiếp sau khi `Program.cs` chạy xong phần đăng ký. Chính vì thế middleware dạng lambda tạo một lần lúc start rồi dùng chung cho mọi request.
 
-### Code mẫu và cách chọn
+::: details Câu hỏi thường gặp
+- What is a closure in C#?
+- Closure trong C# là gì?
+- Why is inline middleware created only once?
+- Lambda middleware có tạo mới mỗi request không?
+:::
+
+### Code mẫu IMiddleware, convention class và cách chọn {#choose-style}
+
+**Trong code ứng dụng dùng `IMiddleware` (kèm đăng ký DI), vài dòng thì dùng `app.Use(…)`, chỉ liên quan action MVC thì dùng filter; convention class chỉ cho library hoặc hot path cực nóng.**
 
 ::: code-group
 
@@ -226,7 +397,17 @@ app.UseMiddleware<TimingMiddleware>();
 Chỉ liên quan action MVC thì dùng filter ([Filter](/aspnet-core/filters#vs-middleware)). Vài dòng hoặc lab thì dùng `app.Use(…)`. Còn lại dùng `IMiddleware`. Convention class chỉ khi viết library hoặc <T>hot path</T> cực nóng; các middleware có sẵn của ASP.NET đều là convention class vì lý do đó.
 :::
 
-## Câu hỏi phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- Which way of writing middleware should I use?
+- Nên viết middleware theo cách nào?
+- Show an IMiddleware example with registration.
+- Ví dụ IMiddleware và convention class kèm đăng ký trong Program.cs?
+- Khi nào dùng filter thay cho middleware?
+:::
+
+## Câu hỏi phỏng vấn về middleware pipeline {#interview}
+
+**Các câu phỏng vấn về middleware xoay quanh pipeline là gì, vì sao thứ tự quan trọng và thứ tự chuẩn để kể.**
 
 Chỉ gồm câu hỏi và cách trả lời; khái niệm nằm ở các mục phía trên. Câu về filter: [trang Filter](/aspnet-core/filters#interview).
 
@@ -274,9 +455,21 @@ Không. `MapGet`/`MapControllers` thêm route vào route table, không phải mi
 Nếu response đã bắt đầu gửi về client thì không, sẽ ném lỗi. Kiểm tra `ctx.Response.HasStarted`, hoặc đăng ký `Response.OnStarting`.
 :::
 
-## Hỏi đáp
+::: details Câu hỏi thường gặp
+- What is middleware and does the order matter?
+- Middleware là gì? Thứ tự có quan trọng không?
+- What is the recommended middleware order?
+- Kể thứ tự middleware chuẩn trong ASP.NET Core.
+- Use, Run và Map khác nhau thế nào?
+:::
 
-### Pipeline và thứ tự
+## Hỏi đáp {#qa}
+
+**Các câu đào sâu dưới đây bàn về pipeline và thứ tự, CORS và HSTS, vị trí rate limiter, và cách chọn kiểu viết middleware.**
+
+### Exception, short-circuit và đảo UseRouting với UseCors {#qa-pipeline-order}
+
+**Exception không phải short-circuit, và đảo UseCors lên trước UseRouting làm policy theo endpoint bị lờ đi mà không báo lỗi.**
 
 ::: details Mô tả pipeline: lỗi ở lớp 5 thì short-circuit, đi ra qua 4, 4 có handler thì bắt, không thì chạy tiếp tới 1. Đúng không?
 **Gần đúng, nhưng lẫn hai khái niệm.** Exception không phải short-circuit. Khi lớp 5 throw, code sau `next` ở lớp 4, 3... **bị bỏ qua** cho tới lớp có `catch`; từ lớp đó trở ra mới là đường về bình thường. Short-circuit là chủ động không gọi `next`, đường về bình thường hoàn toàn. Xem hình ở [mục 2](#_2-exception-va-short-circuit).
@@ -297,7 +490,16 @@ Nếu response đã bắt đầu gửi về client thì không, sẽ ném lỗi.
 Thêm: CORS phải đứng **trước** Authentication/Authorization, vì <T>preflight</T> (`OPTIONS`) không mang token; đứng sau auth thì preflight nhận 401 không có header CORS.
 :::
 
-### CORS và HSTS
+::: details Câu hỏi thường gặp
+- What happens if UseCors comes before UseRouting?
+- Đảo UseRouting và UseCors thì sao?
+- Is an exception the same as short-circuiting?
+- Vì sao CORS phải đứng trước Authentication?
+:::
+
+### CORS không bảo vệ API, HSTS cho PayoutHub {#qa-cors-hsts}
+
+**CORS bảo vệ người dùng của browser chứ không bảo vệ API, và HSTS là chỉ dẫn cho browser nên PayoutHub (client là server khác) chưa cần.**
 
 ::: details CORS chỉ là browser tự chặn theo lời server dặn, vậy không thể dựa vào nó để bảo vệ API?
 **Đúng.** CORS bảo vệ **người dùng**: một trang độc không đọc được dữ liệu từ API của bạn bằng cookie của họ. Nó không bảo vệ **API**: Postman, curl, server khác gọi thẳng là qua. Với request "simple" (không có preflight), server thậm chí vẫn chạy action, browser chỉ giấu response khỏi JavaScript. Bảo vệ API là việc của authentication, authorization, rate limit, validate input.
@@ -314,7 +516,17 @@ Thêm: CORS phải đứng **trước** Authentication/Authorization, vì <T>pre
 | Template | Chỉ bật khi không phải Development, để máy dev không bị "dính" HTTPS |
 :::
 
-### Rate limiter
+::: details Câu hỏi thường gặp
+- Can I rely on CORS to protect my API?
+- Có thể dựa vào CORS để bảo vệ API không?
+- Does an API called only by servers need HSTS?
+- UseHsts có cần cho API không?
+- HSTS mặc định max-age bao lâu?
+:::
+
+### Vị trí và số lần đăng ký rate limiter {#qa-rate-limiter}
+
+**Đặt rate limiter sớm chỉ đúng khi partition key không cần `User`, và đăng ký nó hai lần thì nó chạy hai lần.**
 
 ::: details Đưa UseRateLimiter ra ngay sau UseExceptionHandler thì sao?
 **Tuỳ <T>partition key</T> lấy từ đâu.** Theo IP hoặc global thì tốt, chặn sớm nhất. Theo user thì sai, vì lúc đó `User` chưa được gán.
@@ -334,7 +546,17 @@ Thêm: CORS phải đứng **trước** Authentication/Authorization, vì <T>pre
 **Nó chạy 2 lần**, framework không gộp. Theo source ASP.NET, `GlobalLimiter` là một object dùng chung lấy từ options, nên mỗi request bị trừ quota 2 lần: đặt 100 request/phút thì thực tế còn khoảng 50. Policy theo endpoint thì mỗi instance giữ bộ đếm riêng, chỉ tốn công đếm 2 lần. Muốn giới hạn cả theo IP lẫn theo user: dùng một limiter ghép (`PartitionedRateLimiter.CreateChained`) đặt sau auth, hoặc tự viết một middleware nhỏ chặn theo IP ở vị trí A.
 :::
 
-### Cách viết middleware
+::: details Câu hỏi thường gặp
+- Where should UseRateLimiter go: before or after authentication?
+- Đưa UseRateLimiter ra ngay sau UseExceptionHandler thì sao?
+- What happens if a middleware is registered twice?
+- Đăng ký rate limiter hai lần thì sao?
+- Rate limit theo cả IP và user thế nào?
+:::
+
+### Chọn convention class hay IMiddleware theo tình huống {#qa-choose-style}
+
+**Trong code ứng dụng dùng `IMiddleware` vì compiler kiểm tra chữ ký; chọn cách viết bằng cách hỏi lần lượt có cần biết action không, có phải vài dòng không, có phải library hay hot path không.**
 
 ::: details Convention class hay IMiddleware? Làm sao khỏi phải nhớ convention?
 **Dùng IMiddleware**: interface chính là convention, compiler kiểm tra giúp. Trong Rider gõ `: IMiddleware`, `Alt+Enter` → _Implement missing members_. Thứ duy nhất cần nhớ là đăng ký vào DI; quên thì app vẫn start được nhưng request đầu tiên đi qua sẽ ném `InvalidOperationException`.
@@ -356,6 +578,18 @@ Thêm: CORS phải đứng **trước** Authentication/Authorization, vì <T>pre
 Tóm lại, trong code ứng dụng gần như không bao giờ cần convention class. Bạn gặp nó chủ yếu khi **đọc** code của framework và thư viện.
 :::
 
+::: details Câu hỏi thường gặp
+- Convention-based middleware or IMiddleware: which one should I choose?
+- Convention class hay IMiddleware, chọn cái nào?
+- Tình huống nào dùng filter thay cho middleware?
+- Verify chữ ký webhook nên làm bằng middleware hay filter?
+:::
+
+### Vì sao có convention class, và closure là gì {#qa-convention-closure}
+
+**Convention class tồn tại để mỗi middleware tự khai báo service ngay trong tham số `InvokeAsync`, điều mà interface không làm được; closure là "lambda mang ba lô" giữ chính biến bên ngoài.**
+
+
 ::: details Vì sao lại có convention class? Do type system của C# kém linh hoạt?
 **Một phần, nhưng chủ yếu là lựa chọn thiết kế.** ASP.NET muốn mỗi middleware tự khai báo service nó cần ngay trong tham số `InvokeAsync` (method injection), mỗi class một danh sách khác nhau. Một interface thì phải cố định chữ ký, và C# (cũng như Java, TypeScript) không có cách viết "method với số tham số tuỳ ý" trong interface. Nên framework đọc chữ ký bằng <T>reflection</T> lúc start, rồi compile thành <T>delegate</T> để chạy nhanh.
 
@@ -368,28 +602,49 @@ Giá phải trả: sai chữ ký chỉ lộ lúc chạy. Cùng ý tưởng này 
 Bẫy kinh điển: closure giữ **chính biến**. Tạo lambda trong vòng `for (int i…)` rồi chạy sau thì mọi lambda thấy cùng một `i` với giá trị cuối.
 :::
 
-## Tự kiểm tra
-
-::: details 1. Middleware nào bắt được lỗi ném ra từ UseCors?
-Mọi lớp bao ngoài nó có `try/catch`, thực tế là ExceptionHandler. Lớp bên trong như Authentication không bắt được.
+::: details Câu hỏi thường gặp
+- Why does ASP.NET Core use convention-based middleware?
+- Vì sao lại có convention class trong ASP.NET Core?
+- What is the classic closure trap in a for loop?
+- Closure nên hiểu thế nào?
 :::
 
-::: details 2. Lớp 3 short-circuit thì code sau next của lớp 1 có chạy không? Nếu lớp 3 throw thì sao?
-Short-circuit: có, đường về bình thường. Throw: chỉ chạy nếu có một lớp giữa 1 và 3 đã catch; nếu không, nó bị bỏ qua.
-:::
+## Tự kiểm tra: middleware pipeline {#self-check}
 
-::: details 3. Vì sao HSTS gần như vô nghĩa cho API chỉ có server gọi?
-HSTS là chỉ dẫn cho browser. HttpClient và các client server-to-server bỏ qua header này.
-:::
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
-::: details 4. Đảo CORS lên trước Routing, app có báo lỗi lúc start không?
-Không. Policy theo endpoint bị lờ đi trong im lặng; chỉ thấy lỗi CORS ở console của browser.
-:::
+1. Middleware nào bắt được lỗi ném ra từ UseCors?
 
-::: details 5. Convention class inject DbContext vào constructor thì sao?
-Instance sống cả đời app, giữ DbContext scoped là captive dependency. Development có scope validation nên báo lỗi; Production có thể lọt và một DbContext bị dùng chung giữa mọi request.
-:::
+   ::: details Đáp án
+   Mọi lớp bao ngoài nó có `try/catch`, thực tế là ExceptionHandler. Lớp bên trong như Authentication không bắt được. Xem [Ba luật suy ra từ hàm lồng nhau](#three-rules).
+   :::
 
-::: details 6. Controller có GET /payouts/{id}, sau MapControllers bạn thêm MapGet("/payouts/new"). Request GET /payouts/new vào đâu?
-`MapGet("/payouts/new")`: literal cụ thể hơn `{id}`, thứ tự đăng ký không ảnh hưởng. Nếu hai route giống hệt nhau thì ném `AmbiguousMatchException` lúc request, không phải lúc start.
-:::
+2. Lớp 3 short-circuit thì code sau next của lớp 1 có chạy không? Nếu lớp 3 throw thì sao?
+
+   ::: details Đáp án
+   Short-circuit: có, đường về bình thường. Throw: chỉ chạy nếu có một lớp giữa 1 và 3 đã catch; nếu không, nó bị bỏ qua. Xem [Exception và short-circuit](#_2-exception-va-short-circuit).
+   :::
+
+3. Vì sao HSTS gần như vô nghĩa cho API chỉ có server gọi?
+
+   ::: details Đáp án
+   HSTS là chỉ dẫn cho browser. HttpClient và các client server-to-server bỏ qua header này. Xem [HttpsRedirection và HSTS](#https-hsts).
+   :::
+
+4. Đảo CORS lên trước Routing, app có báo lỗi lúc start không?
+
+   ::: details Đáp án
+   Không. Policy theo endpoint bị lờ đi trong im lặng; chỉ thấy lỗi CORS ở console của browser. Xem [Hỏi đáp: đảo UseRouting và UseCors](#qa-pipeline-order).
+   :::
+
+5. Convention class inject DbContext vào constructor thì sao?
+
+   ::: details Đáp án
+   Instance sống cả đời app, giữ DbContext scoped là captive dependency. Development có scope validation nên báo lỗi; Production có thể lọt và một DbContext bị dùng chung giữa mọi request. Xem [Instance sống bao lâu](#middleware-lifetime).
+   :::
+
+6. Controller có GET /payouts/{id}, sau MapControllers bạn thêm MapGet("/payouts/new"). Request GET /payouts/new vào đâu?
+
+   ::: details Đáp án
+   `MapGet("/payouts/new")`: literal cụ thể hơn `{id}`, thứ tự đăng ký không ảnh hưởng. Nếu hai route giống hệt nhau thì ném `AmbiguousMatchException` lúc request, không phải lúc start. Xem [UseRouting và route table](#routing).
+   :::

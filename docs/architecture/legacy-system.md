@@ -10,7 +10,9 @@ Rất nhiều hệ thống .NET đang tạo doanh thu có cùng một hình dạ
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="lgInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="lgBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: hệ thống legacy nhiều host {#topic-map}
+
+**Bốn host (dashboard WebForms, Web API 2, endpoint nóng chỉ validate rồi xếp hàng, CLI chạy theo lịch) cùng trỏ vào một shared library lớn; thư viện đó nối SQL Server và MSMQ cục bộ, MSMQ đẩy việc sang các Windows Service.** Năm bẫy hay bị hỏi: lỗi là mất message, `BinaryFormatter`, queue cục bộ buộc web và worker cùng máy, mỗi queue xử lý một message một lúc, lỗi chỉ báo qua email. Hai hướng xử lý: gia cố tại chỗ khi vẫn ở .NET 4.8, rồi migrate từng thành phần bằng strangler và YARP.
 
 <div class="fig">
 <svg viewBox="0 0 720 400" role="img" aria-label="Bản đồ chủ đề. Hàng trên: bốn host là dashboard WebForms, API, tracking endpoint, scheduler CLI, cùng trỏ xuống một shared library lớn. Shared library nối SQL Server và MSMQ cục bộ; MSMQ đẩy sang các Windows Service. Bẫy đỏ: message mất khi lỗi, BinaryFormatter, queue cục bộ buộc web và worker cùng máy, mỗi queue xử lý tuần tự, lỗi chỉ báo qua email. Bên phải: gia cố tại chỗ, migrate từng thành phần.">
@@ -58,7 +60,15 @@ Rất nhiều hệ thống .NET đang tạo doanh thu có cùng một hình dạ
 <p class="fig-caption">Trái: hình dạng hệ thống, bẫy đỏ ở dưới. Phải: hai hướng xử lý, gia cố trước rồi migrate. Tự hỏi: vì sao một lỗi DB timeout trong worker có thể làm mất hẳn một giao dịch? Vì sao queue có đường dẫn <code>.\Private$</code> buộc web server và worker phải cùng máy?</p>
 </div>
 
-## 1. Vấn đề: một khối mà ai cũng phụ thuộc {#problem}
+::: details Câu hỏi thường gặp
+- What does a typical legacy .NET Framework multi-host system look like?
+- Hệ thống WebForms nhiều host thường có hình dạng thế nào?
+- What are the main risks in a legacy MSMQ-based system?
+- Điểm yếu lớn nhất của hệ thống legacy dùng MSMQ là gì?
+- Nên gia cố hay migrate hệ thống legacy trước?
+:::
+
+## 1. Vấn đề của hệ thống legacy: shared library mà mọi host phụ thuộc {#problem}
 
 **Mọi host (web, API, endpoint nóng, worker, CLI) dùng chung một shared library.** Đó là điểm mạnh lẫn điểm yếu lớn nhất, và hầu hết các mục sau suy ra từ nó:
 
@@ -68,9 +78,27 @@ Rất nhiều hệ thống .NET đang tạo doanh thu có cùng một hình dạ
 - Khó chuyển dần sang .NET mới, vì một dependency cũ (LINQ to SQL, MSMQ) kéo theo cả thư viện.
 - Thư viện thường phình ra chứa cả thứ không phải nghiệp vụ: template, layout engine, helper UI, bot, chatbot.
 
-## 2. Request đi qua những đâu {#request-flow}
+::: details Câu hỏi thường gặp
+- Why is a shared library used by every host a problem?
+- Shared library dùng chung cho mọi host có lợi và hại gì?
+- Why does a small change require redeploying every host?
+- Vì sao hệ thống legacy khó test và khó chuyển dần sang .NET mới?
+:::
 
-### Một trang dashboard {#dashboard}
+## 2. Request đi qua những đâu trong hệ thống legacy {#request-flow}
+
+**Mỗi loại host có một đường đi riêng: trang dashboard qua master page kiểm quyền, API qua controller theo role và phiên bản, endpoint nóng chỉ validate rồi xếp hàng, việc nền đi qua MSMQ tới Windows Service.**
+
+::: details Câu hỏi thường gặp
+- How does a request flow through a legacy WebForms system?
+- Request đi qua những tầng nào trong hệ thống WebForms nhiều host?
+- Where is authentication checked in a WebForms dashboard?
+- Việc nền trong hệ thống legacy chạy ở đâu?
+:::
+
+### Request vào một trang dashboard WebForms {#dashboard}
+
+**Request dashboard đi qua IIS, Global.asax, session module, rồi master page theo role kiểm đăng nhập và quyền trong `Page_Init`, trước khi code-behind của trang chạy.**
 
 ```text
 IIS
@@ -91,9 +119,26 @@ Ba điều cần nhớ khi đọc code kiểu này:
 2. Quyền là enum **bit flag**. Hàm kiểm tra nên ném lỗi khi nhận giá trị 0, vì gộp quyền bằng `&` thay vì `|` cho ra 0 và "không cần quyền gì" luôn đúng.
 3. Trang gần như không tách tầng: truy vấn, nghiệp vụ, hiển thị chung một code-behind hàng nghìn dòng. Nghiệp vụ dùng lại nằm trong lớp Handler. Đổi mật khẩu ở nơi khác làm token trong session lệch, nên phiên cũ tự mất hiệu lực: một thiết kế đáng giữ.
 
-### Một lời gọi API {#api}
+::: details Câu hỏi thường gặp
+- Where are login and permission checks done in a WebForms app?
+- Kiểm đăng nhập và quyền nằm ở master page thì trang nào hay bị sót?
+- Why should a bit-flag permission check throw on 0?
+- Quyền bit flag gộp bằng `&` thay vì `|` thì sao?
+- Code-behind WebForms thường tổ chức thế nào?
+:::
 
-Web API 2 với controller selector tự viết (chọn controller theo role và phiên bản), formatter JSON tự viết, exception filter tự viết, rồi gọi Handler trong shared library. **Mỗi phiên bản (v1, v1.1) và mỗi role có bộ controller và model riêng.** Thêm một field phải sửa nhiều chỗ, nhưng chính cách tách đó giữ hợp đồng cũ không đổi với khách bên ngoài; khi migrate phải giữ điều này (contract test).
+### Request vào Web API 2 theo role và phiên bản {#api}
+
+**Mỗi phiên bản (v1, v1.1) và mỗi role có bộ controller và model riêng.**
+
+Web API 2 với controller selector tự viết (chọn controller theo role và phiên bản), formatter JSON tự viết, exception filter tự viết, rồi gọi Handler trong shared library. Thêm một field phải sửa nhiều chỗ, nhưng chính cách tách đó giữ hợp đồng cũ không đổi với khách bên ngoài; khi migrate phải giữ điều này (contract test).
+
+::: details Câu hỏi thường gặp
+- How was API versioning handled in the legacy Web API 2?
+- API legacy tách phiên bản v1, v1.1 thế nào?
+- Why keep separate controllers per version when migrating?
+- Migrate API công khai thì giữ hợp đồng cũ bằng gì?
+:::
 
 ### Endpoint nóng: chỉ validate rồi xếp hàng {#hot-path}
 
@@ -101,7 +146,16 @@ Web API 2 với controller selector tự viết (chọn controller theo role và
 
 Queue cho luồng nóng được **chia theo khoá** (account id mod N chọn queue): vừa xử lý song song giữa các account, vừa giữ thứ tự trong một account. Webhook của nền tảng ngoài cũng vậy, kèm lợi ích cô lập tải: nền tảng đó bùng traffic thì không chặn việc khác.
 
-### Việc nền: service item {#background}
+::: details Câu hỏi thường gặp
+- How should a high-traffic tracking endpoint be designed?
+- Endpoint nóng (click, pixel, webhook) nên làm gì trong request?
+- Why partition queues by account id?
+- Chia queue theo khoá giúp gì cho thứ tự và song song?
+:::
+
+### Việc nền: service item qua MSMQ và Windows Service {#background}
+
+**Việc nền được đóng thành service item, serialize bằng BinaryFormatter, gửi vào MSMQ private queue của máy hiện tại, rồi Windows Service nhận và gọi `Process()`.**
 
 ```text
 Web / API / Worker
@@ -116,7 +170,16 @@ Web / API / Worker
 
 Mỗi service item là một class có `Process()`, `Type` (vào queue nào) và `Priority`: ghi giao dịch, gửi notification, đồng bộ CRM, tạo hoá đơn, đẩy dữ liệu sang kho hằng đêm. Console app theo lịch (Task Scheduler gọi với tham số như "process billing") chỉ đẩy item tương ứng vào queue; **lịch nằm ngoài code** nên không thấy trong repo.
 
-## 3. Thiết kế đáng giữ {#good-parts}
+::: details Câu hỏi thường gặp
+- How do background jobs work in the legacy system?
+- Service item là gì, chạy ở đâu?
+- Where is the job schedule defined in the legacy system?
+- Message quá lớn thì service item xử lý thế nào?
+:::
+
+## 3. Thiết kế đáng giữ khi migrate hệ thống legacy {#good-parts}
+
+**Hệ thống legacy có nhiều thiết kế đúng nên mang sang hệ thống mới: endpoint nóng chỉ xếp hàng, cô lập tải, claim-check, hash mật khẩu có version, API tách phiên bản.**
 
 Những điểm sau đúng và nên mang sang hệ thống mới:
 
@@ -130,9 +193,25 @@ Những điểm sau đúng và nên mang sang hệ thống mới:
 - Culture cố định ở entry point, tránh lỗi định dạng ngày và số theo máy.
 - Endpoint đọc cấu hình theo account có cache vài phút.
 
-## 4. Điểm yếu và cách chữa {#weak-parts}
+::: details Câu hỏi thường gặp
+- What parts of a legacy system are worth keeping?
+- Thiết kế nào của hệ thống cũ nên giữ khi migrate?
+- What is the claim-check pattern?
+- Hash mật khẩu có version là gì?
+:::
 
-### Hàng đợi không bền, lỗi là mất {#queue}
+## 4. Điểm yếu của hệ thống legacy và cách chữa {#weak-parts}
+
+**Các điểm yếu là rủi ro dữ liệu và vận hành: queue không bền làm mất message, `BinaryFormatter`, queue cục bộ xử lý tuần tự, lỗi chỉ báo qua email, và vài điểm nóng hiệu năng.**
+
+::: details Câu hỏi thường gặp
+- What are the weaknesses of a legacy MSMQ and WebForms system?
+- Hệ thống legacy có những điểm yếu kiến trúc nào?
+- Which weakness should be fixed first?
+- Điểm yếu nào gây mất dữ liệu?
+:::
+
+### Hàng đợi MSMQ không bền, lỗi là mất message {#queue}
 
 **MSMQ mặc định gửi message ở chế độ express: nằm trong bộ nhớ, mất khi dịch vụ MSMQ hoặc máy khởi động lại.** Chỉ khi đặt `Recoverable = true` (hoặc dùng queue transactional) message mới được ghi xuống đĩa. Phía nhận còn tệ hơn: `EndReceive` đã **lấy message khỏi queue** trước khi `Process()` chạy, nên `Process()` ném exception thì message không quay lại, chỉ còn email lỗi.
 
@@ -143,32 +222,72 @@ Hệ quả: một giao dịch hay một lần đồng bộ gặp lỗi tạm (DB
 3. Làm `Process()` idempotent, vì có retry là có thể chạy hai lần ([idempotent consumer](/architecture/messaging#idempotent-consumer)).
 4. Dài hạn: broker có sẵn retry và dead-letter ([mục migrate](#migrate)).
 
-### BinaryFormatter {#binaryformatter}
+::: details Câu hỏi thường gặp
+- Why can MSMQ lose messages?
+- Vì sao MSMQ mất message khi `Process()` ném exception?
+- What is MSMQ express mode?
+- Làm sao để message MSMQ quay lại queue khi xử lý lỗi?
+- How do you make an MSMQ consumer reliable?
+:::
+
+### BinaryFormatter: rủi ro deserialize và version {#binaryformatter}
 
 **<T>BinaryFormatter</T> đọc tên type từ chính payload rồi dựng object đó, nên payload độc có thể khiến deserialize chạy mã tuỳ ý.** Microsoft coi nó không an toàn với dữ liệu không tin cậy và đã loại khỏi .NET 9. Với queue nội bộ, bề mặt tấn công là bất kỳ tiến trình nào có quyền ghi vào queue. Thêm rủi ro version: đổi hình dạng class trong khi queue còn message cũ thì deserialize lỗi.
 
 Chữa: serialize DTO bằng JSON (thường Newtonsoft đã có sẵn) kèm trường `version`, siết quyền ghi queue chỉ cho tài khoản cần dùng. Đây là điều kiện bắt buộc trước khi lên .NET 9 trở lên.
 
-### Queue cục bộ và xử lý tuần tự {#local-queue}
+::: details Câu hỏi thường gặp
+- Why is BinaryFormatter dangerous?
+- BinaryFormatter nguy hiểm thế nào dù chỉ dùng cho queue nội bộ?
+- Is BinaryFormatter available in .NET 9?
+- Thay BinaryFormatter bằng gì?
+:::
+
+### Queue cục bộ MSMQ và xử lý tuần tự {#local-queue}
 
 **Đường dẫn `.\Private$\...` nghĩa là queue trên chính máy đó**, nên web server nào gửi thì gửi vào MSMQ của chính nó, và worker phải chạy cùng máy. Hệ quả: không nhân web server thành nhiều máy dùng chung một nhóm worker được, trừ khi máy nào cũng có đủ worker.
 
 Mỗi queue chỉ có một vòng nhận (xử lý xong mới `BeginReceive` tiếp), nên một item chậm (gọi API ngoài vài chục giây) chặn mọi item sau nó trong cùng queue. Giảm bằng nhiều queue theo loại, nhiều consumer song song cho queue đông, hoặc broker có concurrency và prefetch.
 
-### Quan sát hệ thống {#observability}
+::: details Câu hỏi thường gặp
+- Why does a local private MSMQ queue block scaling out web servers?
+- Queue `.\Private$` buộc web và worker cùng máy nghĩa là sao?
+- Why does one slow item block the whole queue?
+- Làm sao giảm việc một item chậm chặn cả queue?
+:::
+
+### Quan sát hệ thống legacy: lỗi chỉ báo qua email {#observability}
 
 **Lỗi chỉ đi qua email cho dev**, không có log có cấu trúc, metric hay tracing. Với ba tầng (web, queue, worker) và việc chạy bất đồng bộ, câu "item này vào queue chưa, xử lý chưa, lỗi gì" gần như không trả lời được. Chữa: log có cấu trúc (`ILogger` hoặc Serilog) kèm **correlation id đi theo item** từ request tới worker, đẩy vào nơi tìm được (Application Insights, Seq), thêm metric độ sâu queue và thời gian xử lý mỗi loại item ([Logging](/aspnet-core/logging)).
 
-### Điểm nóng hiệu năng và SQL thô {#hotspots}
+::: details Câu hỏi thường gặp
+- How do you add observability to a legacy queue-based system?
+- Làm sao biết item đã vào queue, đã xử lý hay lỗi?
+- Why is a correlation id needed from request to worker?
+- Lỗi chỉ báo qua email thì thiếu gì?
+:::
+
+### Điểm nóng hiệu năng và SQL thô trong code-behind {#hotspots}
+
+**Các điểm nóng hiệu năng là truy vấn DB lặp lại mỗi request, throttle đăng nhập trong `HashSet` tĩnh, và SQL thô ghép chuỗi cho điều kiện lọc động và hướng sắp xếp.**
 
 - Master page đọc bảng user **mỗi request** để so token: cache vài chục giây theo user id, hoặc đặt token vào cookie đã ký.
 - Endpoint nóng truy vấn DB mỗi request trong khi endpoint tương tự đã cache: áp cùng cách, vô hiệu khi đổi trạng thái.
 - Throttle đăng nhập trong `HashSet` tĩnh: mất khi restart, không dùng chung giữa nhiều tiến trình. Ổn với một máy, sai khi nhân bản.
 - SQL thô trong code-behind có tham số hoá, nhưng **điều kiện lọc động và hướng sắp xếp** hay được ghép chuỗi theo web control. Rà bằng phân tích tĩnh (tìm `ExecuteQuery(` với chuỗi được ghép), đưa truy vấn lặp lại vào một lớp riêng có test.
 
-## 5. Gia cố khi vẫn ở .NET Framework 4.8 {#prepare}
+::: details Câu hỏi thường gặp
+- What performance hotspots exist in the legacy dashboard?
+- Master page đọc DB mỗi request thì sửa thế nào?
+- Why is a static HashSet login throttle wrong when scaling out?
+- SQL thô trong code-behind có rủi ro gì?
+:::
+
+## 5. Gia cố hệ thống legacy khi vẫn ở .NET Framework 4.8 {#prepare}
 
 **Các việc sau không phụ thuộc quyết định migrate, và việc nào cũng làm migrate dễ hơn về sau:**
+
+Bảng dưới liệt kê từng việc gia cố, công cụ dùng và lợi ích của nó.
 
 | Việc | Công cụ | Lợi ích |
 |---|---|---|
@@ -184,29 +303,67 @@ Mỗi queue chỉ có một vòng nhận (xử lý xong mới `BeginReceive` ti�
 
 Tách shared library là bước **rẻ nhất mà giá trị nhất**: chỉ di chuyển file, nhưng mở đường cho mọi pha sau. Thiếu test là **rủi ro lớn nhất** của migrate: không có lưới thì không biết sau khi chuyển hành vi còn đúng không.
 
-## 6. Migrate: chọn gì cho từng thành phần {#migrate}
+::: details Câu hỏi thường gặp
+- What can you improve while still on .NET Framework 4.8?
+- Gia cố gì trước khi migrate khỏi .NET Framework?
+- What is the cheapest, most valuable first step before migrating?
+- Characterization test là gì, vì sao cần trước khi migrate?
+- Tách shared library giúp gì cho migrate?
+:::
+
+## 6. Migrate hệ thống legacy: chọn gì cho từng thành phần {#migrate}
 
 **.NET Framework 4.8 vẫn được hỗ trợ như một phần của Windows, nên không có hạn chót cứng.** Lý do thật để migrate: SDK mới (Azure, bot, AI) dần chỉ nhắm .NET hiện đại; `BinaryFormatter` bị loại từ .NET 9; Linux và container rẻ hơn; khó tuyển người; LINQ to SQL và WebForms không có tương lai. Đích nên chọn là **.NET 10 (LTS)**, phát hành 11/2025, hỗ trợ tới 11/2028; .NET 8 và .NET 9 cùng hết hỗ trợ ngày 10/11/2026 nên không chọn làm đích.
 
+::: details Câu hỏi thường gặp
+- Why migrate from .NET Framework 4.8 if it is still supported?
+- .NET Framework 4.8 còn được hỗ trợ, vậy lý do migrate là gì?
+- Which .NET version should be the migration target?
+- Nên migrate lên .NET 8, 9 hay 10?
+:::
+
+### Strangler fig với YARP cho hệ thống nhiều host {#strangler}
+
+**Migrate theo strangler fig, không viết lại một lần: app ASP.NET Core mới đứng trước với YARP, route đã chuyển xử lý ở app mới, route chưa chuyển proxy về app cũ.**
+
 Chiến lược là **strangler fig**, không viết lại một lần: app ASP.NET Core mới đứng trước với <T>YARP</T>, route đã chuyển xử lý ở app mới, route chưa chuyển proxy về app cũ, System.Web adapters chia session và auth trong giai đoạn chuyển tiếp. Chi tiết và hình: [Vì sao strangler fig](/dotnet/framework-vs-core#why-strangler), [chạy song song](/dotnet/framework-vs-core#side-by-side). ASP.NET Core không hỗ trợ mô hình WebForms, nên giao diện phải **viết lại**, không "convert" được.
 
-| Thành phần | Hiện tại | Chọn | Vì sao | Cân nhắc khác |
-|---|---|---|---|---|
-| Dữ liệu | LINQ to SQL | EF Core cho entity và CRUD; Dapper hoặc `FromSql` cho báo cáo nặng và SQL thô | EF Core là chuẩn, scaffold được từ DB có sẵn; SQL thô sẵn có chuyển sang Dapper ít phải viết lại | **linq2db**: API gần LINQ to SQL nhất, ít sửa query, nhưng hệ sinh thái nhỏ. Thử trên vài query thật ([LINQ to SQL lên EF Core](/data/linq-to-sql#migrate)) |
-| Giao diện | WebForms | Razor Pages, Blazor cho phần tương tác phức tạp | Một trang một URL, PageModel tương ứng code-behind; phần lớn trang là bảng, form, báo cáo | MVC tương đương. SPA (Vue, React) chỉ khi cần trải nghiệm mà server-rendered không đáp ứng |
-| API công khai | Web API 2 | ASP.NET Core controllers + Asp.Versioning | Giữ cấu trúc controller và hợp đồng v1, v1.1 | Minimal API nhẹ hơn nhưng đổi cách tổ chức |
-| Endpoint nóng | Trang aspx không giao diện | Minimal API | Ít UI, cần độ trễ thấp; ứng viên chuyển **sớm nhất** | Chạy cạnh app cũ qua YARP |
-| Hàng đợi | MSMQ + BinaryFormatter | Azure Service Bus (hoặc Storage Queue) + JSON | Có retry, dead-letter, concurrency, giám sát, không buộc web và worker cùng máy | Hangfire/Quartz (bền nhờ DB, không thêm hạ tầng), RabbitMQ, MassTransit/Wolverine ([Công cụ](/architecture/tooling)) |
-| Worker | Windows Service | Worker Service (`BackgroundService`), vẫn chạy được như Windows Service | Mô hình host chuẩn, test được, chạy được trong container | |
-| Lịch | Task Scheduler + CLI | Quartz.NET hoặc Hangfire | Lịch nằm trong code, có UI, có retry | Giữ Task Scheduler nếu đang ổn |
-| Xác thực | Tự viết + session SQL | Cookie authentication; hash cũ bọc thành `IPasswordHasher` | Giữ hash cũ nên user không phải đặt lại mật khẩu | ASP.NET Core Identity nếu cần tính năng của nó |
-| Phân quyền | Bit flag kiểm tay | Policy-based authorization, giữ enum quyền | Kiểm ở một chỗ thay vì rải trong trang ([Authorization](/aspnet-core/authorization)) | |
-| Cấu hình | `ConfigurationManager` | `IConfiguration` + Key Vault | Chuẩn mới, tách secret | |
-| Quan sát | Email lỗi | `ILogger` + OpenTelemetry | Trace xuyên request, queue, worker | |
-| Bot Teams | Bot Framework | Teams SDK hoặc M365 Agents SDK | Bot Framework hết hỗ trợ ([Teams](/integrations/interactive-notifications#teams-sdk)) | |
-| Chatbot | SDK trực tiếp, vòng lặp tự viết | `Microsoft.Extensions.AI` | Có sẵn vòng lặp tool, trần số vòng ([Thiết kế tool](/ai/llm-tools)) | |
+::: details Câu hỏi thường gặp
+- What is the strangler fig pattern?
+- Strangler fig với YARP hoạt động thế nào?
+- Can WebForms be converted to Razor Pages automatically?
+- System.Web adapters dùng để làm gì khi migrate?
+:::
 
-### Thứ tự các pha {#phases}
+### Chọn công nghệ đích cho từng thành phần {#component-choices}
+
+**Mỗi thành phần cũ có một đích được chọn kèm lý do; ưu tiên đích giữ được hợp đồng và dữ liệu cũ, endpoint nóng là ứng viên chuyển sớm nhất.**
+
+- **Dữ liệu** (hiện tại LINQ to SQL): chọn EF Core cho entity và CRUD; Dapper hoặc `FromSql` cho báo cáo nặng và SQL thô. Vì sao: EF Core là chuẩn, scaffold được từ DB có sẵn; SQL thô sẵn có chuyển sang Dapper ít phải viết lại. Cân nhắc khác: **linq2db**: API gần LINQ to SQL nhất, ít sửa query, nhưng hệ sinh thái nhỏ. Thử trên vài query thật ([LINQ to SQL lên EF Core](/data/linq-to-sql#migrate)).
+- **Giao diện** (hiện tại WebForms): chọn Razor Pages, Blazor cho phần tương tác phức tạp. Vì sao: một trang một URL, PageModel tương ứng code-behind; phần lớn trang là bảng, form, báo cáo. Cân nhắc khác: MVC tương đương. SPA (Vue, React) chỉ khi cần trải nghiệm mà server-rendered không đáp ứng.
+- **API công khai** (hiện tại Web API 2): chọn ASP.NET Core controllers + Asp.Versioning. Vì sao: giữ cấu trúc controller và hợp đồng v1, v1.1. Cân nhắc khác: Minimal API nhẹ hơn nhưng đổi cách tổ chức.
+- **Endpoint nóng** (hiện tại trang aspx không giao diện): chọn Minimal API. Vì sao: ít UI, cần độ trễ thấp; ứng viên chuyển **sớm nhất**. Cân nhắc khác: chạy cạnh app cũ qua YARP.
+- **Hàng đợi** (hiện tại MSMQ + BinaryFormatter): chọn Azure Service Bus (hoặc Storage Queue) + JSON. Vì sao: có retry, dead-letter, concurrency, giám sát, không buộc web và worker cùng máy. Cân nhắc khác: Hangfire/Quartz (bền nhờ DB, không thêm hạ tầng), RabbitMQ, MassTransit/Wolverine ([Công cụ](/architecture/tooling)).
+- **Worker** (hiện tại Windows Service): chọn Worker Service (`BackgroundService`), vẫn chạy được như Windows Service. Vì sao: mô hình host chuẩn, test được, chạy được trong container.
+- **Lịch** (hiện tại Task Scheduler + CLI): chọn Quartz.NET hoặc Hangfire. Vì sao: lịch nằm trong code, có UI, có retry. Cân nhắc khác: giữ Task Scheduler nếu đang ổn.
+- **Xác thực** (hiện tại tự viết + session SQL): chọn cookie authentication; hash cũ bọc thành `IPasswordHasher`. Vì sao: giữ hash cũ nên user không phải đặt lại mật khẩu. Cân nhắc khác: ASP.NET Core Identity nếu cần tính năng của nó.
+- **Phân quyền** (hiện tại bit flag kiểm tay): chọn policy-based authorization, giữ enum quyền. Vì sao: kiểm ở một chỗ thay vì rải trong trang ([Authorization](/aspnet-core/authorization)).
+- **Cấu hình** (hiện tại `ConfigurationManager`): chọn `IConfiguration` + Key Vault. Vì sao: chuẩn mới, tách secret.
+- **Quan sát** (hiện tại email lỗi): chọn `ILogger` + OpenTelemetry. Vì sao: trace xuyên request, queue, worker.
+- **Bot Teams** (hiện tại Bot Framework): chọn Teams SDK hoặc M365 Agents SDK. Vì sao: Bot Framework hết hỗ trợ ([Teams](/integrations/interactive-notifications#teams-sdk)).
+- **Chatbot** (hiện tại SDK trực tiếp, vòng lặp tự viết): chọn `Microsoft.Extensions.AI`. Vì sao: có sẵn vòng lặp tool, trần số vòng ([Thiết kế tool](/ai/llm-tools)).
+
+::: details Câu hỏi thường gặp
+- What would you migrate LINQ to SQL to?
+- Migrate MSMQ sang gì, vì sao?
+- WebForms nên chuyển sang Razor Pages, Blazor hay SPA?
+- Which component should move to ASP.NET Core first?
+- Windows Service chuyển sang gì trong .NET hiện đại?
+:::
+
+### Thứ tự các pha migrate {#phases}
+
+**Migrate đi theo bảy pha, từ chuẩn bị lưới an toàn qua thư viện, dữ liệu, cạnh biên, dashboard, việc nền, tới tắt app .NET Framework; mỗi pha có điều kiện "xong khi" rõ.**
 
 | Pha | Việc | Xong khi |
 |---|---|---|
@@ -220,7 +377,16 @@ Chiến lược là **strangler fig**, không viết lại một lần: app ASP.
 
 Pha 4 chiếm phần lớn công sức. Đừng ước lượng theo số dòng: lấy mẫu vài trang thuộc các cỡ khác nhau (nhỏ, vừa, lớn nhất), chuyển thử, đo thời gian thật, rồi nhân theo số trang mỗi cỡ.
 
-### Rủi ro chính {#risks}
+::: details Câu hỏi thường gặp
+- In what order would you migrate a legacy system?
+- Migrate hệ thống legacy theo thứ tự pha nào?
+- How do you estimate migrating WebForms pages?
+- Pha nào tốn công nhất khi migrate?
+:::
+
+### Rủi ro chính khi migrate và cách giảm {#risks}
+
+**Rủi ro chính của migrate là hành vi lệch giữa cũ và mới (LINQ, trang, hợp đồng API), mất message khi đổi queue, và hai hệ thống cùng ghi một dữ liệu.**
 
 | Rủi ro | Giảm bằng |
 |---|---|
@@ -230,7 +396,16 @@ Pha 4 chiếm phần lớn công sức. Đừng ước lượng theo số dòng:
 | Mất message khi đổi queue | Chạy song song, cắt dần theo loại item, công cụ chạy lại item lỗi |
 | Hai hệ thống cùng ghi một dữ liệu | Mỗi tính năng đúng một nơi sở hữu tại mỗi thời điểm, đổi chủ bằng cờ cấu hình |
 
-## 7. Lần theo một request khi debug {#trace-request}
+::: details Câu hỏi thường gặp
+- What are the main risks of migrating a legacy .NET system?
+- Rủi ro lớn nhất khi migrate là gì, giảm bằng cách nào?
+- How do you avoid dual writes during migration?
+- Làm sao đảm bảo API mới giữ đúng hợp đồng cũ?
+:::
+
+## 7. Lần theo một request trong hệ thống legacy khi debug {#trace-request}
+
+**Lần theo một request đi từ URL, qua `Page_Init` của master page, code-behind, Handler trong shared library, tới service item chạy ở tiến trình khác, lúc khác.**
 
 1. **Bắt đầu từ URL**: khu vực role nào, controller API nào (theo role và phiên bản), hay endpoint nóng nào.
 2. **Đọc `Page_Init` của master page** tương ứng: ai được vào, tài khoản nào được nạp, quyền nào.
@@ -238,6 +413,13 @@ Pha 4 chiếm phần lớn công sức. Đừng ước lượng theo số dòng:
 4. **Theo Handler** vào shared library để thấy nghiệp vụ thật.
 5. **Gặp `QueueServiceItem`**: mở class item, xem `Type` (queue nào), `Process()`, và nhớ nó chạy ở **tiến trình khác, lúc khác**.
 6. **Thấy mất dữ liệu**: kiểm email lỗi, queue còn message không, service có đang chạy không.
+
+::: details Câu hỏi thường gặp
+- How do you trace a request through a legacy WebForms system?
+- Debug một request trong hệ thống legacy bắt đầu từ đâu?
+- Where do you look when data goes missing?
+- Service item chạy ở đâu khi debug?
+:::
 
 ## Câu hỏi phỏng vấn {#interview}
 
@@ -261,6 +443,13 @@ Chọn theo **rủi ro dữ liệu** trước, công nghệ sau: queue không b�
 - Follow-up: "Message xử lý hai lần sau khi thêm retry?" [Idempotent consumer](/architecture/messaging#idempotent-consumer).
 :::
 
+::: details Câu hỏi thường gặp
+- What architectural weaknesses does your current system have?
+- Hệ thống hiện tại có điểm yếu kiến trúc nào, sửa gì trước?
+- How would you prioritise fixes in a legacy system?
+- Vì sao không migrate luôn mà còn sửa MSMQ?
+:::
+
 ### Migrate một hệ thống WebForms nhiều host lên .NET 10: bạn bắt đầu từ đâu? {#legacy-migration-start}
 
 ::: tip Trả lời nhanh
@@ -280,10 +469,43 @@ Gia cố và tạo lưới an toàn trước (test luồng tiền, tách shared 
 - Chọn .NET 8 làm đích: đã hết hỗ trợ 10/11/2026.
 :::
 
-## Tự kiểm tra {#self-check}
+::: details Câu hỏi thường gặp
+- How would you migrate a multi-host WebForms system to .NET 10?
+- Migrate WebForms lên .NET 10 bắt đầu từ đâu?
+- Which part do you move first when migrating?
+- Có tool convert WebForms sang Razor Pages không?
+:::
+
+## Tự kiểm tra: hệ thống legacy nhiều host {#self-check}
+
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
 1. Worker gọi `EndReceive` rồi `Process()`, `Process()` ném vì DB timeout. Message ở đâu sau đó? Hai thay đổi nào để nó còn đó?
+
+   ::: details Đáp án
+   Mất: `EndReceive` đã lấy message khỏi queue trước khi `Process()` chạy, chỉ còn email lỗi. Sửa: gửi với `Recoverable = true` vào queue transactional, và nhận cùng xử lý trong `MessageQueueTransaction` để lỗi thì rollback, message quay lại. Xem [Hàng đợi không bền](#queue).
+   :::
+
 2. Bạn muốn thêm web server thứ hai sau load balancer. Vì sao queue `.\Private$` làm việc này khó?
+
+   ::: details Đáp án
+   `.\Private$` là queue trên chính máy đó: web server nào gửi thì gửi vào MSMQ của nó, nên worker phải chạy cùng máy. Không dùng chung một nhóm worker được, trừ khi máy nào cũng có đủ worker. Xem [Queue cục bộ](#local-queue).
+   :::
+
 3. Vì sao `BinaryFormatter` vẫn nguy hiểm dù chỉ đọc message do chính code của mình gửi?
+
+   ::: details Đáp án
+   Nó dựng type theo tên đọc từ payload, nên bất kỳ tiến trình nào có quyền ghi vào queue đều có thể đưa payload độc vào và chạy mã tuỳ ý. Thêm rủi ro version khi đổi hình dạng class lúc queue còn message cũ. Xem [BinaryFormatter](#binaryformatter).
+   :::
+
 4. Hàm kiểm quyền bit flag nhận 0 thì trả `true`. Một dev viết `Permission.Read & Permission.Write`. Chuyện gì xảy ra?
+
+   ::: details Đáp án
+   `&` của hai flag khác nhau ra 0, nên "không cần quyền gì" luôn đúng và mọi user đều qua. Hàm kiểm tra nên ném lỗi khi nhận 0. Xem [Trang dashboard](#dashboard).
+   :::
+
 5. Vì sao endpoint nóng được chuyển sang ASP.NET Core trước dashboard?
+
+   ::: details Đáp án
+   Endpoint nóng ít UI, cần độ trễ thấp nên lợi ích hiệu năng rõ, và chạy cạnh app cũ qua YARP được. Dashboard WebForms phải viết lại từng trang vì không convert được, nên tốn công nhất. Xem [Chọn công nghệ đích](#component-choices) và [Thứ tự các pha](#phases).
+   :::

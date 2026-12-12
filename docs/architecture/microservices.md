@@ -8,7 +8,9 @@ title: "Microservices: khi nào tách, tách thế nào"
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="msInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="msAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker><marker id="msOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="msBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: microservices qua một đơn hàng {#topic-map}
+
+**Bản đồ đi theo một đơn hàng qua shop trong 7 bước: client gửi `POST /orders` qua API gateway (1), Order gọi sync Inventory và chờ trả lời (2), lưu đơn vào DB riêng (3), publish `OrderPlaced` lên message broker (4), trả `201 Created` cho client mà không chờ ai nữa (5), broker gửi Notification và Shipping mỗi bên một bản để làm sau (6), và Shipping gọi hãng vận chuyển bên ngoài với timeout, retry, circuit breaker (7).** Câu cần tự trả lời khi nhìn hình: vì sao ở bước 2 Order phải chờ còn ở bước 5 thì không, và vì sao bước 7 cần timeout, retry, circuit breaker.
 
 <div class="fig">
 <svg viewBox="0 0 800 404" role="img" aria-label="Một đơn hàng: client gửi POST /orders qua API gateway tới Order; Order gọi sync Inventory và chờ; lưu đơn vào DB riêng; publish OrderPlaced lên message broker; trả 201 cho client không chờ ai nữa; broker gửi Notification và Shipping mỗi bên một bản; Shipping gọi hãng vận chuyển bên ngoài với timeout, retry, circuit breaker">
@@ -38,15 +40,33 @@ title: "Microservices: khi nào tách, tách thế nào"
 
 Các chủ đề khác ở mục riêng: [ba nấc monolith, modular monolith, microservices](#evolution), [cascading failure](#cascading-failure), [strangler fig](#strangler-fig).
 
+::: details Câu hỏi thường gặp
+- What are microservices and what problem do they solve?
+- Microservices là gì, giải quyết vấn đề gì?
+- Walk me through how an order flows through a microservices system.
+- Một đơn hàng đi qua các service thế nào, chỗ nào sync, chỗ nào async?
+- Microservices đánh đổi những gì so với monolith?
+:::
+
 ## 1. Monolith lớn dần đau ở đâu, và khi nào nên tách {#when-to-use}
 
-Vì mọi phần của monolith nằm chung một process và một lần deploy, nên chúng chia chung mọi thứ: lịch release, tài nguyên, và rủi ro. Shop còn nhỏ thì đó là ưu điểm (một chỗ build, một chỗ debug). Shop lớn lên, 5 team cùng sửa một codebase, thì chính sự "chung" đó gây đau:
+**Vì mọi phần của monolith nằm chung một process và một lần deploy, nên chúng chia chung mọi thứ: lịch release, tài nguyên, và rủi ro.** Shop còn nhỏ thì đó là ưu điểm (một chỗ build, một chỗ debug). Shop lớn lên, 5 team cùng sửa một codebase, thì chính sự "chung" đó gây đau:
 
 - **Deploy chung nên lịch chung**: team Payment xong tính năng từ thứ Hai nhưng phải chờ team Shipping test xong mới release được, vì cả hai nằm trong cùng một bản build.
 - **Process chung nên scale chung**: dịp sale chỉ Order và Inventory bị dồn tải, nhưng muốn thêm sức thì phải chạy thêm instance của cả app.
 - **Process chung nên sập chung**: Notification rò memory làm process chết, khách cũng không đặt hàng được.
 
+::: details Câu hỏi thường gặp
+- What are the pain points of a large monolith?
+- Monolith lớn lên thì đau ở đâu?
+- When should you split a monolith into microservices?
+- Khi nào nên tách monolith?
+- Vì sao nhiều team sửa chung một monolith lại phải chờ nhau?
+:::
+
 ### Ba nấc: monolith, modular monolith, microservices {#evolution}
+
+**Ba nấc đi từ monolith (một deploy, một DB, code gọi chéo) qua modular monolith (vẫn một deploy nhưng module có ranh giới) tới microservices (deploy riêng, DB riêng), mỗi nấc chữa một cái đau của nấc trước.** Hình ghi rõ: nấc 0 đau vì team chờ nhau và 1 bug sập cả app; nấc 1 còn deploy chung, scale chung; nấc 2 trả giá bằng mạng, dữ liệu phân tán và giám sát.
 
 <div class="fig">
 <svg viewBox="0 0 760 256" role="img" aria-label="Ba nấc: monolith code gọi chéo, modular monolith có ranh giới module nhưng một deploy, microservices mỗi service deploy và DB riêng">
@@ -72,14 +92,31 @@ Vì mọi phần của monolith nằm chung một process và một lần deploy
 - **Modular monolith** (nấc 1): vẫn một deploy, nhưng mỗi module chỉ gọi module khác qua interface công khai và chỉ đụng bảng của mình. Phần lớn cái đau "sửa chỗ này vỡ chỗ kia" là do code dính nhau, không phải do deploy chung, nên nấc này chữa được nó với chi phí thấp. Nó cũng là bước chuẩn bị: ranh giới module rõ thì sau này tách ra thành service gần như theo đường kẻ sẵn.
 - **Microservices** (nấc 2): mỗi module thành một process riêng, deploy riêng, DB riêng. Thứ duy nhất nấc này thêm so với nấc 1 là **tách deploy và runtime**, và cái giá là mọi lời gọi giữa module thành lời gọi qua mạng.
 
+::: details Câu hỏi thường gặp
+- What is a modular monolith?
+- Modular monolith là gì, khác microservices ở đâu?
+- What does microservices add compared to a modular monolith?
+- Microservices thêm gì so với modular monolith, và cái giá là gì?
+:::
+
+### Lý do lên microservices: deploy độc lập là chính {#why-split}
+
 **Lý do chính để lên nấc 2 thường là deploy độc lập cho các team độc lập**: team Payment release lúc nào xong, không hẹn ai. Hai lợi ích còn lại là phụ:
 
 - **Scale riêng**: monolith cũng scale ngang được bằng cách chạy thêm instance; scale riêng chỉ đáng khi phần nóng ngốn tài nguyên khác hẳn phần còn lại.
 - **Cô lập lỗi**: chỉ đúng khi service **không gọi nhau theo chuỗi sync**. Order gọi sync Shipping, Shipping gọi sync hãng vận chuyển, thì hãng sập vẫn kéo đặt hàng sập theo, xem [Hãng sập 10 phút](#provider-down).
 
-### Khi nào không nên tách {#when-not}
+::: details Câu hỏi thường gặp
+- What is the main reason to move to microservices?
+- Lý do chính để tách microservices là gì?
+- Do microservices scale better than a monolith?
+- Microservices có cô lập lỗi thật không?
+- Scale riêng từng service khi nào mới đáng?
+:::
 
-Vì mỗi ranh giới service biến một method call thành một network call và một DB thành nhiều DB, nên microservices có một cái giá trả hằng ngày: lời gọi có thể chậm hoặc mất, không còn transaction chung giữa các service, và phải vận hành N lần deploy, log, alert, <T>distributed tracing</T>. Suy ra ba trường hợp không nên:
+### Khi nào không nên tách sang microservices {#when-not}
+
+**Vì mỗi ranh giới service biến một method call thành một network call và một DB thành nhiều DB, nên microservices có một cái giá trả hằng ngày: lời gọi có thể chậm hoặc mất, không còn transaction chung giữa các service, và phải vận hành N lần deploy, log, alert, <T>distributed tracing</T>.** Suy ra ba trường hợp không nên:
 
 - **Team nhỏ**: vài dev không có ai phải chờ ai, nên lợi ích chính không tồn tại, chỉ còn cái giá.
 - **Domain chưa rõ**: vẽ sai ranh giới trong monolith thì sửa là refactor trong một solution; vẽ sai giữa hai service thì sửa là đổi API, đổi event và chuyển data giữa hai DB.
@@ -87,9 +124,17 @@ Vì mỗi ranh giới service biến một method call thành một network call
 
 Hướng an toàn: bắt đầu bằng modular monolith, tách một module ra khi nó có lý do thật (team riêng cần release riêng, hoặc tải khác hẳn).
 
+::: details Câu hỏi thường gặp
+- When should you not use microservices?
+- Khi nào không nên dùng microservices?
+- What is the daily cost of microservices?
+- Team nhỏ có nên làm microservices không?
+- Domain chưa rõ thì nên bắt đầu bằng kiến trúc gì?
+:::
+
 ## 2. Chia ranh giới theo năng lực nghiệp vụ {#service-boundaries}
 
-Ranh giới đúng là ranh giới mà **một thay đổi nghiệp vụ chỉ phải sửa một service**. Vì mục tiêu là một team sửa và deploy mà không chờ ai, nên mọi cách kiểm bên dưới đều quy về câu này.
+**Ranh giới đúng là ranh giới mà một thay đổi nghiệp vụ chỉ phải sửa một service.** Vì mục tiêu là một team sửa và deploy mà không chờ ai, nên mọi cách kiểm bên dưới đều quy về câu này.
 
 <div class="fig">
 <svg viewBox="0 0 720 220" role="img" aria-label="Chia theo tầng: tính năng giao hàng nhanh chạm cả ba service. Chia theo nghiệp vụ: chỉ chạm Shipping">
@@ -107,9 +152,19 @@ Ranh giới đúng là ranh giới mà **một thay đổi nghiệp vụ chỉ p
 <p class="fig-caption">Cùng một tính năng. Chia theo tầng thì nó cắt ngang mọi service; chia theo nghiệp vụ thì nó nằm gọn trong một service.</p>
 </div>
 
-Chia theo tầng là **cắt ngang**: mỗi lát là một tầng (Controllers, Services, Repositories) của mọi tính năng, nên tính năng nào cũng chạm mọi lát. Chia theo nghiệp vụ là **cắt dọc**: mỗi lát chứa đủ API, logic, DB của một nghiệp vụ.
+Chia theo tầng là **cắt ngang**: mỗi lát là một tầng (Controllers, Services, Repositories) của mọi tính năng, nên tính năng nào cũng chạm mọi lát. Chia theo nghiệp vụ là **cắt dọc**: mỗi lát chứa đủ API, logic, DB của một nghiệp vụ. Ví dụ trong hình: tính năng phí giao hàng nhanh, chia theo tầng (UI service, Logic service, Data service) thì phải sửa cả 3 service, 3 team, deploy cùng lúc; chia theo nghiệp vụ (Order, Payment, Shipping, mỗi cái đủ API, logic, DB) thì chỉ sửa Shipping, 1 team, 1 deploy.
 
-### Bẫy của người quen monolith: chia theo bảng {#split-by-table}
+::: details Câu hỏi thường gặp
+- How do you define service boundaries?
+- Chia ranh giới service theo cái gì?
+- Why split by business capability instead of technical layer?
+- Vì sao không chia service theo tầng (UI, logic, data)?
+- Ranh giới service đúng trông thế nào?
+:::
+
+### Bẫy của người quen monolith: chia service theo bảng {#split-by-table}
+
+**Tách mỗi bảng chính thành một service là bẫy, vì một bảng thường gom dữ liệu của nhiều nghiệp vụ, mỗi nhóm cột đổi vì một lý do khác.**
 
 Monolith dùng chung một DB nên ta quen tách mỗi bảng chính thành một service: Product service, Customer service. Nhưng một bảng thường gom dữ liệu của nhiều nghiệp vụ, mỗi nhóm cột đổi vì một lý do khác:
 
@@ -129,11 +184,24 @@ flowchart LR
   class S1,S2,S3,S4 svc
 ```
 
+Với bảng `Products`: Name, Description, Images thuộc Catalog (team nội dung sửa); Price, Discount thuộc Pricing (team kinh doanh sửa); StockQty thuộc Inventory (kho cập nhật); Weight, Size thuộc Shipping (tính phí ship).
+
 "Product service" sẽ phải sửa mỗi khi đổi giá, nhập kho hay sửa mô tả: lại thành chỗ ai cũng phải chờ. Chia đúng thì **bảng bị xé ra**, mỗi service giữ phần cột của mình, nối bằng cùng `ProductId`.
+
+::: details Câu hỏi thường gặp
+- Should each entity like Customer or Product be its own service?
+- Mỗi bảng một service có đúng không?
+- Why is a Product service often a bad boundary?
+- Chia service theo bảng sai ở đâu?
+:::
 
 ### Cách tìm ranh giới: liệt kê thay đổi, không liệt kê bảng {#boundaries-howto}
 
+**Tìm ranh giới service bằng cách liệt kê các yêu cầu thay đổi, gom những việc hay bị chạm cùng nhau, rồi kiểm lại bằng một use case và cỡ team.** Mục này đi qua bước 1–2; bước 3–4 ở [Kiểm ranh giới](#boundaries-check).
+
 **Bước 1. Viết ra các yêu cầu thay đổi** đã gặp hoặc sắp gặp, và mỗi yêu cầu chạm vào việc gì:
+
+Bảng dưới gom sáu yêu cầu thay đổi vào bốn nhóm: Shipping, Payment, Pricing, Notification.
 
 | Yêu cầu thay đổi | Chạm vào | Nhóm |
 |---|---|---|
@@ -146,6 +214,18 @@ flowchart LR
 
 **Bước 2. Gom những việc hay bị chạm cùng nhau** thành nhóm (cột cuối): "phí ship" bị hai yêu cầu cùng chạm nên phí ship, vận đơn, cân nặng về chung Shipping. Kiểm bằng từ vựng: trong một nhóm, mỗi chữ chỉ có một nghĩa. Chữ "đơn" ở Shipping là kiện hàng có địa chỉ, ở Payment là khoản cần thu, nên đó là hai nhóm ([bounded context](/architecture/ddd#bounded-context)).
 
+::: details Câu hỏi thường gặp
+- How do you find service boundaries in practice?
+- Làm sao tìm ranh giới service trong thực tế?
+- What is a bounded context?
+- Gom nhóm theo yêu cầu thay đổi nghĩa là gì?
+- Kiểm ranh giới bằng từ vựng thế nào?
+:::
+
+### Kiểm ranh giới bằng use case và cỡ team {#boundaries-check}
+
+**Sau khi gom nhóm, đi thử một use case qua các nhóm để quyết định gộp hay không, rồi kiểm mỗi nhóm vừa cho một team sở hữu.**
+
 **Bước 3. Đi thử một use case** ("khách đặt hàng") qua các nhóm. Mỗi chỗ nhóm này cần nhóm kia, xếp vào một trong ba loại:
 
 - **Chỉ cần dữ liệu** (Shipping cần địa chỉ giao): không gộp. Nhận dữ liệu qua event hoặc giữ bản sao, xem [Cần dữ liệu của service khác](#cross-service-data). Đừng gộp vì "có liên quan": mọi thứ đều liên quan qua đơn hàng, gộp kiểu đó sẽ dây chuyền tới khi thành monolith.
@@ -156,9 +236,17 @@ flowchart LR
 
 Trong thực tế bước 1–2 thường là một buổi workshop với người nghiệp vụ (event storming: dán các sự kiện nghiệp vụ lên tường rồi gom nhóm). Ranh giới hiếm khi đúng lần đầu, nên vẽ trong [modular monolith](#evolution) trước: sai thì dời code giữa hai module, rẻ hơn nhiều so với dời giữa hai service đã có DB riêng.
 
+::: details Câu hỏi thường gặp
+- When should two services be merged?
+- Khi nào gộp hai nhóm thành một service?
+- How big should a microservice be?
+- Một service to cỡ nào là vừa?
+- Event storming là gì?
+:::
+
 ## 3. Mỗi service một database {#database-per-service}
 
-Vì bảng của một service là chi tiết bên trong của nó, nên service khác đọc thẳng bảng đó thì chi tiết bên trong thành hợp đồng công khai. Shipping `SELECT` thẳng từ bảng `Orders` thì team Order không đổi tên cột được nữa nếu không báo team Shipping, và hai bên phải hẹn deploy cùng lúc. Đó là **distributed monolith**: trả đủ giá của microservices (mạng, nhiều deploy) mà mất đúng lợi ích chính là deploy độc lập.
+**Vì bảng của một service là chi tiết bên trong của nó, nên service khác đọc thẳng bảng đó thì chi tiết bên trong thành hợp đồng công khai.** Shipping `SELECT` thẳng từ bảng `Orders` thì team Order không đổi tên cột được nữa nếu không báo team Shipping, và hai bên phải hẹn deploy cùng lúc. Đó là **distributed monolith**: trả đủ giá của microservices (mạng, nhiều deploy) mà mất đúng lợi ích chính là deploy độc lập.
 
 <div class="fig">
 <svg viewBox="0 0 720 190" role="img" aria-label="DB chung: Shipping đọc bảng Orders của Order. DB riêng: Shipping chỉ hỏi qua API hoặc nghe event">
@@ -176,10 +264,22 @@ Vì bảng của một service là chi tiết bên trong của nó, nên service
 <p class="fig-caption">Hợp đồng giữa hai service là API và event, không phải schema bảng.</p>
 </div>
 
+Hình so sánh: đọc chung bảng thì Order đổi cột `Orders` là Shipping vỡ; mỗi service giữ dữ liệu của mình thì Order đổi gì trong `Orders` cũng được, miễn API/event giữ nguyên.
+
 - **"DB riêng" là riêng quyền truy cập**, không bắt buộc riêng server: hai schema trên cùng một SQL Server, mỗi service chỉ có quyền vào schema của mình, vẫn đạt mục tiêu.
 - **Không có foreign key xuyên service**: `Shipments.OrderId` chỉ là một giá trị, DB không kiểm tra nó tồn tại bên Order. Tính đúng giữa các service do quy trình (API, event) giữ, không do constraint.
 
-### Cần dữ liệu của service khác thì làm sao {#cross-service-data}
+::: details Câu hỏi thường gặp
+- Why should each microservice have its own database?
+- Vì sao mỗi service một database?
+- What is a distributed monolith?
+- Distributed monolith là gì?
+- DB riêng có bắt buộc riêng server không?
+:::
+
+### Cần dữ liệu của service khác thì làm sao: ba cách lấy {#cross-service-data}
+
+**Khi một service cần dữ liệu của service khác có ba cách: hỏi chủ dữ liệu ngay lúc cần, giữ bản sao đọc tại chỗ nuôi bằng event, hoặc thiết kế quy trình để rule tự đúng; chúng khác nhau ở chỗ dữ liệu được lấy lúc nào.**
 
 Rule ví dụ: **Shipping chỉ tạo vận đơn cho đơn đã thanh toán**. Thông tin "đã thanh toán" thuộc Payment. Có ba cách, khác nhau ở chỗ dữ liệu được lấy **lúc nào**:
 
@@ -189,16 +289,42 @@ Rule ví dụ: **Shipping chỉ tạo vận đơn cho đơn đã thanh toán**. 
 
 Truy vấn xuyên service (danh sách đơn kèm trạng thái giao hàng) cũng theo hai hướng tương tự: một chỗ (gateway hoặc service đứng trước) gọi từng service rồi ghép kết quả, hoặc dựng một bảng chỉ để đọc, nuôi bằng event từ Order và Shipping. Không ai `JOIN` sang DB của service khác.
 
-## 4. Sync hay async: chỉ một câu hỏi {#sync-vs-async}
+::: details Câu hỏi thường gặp
+- How do you query data across microservices?
+- Query xuyên service thế nào khi không JOIN được?
+- How does a service get data owned by another service?
+- Service cần dữ liệu của service khác thì lấy bằng cách nào?
+- Eventual consistency là gì, khi nào chấp nhận được?
+:::
 
-### Người gọi có cần câu trả lời để làm tiếp không? {#sync-question}
+## 4. Sync hay async giữa các service: chỉ một câu hỏi {#sync-vs-async}
 
-Đó là câu hỏi duy nhất. **Cần** thì gọi sync (HTTP, gRPC) và chờ. **Không cần** thì gửi message rồi đi tiếp. Giống **gọi điện và gửi email**: gọi điện khi phải có câu trả lời mới làm tiếp được, nhưng người kia phải nghe máy ngay lúc đó; gửi email khi chỉ cần báo, người kia đọc lúc rảnh, còn mình làm việc khác.
+**Chọn gọi sync hay gửi message giữa các service quy về một câu hỏi: người gọi có cần câu trả lời để làm tiếp không.** Khác biệt giữa hai cách lộ ra khi có sự cố, và qua mạng câu hỏi này nặng hơn trong monolith.
+
+::: details Câu hỏi thường gặp
+- Should services communicate synchronously or asynchronously?
+- Giữa các service nên gọi sync hay async?
+- When do you use messaging instead of HTTP calls?
+- Khi nào dùng message thay cho gọi HTTP?
+:::
+
+### Sync hay async: người gọi có cần câu trả lời để làm tiếp không? {#sync-question}
+
+**Người gọi cần câu trả lời để làm tiếp thì gọi sync (HTTP, gRPC) và chờ; không cần thì gửi message rồi đi tiếp.** Đó là câu hỏi duy nhất. Giống **gọi điện và gửi email**: gọi điện khi phải có câu trả lời mới làm tiếp được, nhưng người kia phải nghe máy ngay lúc đó; gửi email khi chỉ cần báo, người kia đọc lúc rảnh, còn mình làm việc khác.
 
 - **Sync**: khách mở trang đơn hàng thì trang cần trạng thái hiện tại mới hiển thị được. Lúc checkout, Order cần Inventory trả lời giá và số lượng còn **trước khi** xác nhận đơn. Không có câu trả lời thì không có gì để làm tiếp.
 - **Async**: đơn đã xác nhận, Order publish `OrderPlaced`. Inventory trừ kho, Shipping tạo vận đơn, Notification gửi email, mỗi bên làm khi nó làm được. Order không cần kết quả của bên nào để trả lời khách "đã nhận đơn", nên không chờ.
 
-### Hãng vận chuyển sập 10 phút {#provider-down}
+::: details Câu hỏi thường gặp
+- How do you decide between sync and async communication?
+- Dựa vào đâu để chọn sync hay async?
+- Give an example of a sync call and an async event in an order flow.
+- Ví dụ chỗ nào gọi sync, chỗ nào publish event trong luồng đặt hàng?
+:::
+
+### Hãng vận chuyển sập 10 phút: sync và message khác nhau thế nào {#provider-down}
+
+**Khi hãng vận chuyển sập 10 phút, Order gọi sync Shipping làm lỗi chạy ngược về tới khách và không ai tự làm lại, còn Order publish `OrderPlaced` thì khách được trả lời ngay và vận đơn xong sau 10 phút.**
 
 Hai thiết kế chỉ khác nhau thật khi có sự cố. Cho hãng vận chuyển bên ngoài sập 10 phút, rồi đọc hai sơ đồ dưới từ trên xuống (trục dọc là thời gian), nhìn xem lỗi của hãng dừng lại ở đâu.
 
@@ -249,28 +375,75 @@ sequenceDiagram
 
 Khách được trả lời ngay; message nằm chờ, vận đơn xong sau 10 phút mà không ai thấy lỗi. Inventory và Notification cũng nhận `OrderPlaced` và chạy bình thường suốt 10 phút đó.
 
+::: details Câu hỏi thường gặp
+- What happens when a downstream provider goes down with sync calls versus a queue?
+- Hãng bên ngoài sập thì gọi sync và dùng queue khác nhau thế nào?
+- How does a message queue help when a dependency is down?
+- Queue giúp gì khi service phía sau sập?
+:::
+
+### Hai điều kiện để queue chịu được sự cố {#queue-conditions}
+
+**Queue chỉ chịu được sự cố khi Shipping không xác nhận xong message lúc gọi hãng lỗi và thử lại có delay, và khi lời hứa với khách đổi thành "đã nhận đơn".**
+
 Ở A, Order có thể bắt lỗi rồi tự lưu đơn lại để thử sau, nhưng như vậy là đang tự viết lại một cái queue. B làm việc đó có sẵn, với hai điều kiện:
 
 - **Shipping không được xác nhận xong message khi gọi hãng lỗi**, và phải **thử lại có delay**. Với Azure Service Bus, receive mode mặc định của SDK là PeekLock: message chỉ bị xoá khi consumer gọi complete, xem [Peek-lock](/architecture/messaging#peek-lock). Nhưng nếu thử lại ngay lập tức thì 10 lần (MaxDeliveryCount mặc định là 10) có thể hết trong vài giây, message vào [dead-letter queue](/architecture/messaging#dead-letter) trước khi hãng sống lại.
 - **Lời hứa với khách đổi đi**: B nói "đã nhận đơn", không nói "đã có vận đơn". Nếu hãng không bao giờ sống lại thì phải có bước bù (huỷ đơn, hoàn tiền), xem [Saga](/architecture/messaging#saga).
 
-### Vì sao qua mạng câu hỏi này nặng hơn trong monolith {#network-call}
+::: details Câu hỏi thường gặp
+- Does using a message queue guarantee no work is lost?
+- Dùng queue thì có bao giờ mất việc không?
+- Why do retries need a delay with Azure Service Bus?
+- Vì sao retry ngay lập tức làm message vào dead-letter queue?
+- PeekLock là gì?
+:::
+
+### Vì sao qua mạng câu hỏi sync hay async nặng hơn trong monolith {#network-call}
+
+**Qua mạng, mỗi lời gọi sync cộng thêm độ trễ và nhân thêm xác suất lỗi vào người gọi, còn method call trong monolith thì bên kia chắc chắn có mặt.**
 
 Trong monolith, Order gọi `shipping.CreateLabel()` là một method call trong cùng process: process còn sống thì bên kia chắc chắn có mặt, gọi mất vài nanosecond, lỗi thì thành exception. Vì vậy chọn sync hay không gần như không quan trọng. Qua mạng thì bên kia có thể chết, chậm, hoặc đã làm xong mà response bị mất giữa đường (timeout: không biết bên kia đã làm chưa, xem [Timeout](/aspnet-core/rest-api#timeout)). Nên mỗi lời gọi sync **cộng thêm độ trễ và nhân thêm xác suất lỗi** vào người gọi: chuỗi 3 service, mỗi cái sống 99,9% thời gian, thì cả chuỗi chỉ còn khoảng 99,7% (0,999³). Message cắt chuỗi đó: lúc publish, Order chỉ cần broker sống.
 
-### Messaging cho thêm gì, và giá phải trả {#messaging-benefits}
+::: details Câu hỏi thường gặp
+- Why is a network call different from a method call?
+- Gọi qua mạng khác method call trong process ở đâu?
+- How does a chain of synchronous calls affect availability?
+- Chuỗi 3 service gọi sync thì độ sẵn sàng còn bao nhiêu?
+:::
+
+### Messaging giữa các service cho thêm gì, và giá phải trả {#messaging-benefits}
+
+**Messaging cho một event nhiều người nghe mà người gửi không biết, và để queue hấp thụ tải đột biến; giá phải trả là eventual consistency, message có thể tới hơn một lần, cần Outbox và debug khó hơn.**
 
 - **Một event, nhiều người nghe mà người gửi không biết**: thêm service tích điểm nghe `OrderPlaced` mà không sửa một dòng nào trong Order. Order chỉ biết "đơn đã đặt", không biết ai quan tâm, nên <T>coupling</T> giữa các service thấp.
 - **Queue hấp thụ tải đột biến**: giờ mở sale có 5.000 đơn mỗi phút, Shipping xử lý được 500 mỗi phút. Queue dài ra rồi rút dần; Shipping làm theo sức mình, không bị đè chết.
 - **Giá phải trả**: dữ liệu giữa các service chỉ khớp sau một lúc (eventual consistency); message có thể tới hơn một lần ([at-least-once](/architecture/messaging#at-least-once)) nên consumer phải [idempotent](/architecture/messaging#idempotent-consumer); lưu đơn và publish event phải cùng thành công hoặc cùng thất bại ([Outbox](/architecture/messaging#outbox)); và debug khó hơn vì một việc chạy qua nhiều process ở nhiều thời điểm.
 
-### REST hay gRPC {#rest-vs-grpc}
+::: details Câu hỏi thường gặp
+- What are the benefits and costs of messaging between services?
+- Messaging được gì và mất gì?
+- Why must message consumers be idempotent?
+- Vì sao consumer phải idempotent?
+- Outbox pattern giải quyết gì?
+:::
+
+### REST hay gRPC cho gọi sync giữa các service {#rest-vs-grpc}
+
+**REST và gRPC đều là gọi sync, nên chọn cái nào không thay đổi câu hỏi có cần chờ hay không; gRPC hợp gọi nội bộ, REST hợp API cho client bên ngoài.**
 
 Cả hai đều là gọi sync, tức vẫn là gọi điện; chọn cái nào không thay đổi câu trả lời ở trên. <T>REST</T> (JSON qua HTTP) thì ai cũng gọi được: browser, đối tác, `curl`. <T>gRPC</T> gửi dữ liệu nhị phân (Protobuf) qua HTTP/2, viết contract trước trong file `.proto` rồi sinh code client và server, nên nhanh, gọn và chặt kiểu; hợp với gọi nội bộ giữa các service. Browser không gọi thẳng gRPC được (phải qua gRPC-Web), nên API cho client bên ngoài thường vẫn là REST.
 
+::: details Câu hỏi thường gặp
+- REST vs gRPC: when do you use which?
+- REST và gRPC khác nhau thế nào, dùng khi nào?
+- Does gRPC solve the problems of synchronous chains?
+- Browser có gọi thẳng gRPC được không?
+:::
+
 ## 5. Cascading failure: một service chậm kéo sập service khác {#cascading-failure}
 
-Vì service **chậm** vẫn nhận request và giữ kết nối, nên người gọi không thấy lỗi ngay mà ngồi chờ. Mỗi request đang chờ giữ một phần tài nguyên của người gọi; traffic vẫn vào đều nên tài nguyên cạn dần, và đến lúc endpoint không liên quan cũng phải xếp hàng. Service **chết hẳn** lại ít hại hơn: kết nối bị từ chối ngay, người gọi nhận lỗi trong vài mili giây.
+**Vì service chậm vẫn nhận request và giữ kết nối, nên người gọi không thấy lỗi ngay mà ngồi chờ.** Mỗi request đang chờ giữ một phần tài nguyên của người gọi; traffic vẫn vào đều nên tài nguyên cạn dần, và đến lúc endpoint không liên quan cũng phải xếp hàng. Service **chết hẳn** lại ít hại hơn: kết nối bị từ chối ngay, người gọi nhận lỗi trong vài mili giây.
 
 <div class="fig">
 <svg viewBox="0 0 720 236" role="img" aria-label="Inventory chậm 30 giây, request của Order chờ chồng chất, endpoint xem đơn không gọi Inventory cũng chậm theo">
@@ -289,6 +462,19 @@ Vì service **chậm** vẫn nhận request và giữ kết nối, nên người
 <p class="fig-caption">Inventory không trả lỗi nên Order không biết để dừng. Request chờ chồng lên nhau cho tới khi tài nguyên dùng chung của Order cạn.</p>
 </div>
 
+Hình: Inventory chậm 30 giây nhưng chưa chết; request `POST /orders` (checkout, gọi Inventory) chờ chồng chất, mỗi cái giữ tài nguyên của Order, nên cả `GET /orders/42` không gọi Inventory cũng chậm, và client của Order cũng chờ theo, chậm lan ngược lên trên.
+
+::: details Câu hỏi thường gặp
+- What is a cascading failure?
+- Cascading failure là gì?
+- Why is a slow service worse than a dead one?
+- Vì sao service chậm nguy hiểm hơn service chết hẳn?
+:::
+
+### Cách chữa cascading failure: timeout, retry, circuit breaker {#cascading-fixes}
+
+**Mỗi cách chữa cắt một khâu của chuỗi chờ: timeout, retry với backoff, circuit breaker, hoặc chuyển sang messaging khi không cần câu trả lời.**
+
 "Tài nguyên" ở đây cụ thể là gì phụ thuộc code. Code gọi blocking (`.Result`, `.Wait()`) thì mỗi request giữ hẳn một thread, nhanh chóng thành <T>thread pool starvation</T> và mọi endpoint chậm, xem [Async/await giải quyết gì](/runtime/async#why-async). Code async đúng thì thread được trả lại trong lúc chờ, nhưng request vẫn giữ memory, kết nối, và DB connection nếu đang mở transaction quanh lời gọi; client của Order cũng treo theo. Cách chữa, mỗi cách cắt một khâu:
 
 - **Timeout**: không chờ vô hạn. `HttpClient` mặc định chờ 100 giây, quá dài cho gọi nội bộ.
@@ -304,17 +490,41 @@ builder.Services.AddHttpClient<InventoryClient>(c => c.BaseAddress = new Uri("ht
 
 Xem [pipeline và giá trị mặc định của standard handler](/architecture/resilience#pipeline) và [điều kiện retry POST chuyển tiền](/architecture/resilience#retry).
 
+::: details Câu hỏi thường gặp
+- How do you prevent one slow service from taking down others?
+- Làm sao để một service chậm không kéo sập service khác?
+- What is a circuit breaker?
+- Circuit breaker hoạt động thế nào?
+- AddStandardResilienceHandler gắn sẵn những gì?
+:::
+
 ## 6. API gateway và service discovery {#api-gateway}
 
-Vì client không nên biết shop có bao nhiêu service và mỗi cái ở địa chỉ nào, nên đặt **một cửa vào duy nhất**: <T>API gateway</T>. Nó nhận mọi request từ ngoài và làm các việc chung một lần: **routing** (`/orders/*` sang Order, `/shipments/*` sang Shipping), **xác thực** token, <T>rate limiting</T>. Tách hay gộp service phía sau thì chỉ sửa bảng route ở gateway, client không đổi. Ví dụ: <T>YARP</T> (thư viện <T>reverse proxy</T> của Microsoft, tự host trong một app ASP.NET Core) hoặc Azure API Management (<T>APIM</T>, dịch vụ có sẵn trên Azure). Bẫy: không đặt logic nghiệp vụ vào gateway, nếu không nó thành một monolith mới mà mọi team phải sửa chung.
+**Vì client không nên biết shop có bao nhiêu service và mỗi cái ở địa chỉ nào, nên đặt một cửa vào duy nhất: <T>API gateway</T>.** Nó nhận mọi request từ ngoài và làm các việc chung một lần: **routing** (`/orders/*` sang Order, `/shipments/*` sang Shipping), **xác thực** token, <T>rate limiting</T>. Tách hay gộp service phía sau thì chỉ sửa bảng route ở gateway, client không đổi. Ví dụ: <T>YARP</T> (thư viện <T>reverse proxy</T> của Microsoft, tự host trong một app ASP.NET Core) hoặc Azure API Management (<T>APIM</T>, dịch vụ có sẵn trên Azure). Bẫy: không đặt logic nghiệp vụ vào gateway, nếu không nó thành một monolith mới mà mọi team phải sửa chung.
 
-**Service discovery**: vì instance của service sinh ra, chết đi và đổi IP liên tục (scale, deploy lại), nên không gọi bằng IP mà gọi **bằng tên**, và một thành phần khác tra tên ra địa chỉ hiện tại. Trên <T>Kubernetes</T> việc này có sẵn: tạo một <T k="k8s service">Service</T> tên `inventory` thì DNS trong cluster phân giải `http://inventory` (cùng namespace) hoặc `inventory.<namespace>.svc.cluster.local` ra một IP ổn định, chia request cho các pod đang sống phía sau. Đó là lý do đoạn code ở mục 5 chỉ cần `http://inventory`.
+::: details Câu hỏi thường gặp
+- What is an API gateway and why use one?
+- API gateway là gì, dùng để làm gì?
+- What should not go into an API gateway?
+- YARP và Azure API Management khác nhau thế nào?
+:::
+
+### Service discovery: gọi service bằng tên, không bằng IP {#service-discovery}
+
+**Service discovery: vì instance của service sinh ra, chết đi và đổi IP liên tục (scale, deploy lại), nên không gọi bằng IP mà gọi bằng tên, và một thành phần khác tra tên ra địa chỉ hiện tại.** Trên <T>Kubernetes</T> việc này có sẵn: tạo một <T k="k8s service">Service</T> tên `inventory` thì DNS trong cluster phân giải `http://inventory` (cùng namespace) hoặc `inventory.<namespace>.svc.cluster.local` ra một IP ổn định, chia request cho các pod đang sống phía sau. Đó là lý do đoạn code ở mục 5 chỉ cần `http://inventory`.
 
 Công cụ cho gateway, resilience, tracing, chạy cả hệ thống ở máy dev: [Công cụ](/architecture/tooling#dotnet-tooling).
 
+::: details Câu hỏi thường gặp
+- What is service discovery?
+- Service discovery là gì?
+- How does service discovery work in Kubernetes?
+- Trên Kubernetes gọi service khác bằng tên thế nào?
+:::
+
 ## 7. Strangler fig: tách monolith từng phần {#strangler-fig}
 
-Vì rủi ro của một lần release tỉ lệ với lượng thay đổi chưa từng chạy trên production, nên tách monolith theo <T>strangler fig</T>: đặt một proxy hoặc gateway trước monolith, mỗi lần dựng **một** năng lực thành service mới rồi chuyển route của nó sang; phần còn lại vẫn đi vào monolith. Lát nào lỗi thì trả riêng route đó về monolith. <T>Big-bang</T> (viết lại toàn bộ, một ngày chuyển) dồn mọi rủi ro vào ngày đó, hàng tháng không giao được gì, và trong lúc chờ monolith vẫn phải sửa ở cả hai nơi.
+**Vì rủi ro của một lần release tỉ lệ với lượng thay đổi chưa từng chạy trên production, nên tách monolith theo <T>strangler fig</T>: đặt một proxy hoặc gateway trước monolith, mỗi lần dựng một năng lực thành service mới rồi chuyển route của nó sang; phần còn lại vẫn đi vào monolith.** Lát nào lỗi thì trả riêng route đó về monolith. <T>Big-bang</T> (viết lại toàn bộ, một ngày chuyển) dồn mọi rủi ro vào ngày đó, hàng tháng không giao được gì, và trong lúc chờ monolith vẫn phải sửa ở cả hai nơi.
 
 Nhìn vào proxy: nó là chỗ duy nhất quyết định request đi đâu, nên chuyển một route sang service mới (hoặc trả về monolith khi lỗi) chỉ là đổi một dòng cấu hình, khách không biết gì.
 
@@ -329,9 +539,19 @@ flowchart LR
   class M old
 ```
 
+Trong sơ đồ, proxy đưa `/notifications` (đã tách) sang Notification service có DB riêng, mọi route khác vẫn vào phần chưa tách của monolith.
+
+::: details Câu hỏi thường gặp
+- What is the strangler fig pattern?
+- Strangler fig là gì?
+- Why not rewrite the whole system in one big bang?
+- Vì sao không nên viết lại toàn bộ rồi chuyển một lần?
+- Proxy đóng vai trò gì khi tách monolith?
+:::
+
 ### Bước trước khi tách: modular hoá ngay trong monolith {#modularize-first}
 
-Vì tách service thực chất là dời một ranh giới đã có ra ngoài mạng, nên ranh giới phải có trước, trong lúc sửa còn rẻ. Làm từng module một, app vẫn chạy và release bình thường:
+**Vì tách service thực chất là dời một ranh giới đã có ra ngoài mạng, nên ranh giới phải có trước, trong lúc sửa còn rẻ.** Làm từng module một, app vẫn chạy và release bình thường:
 
 1. **Gom code theo nghiệp vụ**: mỗi module một folder hoặc project (Catalog, Ordering, Shipping), bỏ kiểu một thư mục Services chung cho mọi thứ.
 2. **Chỉ gọi nhau qua interface công khai** của module; class bên trong để `internal`.
@@ -342,13 +562,40 @@ Hình và code mẫu của cổng `.Contracts`: [Modular monolith](/architecture
 
 Xong bước 3 của một module thì module đó tách ra service gần như chỉ là đổi lời gọi interface thành lời gọi HTTP hoặc message.
 
+::: details Câu hỏi thường gặp
+- How do you prepare a monolith before extracting services?
+- Cần làm gì trong monolith trước khi tách service?
+- How do you enforce module boundaries in a monolith?
+- Giữ ranh giới module bằng test kiến trúc thế nào?
+:::
+
+### Tách thẳng cả app không qua modular monolith thì sao {#skip-modularize}
+
+**Tách thẳng cả app thành microservices thì ranh giới được vẽ lần đầu ngay trên mạng và dễ thành distributed monolith; ngoại lệ là một phần vốn đã ít dính như Notification.**
+
 **Bỏ qua bước này, tách thẳng cả app thành microservices thì sao?** Ranh giới được vẽ lần đầu ngay trên mạng. Code còn dính nhau nên service phải gọi nhau liên tục, còn chung DB, và phải deploy cùng nhau: đó là [distributed monolith](#database-per-service), trả mọi cái giá của microservices mà không có deploy độc lập. Vẽ sai thì sửa bằng đổi API và chuyển data giữa hai DB, thay vì dời code giữa hai folder. Ngoại lệ: một phần **vốn đã ít dính** (vd Notification chỉ nghe event) thì tách thẳng bằng strangler được, vì chỉ cần ranh giới của đúng lát đó sạch, không cần cả app.
 
-### Chọn lát đầu {#first-slice}
+::: details Câu hỏi thường gặp
+- Can you skip the modular monolith and go straight to microservices?
+- Bỏ qua modular monolith, tách thẳng microservices được không?
+- Why does splitting too early lead to a distributed monolith?
+- Khi nào được tách thẳng một phần bằng strangler?
+:::
+
+### Chọn lát đầu khi tách monolith {#first-slice}
+
+**Lát đầu nên là thứ ít phụ thuộc và có lý do tách rõ, vd Notification; phần khó nhất thường là dữ liệu.**
 
 Với shop: lát đầu nên là thứ **ít phụ thuộc và có lý do tách rõ**, vd Notification (chỉ nghe event, không ai chờ kết quả của nó). Thường phần khó nhất là **dữ liệu**: service mới phải sở hữu bảng của nó, nên các chỗ trong monolith đang đọc thẳng bảng đó phải chuyển sang gọi API hoặc nghe event trước khi tách được.
 
 Cơ chế chạy song song, proxy bằng YARP và cutover DB đã có chi tiết ở [Migrate .NET Framework: vì sao strangler fig](/dotnet/framework-vs-core#why-strangler) và [Migrate một app .NET Framework](/dotnet/framework-vs-core#migration-strategy); cùng nguyên lý, chỉ khác đích đến là nhiều service thay vì một app mới.
+
+::: details Câu hỏi thường gặp
+- Which service should you extract first from a monolith?
+- Nên tách service nào trước?
+- What is the hardest part of extracting a service?
+- Vì sao dữ liệu là phần khó nhất khi tách?
+:::
 
 ## Câu hỏi phỏng vấn {#interview}
 
@@ -372,6 +619,13 @@ Chỉ một phần: monolith cũng chạy nhiều instance được. Scale riên
 Chỉ khi chúng không gọi nhau theo chuỗi sync. Xem [Hãng sập 10 phút](#provider-down).
 :::
 
+::: details Câu hỏi thường gặp
+- When should you use microservices, and when not?
+- Khi nào nên và không nên dùng microservices?
+- Are microservices worth it for a small team?
+- Microservices có giúp scale tốt hơn không?
+:::
+
 ### Chia ranh giới service thế nào? {#define-boundaries}
 
 ::: tip Trả lời nhanh
@@ -386,6 +640,13 @@ I split by business capability, not by technical layer. A feature usually cuts t
 **"Mỗi entity (Customer, Product, Order) một service?"**
 
 Thường là sai: một bảng chứa dữ liệu của nhiều nghiệp vụ, và một use case cần nhiều entity nên service phải gọi nhau liên tục. Xem [bẫy chia theo bảng](#split-by-table).
+:::
+
+::: details Câu hỏi thường gặp
+- How would you split a system into services?
+- Chia ranh giới service thế nào?
+- What is a sign of a wrong service boundary?
+- Mỗi entity một service có ổn không?
 :::
 
 ### Vì sao mỗi service một database? Query xuyên service thế nào? <Badge type="warning" text="hay bị hỏi" /> {#db-per-service-q}
@@ -408,6 +669,13 @@ Không có. `OrderId` bên Shipping chỉ là một giá trị; tính đúng do 
 Hỏi lại nghiệp vụ: bản sao trễ vài giây có làm sai điều gì quan trọng không. Nếu không chấp nhận được thì gọi API của chủ dữ liệu, hoặc hai thứ đó vốn nên ở cùng một service.
 :::
 
+::: details Câu hỏi thường gặp
+- Why database per service, and how do you query across services?
+- Vì sao mỗi service một database?
+- How do you handle foreign keys across services?
+- Query xuyên service thế nào?
+:::
+
 ### Giữa các service, gọi sync hay gửi message? Cho ví dụ. <Badge type="warning" text="gần như chắc chắn bị hỏi" /> {#sync-async-q}
 
 ::: tip Trả lời nhanh
@@ -428,6 +696,13 @@ Chỉ khi consumer không complete message lúc lỗi và retry có delay. Retry
 Không. gRPC nhanh hơn nhưng vẫn là gọi sync, vẫn chờ. Xem [REST hay gRPC](#rest-vs-grpc).
 :::
 
+::: details Câu hỏi thường gặp
+- Sync or async between services? Give an example.
+- Giữa các service gọi sync hay gửi message?
+- What happens to messages when a downstream dependency is down?
+- gRPC có giải quyết vấn đề chuỗi sync không?
+:::
+
 ### Làm sao để một service chậm không kéo sập service khác? {#stop-cascading}
 
 ::: tip Trả lời nhanh
@@ -442,6 +717,13 @@ A slow service is worse than a dead one, because callers keep waiting instead of
 **"Retry càng nhiều càng chắc?"**
 
 Không: retry dồn dập đè thêm tải lên service đang yếu, và retry POST không idempotent có thể tạo trùng. Xem [Gọi API bên ngoài](/aspnet-core/questions#httpclientfactory).
+:::
+
+::: details Câu hỏi thường gặp
+- How do you stop a slow service from bringing down others?
+- Làm sao chống cascading failure?
+- Is retrying more always safer?
+- Timeout, retry, circuit breaker dùng thế nào?
 :::
 
 ### Bạn sẽ tách một monolith thế nào? {#split-monolith}
@@ -464,28 +746,49 @@ Bắt đầu từ chỗ ít phụ thuộc và có lý do tách rõ (team riêng,
 Cho cả app thì không: ranh giới vẽ lần đầu trên mạng, code còn dính nên ra distributed monolith. Một lát vốn đã ít dính thì được. Xem [Bước trước khi tách](#modularize-first).
 :::
 
-## Tự kiểm tra {#self-check}
-
-::: details 1. Hai service luôn phải deploy cùng nhau. Nói lên điều gì, và có được lợi gì so với monolith không?
-Ranh giới sai hoặc đang chia chung DB: thứ thay đổi cùng nhau bị cắt đôi. Đó là distributed monolith: trả giá mạng và nhiều deploy mà mất deploy độc lập, nên tệ hơn monolith.
+::: details Câu hỏi thường gặp
+- How would you break up a monolith?
+- Bạn sẽ tách một monolith thế nào?
+- In what order would you extract services?
+- Strangler fig áp dụng khi tách monolith ra sao?
 :::
 
-::: details 2. Nếu Order gọi sync Payment, Payment gọi sync Inventory, mỗi service sống 99,9% thời gian, thì đặt hàng sống bao nhiêu? Vì sao message giúp được?
-Khoảng 99,7% (0,999³): mỗi lời gọi sync nhân thêm xác suất lỗi. Bước nào không cần câu trả lời thì đổi sang message; lúc publish chỉ cần broker sống, bên kia làm sau.
-:::
+## Tự kiểm tra: microservices {#self-check}
 
-::: details 3. Vì sao service chậm 30 giây nguy hiểm hơn service chết hẳn?
-Chết hẳn thì kết nối bị từ chối ngay, người gọi nhận lỗi và giải phóng tài nguyên. Chậm thì người gọi chờ, request chồng lên tới khi tài nguyên dùng chung cạn, endpoint không liên quan cũng chậm.
-:::
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
-::: details 4. Shipping nhận OrderPlaced, gọi hãng lỗi, rồi ném exception ngay lập tức mỗi lần. Hãng sập 10 phút thì message ra sao?
-Với `ServiceBusProcessor` để mặc định, handler ném exception thì message bị abandon và được giao lại ngay; 10 lần (MaxDeliveryCount mặc định của Azure Service Bus) có thể hết trong vài giây, rồi vào dead-letter queue. Muốn "chờ 10 phút rồi xong" phải retry có delay.
-:::
+1. Hai service luôn phải deploy cùng nhau. Nói lên điều gì, và có được lợi gì so với monolith không?
 
-::: details 5. Shipping cần biết đơn đã thanh toán chưa. Nếu Payment đang sập, cách nào trong ba cách vẫn chạy?
-Bản sao đọc nuôi bằng event (đọc DB của chính Shipping) và quy trình bắt đầu từ PaymentCompleted (không cần hỏi). Gọi API của Payment thì không.
-:::
+   ::: details Đáp án
+   Ranh giới sai hoặc đang chia chung DB: thứ thay đổi cùng nhau bị cắt đôi. Đó là distributed monolith: trả giá mạng và nhiều deploy mà mất deploy độc lập, nên tệ hơn monolith. Xem [Mỗi service một database](#database-per-service).
+   :::
 
-::: details 6. Team 4 người, domain đang thay đổi hằng tuần, sếp muốn microservices "để scale". Bạn trả lời thế nào?
-Lợi ích chính (team độc lập) không có, domain đổi liên tục thì ranh giới service dễ sai và sửa rất đắt. Scale thì monolith chạy nhiều instance được. Đề xuất modular monolith, tách khi có lý do cụ thể.
-:::
+2. Nếu Order gọi sync Payment, Payment gọi sync Inventory, mỗi service sống 99,9% thời gian, thì đặt hàng sống bao nhiêu? Vì sao message giúp được?
+
+   ::: details Đáp án
+   Khoảng 99,7% (0,999³): mỗi lời gọi sync nhân thêm xác suất lỗi. Bước nào không cần câu trả lời thì đổi sang message; lúc publish chỉ cần broker sống, bên kia làm sau. Xem [Vì sao qua mạng nặng hơn](#network-call).
+   :::
+
+3. Vì sao service chậm 30 giây nguy hiểm hơn service chết hẳn?
+
+   ::: details Đáp án
+   Chết hẳn thì kết nối bị từ chối ngay, người gọi nhận lỗi và giải phóng tài nguyên. Chậm thì người gọi chờ, request chồng lên tới khi tài nguyên dùng chung cạn, endpoint không liên quan cũng chậm. Xem [Cascading failure](#cascading-failure).
+   :::
+
+4. Shipping nhận OrderPlaced, gọi hãng lỗi, rồi ném exception ngay lập tức mỗi lần. Hãng sập 10 phút thì message ra sao?
+
+   ::: details Đáp án
+   Với `ServiceBusProcessor` để mặc định, handler ném exception thì message bị abandon và được giao lại ngay; 10 lần (MaxDeliveryCount mặc định của Azure Service Bus) có thể hết trong vài giây, rồi vào dead-letter queue. Muốn "chờ 10 phút rồi xong" phải retry có delay. Xem [Hai điều kiện để queue chịu được sự cố](#queue-conditions).
+   :::
+
+5. Shipping cần biết đơn đã thanh toán chưa. Nếu Payment đang sập, cách nào trong ba cách vẫn chạy?
+
+   ::: details Đáp án
+   Bản sao đọc nuôi bằng event (đọc DB của chính Shipping) và quy trình bắt đầu từ PaymentCompleted (không cần hỏi). Gọi API của Payment thì không. Xem [Cần dữ liệu của service khác](#cross-service-data).
+   :::
+
+6. Team 4 người, domain đang thay đổi hằng tuần, sếp muốn microservices "để scale". Bạn trả lời thế nào?
+
+   ::: details Đáp án
+   Lợi ích chính (team độc lập) không có, domain đổi liên tục thì ranh giới service dễ sai và sửa rất đắt. Scale thì monolith chạy nhiều instance được. Đề xuất modular monolith, tách khi có lý do cụ thể. Xem [Khi nào không nên tách](#when-not).
+   :::

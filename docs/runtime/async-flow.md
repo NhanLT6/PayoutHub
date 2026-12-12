@@ -7,7 +7,9 @@ description: "Một request Approve payout đi qua từng tầng, từ browser t
 
 Trang này đi theo **một** request thật từ đầu tới cuối. Mỗi keyword (<T>thread</T>, <T>thread pool</T>, <T>Task</T>, <T>awaiter</T>, <T>state machine</T>, <T>continuation</T>, <T>SynchronizationContext</T>...) là một thuật ngữ có **gạch chấm**: rê chuột để xem nhanh, bấm để ghim card. Đọc xong trang này rồi mới quay lại [Async & Concurrency](/runtime/async) để luyện câu phỏng vấn.
 
-## Kịch bản {#scenario}
+## Kịch bản: request Approve payout đi qua async {#scenario}
+
+**Cả trang đi theo một request: user Finance bấm Approve payout 42, front end gọi `fetch`, action backend có hai `await` (đọc DB, ghi DB) với một bước CPU ở giữa.**
 
 Người dùng Finance bấm nút **Approve** trên một payout. Front end gọi:
 
@@ -30,7 +32,16 @@ public async Task<IActionResult> Approve(int id, CancellationToken ct)
 
 Theo dõi hai thứ ở cột trái của mỗi bước: **tầng** đang xử lý (màu) và **thread nào** đang bận vì request này. Chip <span style="color: var(--vp-c-warning-1)">cam</span> = có một thread đang bị chiếm. Chip <span style="color: var(--vp-c-green-1)">xanh</span> = không thread nào của app bị chiếm.
 
-## Luồng đầy đủ {#flow}
+::: details Câu hỏi thường gặp
+- What happens step by step when a user clicks a button that calls an async API?
+- Một request async đi từ nút bấm tới database như thế nào?
+- Walk me through an async request in ASP.NET Core.
+- Action Approve có mấy chỗ `await`, chỗ nào là việc CPU?
+:::
+
+## Luồng đầy đủ của một request async, từ browser tới SQL Server {#flow}
+
+**UI chỉ đơ khi thread vẽ UI bị chặn; ở server, async không làm request nhanh hơn mà giúp thread về pool trong lúc chờ DB, nên server chịu được nhiều request hơn.** Luồng có 15 bước, chia thành các mục con bên dưới.
 
 ::: tip Đọc luồng bằng một câu: UI chỉ đơ khi thread vẽ UI bị chặn
 - **Hai máy, hai bộ giống nhau.** Browser có `Promise` + async function bị cất dở + event loop (**một** thread). Server có `Task` + <T>state machine</T> + <T>thread pool</T> (nhiều thread). Bên nào gặp `await` cũng nhả thread rồi chạy tiếp khi có "chuông" báo.
@@ -38,6 +49,25 @@ Theo dõi hai thứ ở cột trái của mỗi bước: **tầng** đang xử l
 - **Không có bước "server báo web".** Response đi ngược về trên **chính kết nối TCP** của request (bước 14). Việc quá lâu thì trả `202` rồi để client hỏi lại hoặc nhận đẩy qua WebSocket/SignalR.
 
 "UI đơ" thật sự xảy ra ở app desktop (WinForms/WPF): code xử lý click chạy **trên UI thread**, gọi sync là chặn chính thread vẽ cửa sổ.
+:::
+
+::: details Câu hỏi thường gặp
+- Does a synchronous server call freeze the browser UI?
+- Server viết sync thì UI trên browser có bị đơ không?
+- What does async buy you on the server: speed or capacity?
+- Async ở server giúp gì: nhanh hơn hay chịu tải hơn?
+- Server có "báo" lại cho web khi xong việc không?
+:::
+
+### Bước 1–2: browser gửi request mà không chặn UI thread {#steps-browser}
+
+**`fetch` không chờ server mà trả về ngay một Promise, nên UI thread của tab được nhả ra trong lúc request đi trên mạng.**
+
+::: details Câu hỏi thường gặp
+- What does `fetch` return and why doesn't it block the UI?
+- `fetch` trả về gì, vì sao spinner vẫn quay?
+- What is the browser event loop?
+- Lúc request đang đi trên mạng thì .NET có ai chờ không?
 :::
 
 <FlowStep :n="1" title="User bấm Approve" layer="Browser" thread="UI thread (JS)" icon="click" tone="busy">
@@ -57,6 +87,18 @@ Các byte của HTTP request đi qua mạng tới server. Mất vài ms tới v�
 Phía .NET **chưa có ai chờ** request này: server còn chưa biết nó tồn tại.
 
 </FlowStep>
+
+### Bước 3: OS nhận kết nối, các lớp chặn trước Kestrel {#step-kestrel}
+
+**Kestrel không dựng thread ngồi canh từng socket mà dùng async I/O của OS (IOCP trên Windows, epoll trên Linux); khi có dữ liệu, runtime đưa việc vào hàng đợi của thread pool.** Trước Kestrel, request còn đi qua router/NAT, OS firewall, kernel, reverse proxy/WAF; sau đó là auth middleware và validation.
+
+::: details Câu hỏi thường gặp
+- How does Kestrel receive a request without a thread per connection?
+- Kestrel nhận request thế nào mà không cần một thread cho mỗi socket?
+- What is the difference between connection refused and timeout?
+- Request đi qua những lớp chặn nào trước khi tới code?
+- What are IOCP and epoll?
+:::
 
 <FlowStep :n="3" title="OS nhận kết nối, báo cho Kestrel" layer="Kestrel" thread="không có thread" icon="gate" tone="free">
 
@@ -101,6 +143,17 @@ Request phải qua nhiều lớp trước khi tới code, mỗi lớp chặn m�
 
 </FlowStep>
 
+### Bước 4–6: pool thread chạy pipeline và code tới FindAsync {#steps-sync-part}
+
+**Method `async` không chạy trên thread mới: Thread #7 chạy pipeline, model binding và code của bạn đồng bộ cho tới `await` đầu tiên gặp việc chưa xong.** `FindAsync` gửi SQL đi, đăng ký async read trên socket, rồi trả về một Task chưa hoàn thành (không phải thread).
+
+::: details Câu hỏi thường gặp
+- Does an async method run on a new thread?
+- Method async có chạy trên thread mới không?
+- What does `FindAsync` return before the database answers?
+- Task có phải là thread không?
+:::
+
 <FlowStep :n="4" title="Pipeline và model binding" layer="ASP.NET Core" thread="Thread #7" icon="pipeline" tone="busy">
 
 Một worker rảnh của thread pool, gọi là **Thread #7**, nhận việc. Từ đây Thread #7 đang bận vì request này.
@@ -135,6 +188,18 @@ Vẫn trên Thread #7:
 4. Chưa có kết quả, nên `FindAsync` trả về ngay một **<T>Task</T> chưa hoàn thành**: đại diện cho việc "sẽ xong sau", **không phải thread**, nên chờ DB không chiếm thread nào. (`FindAsync` thật ra trả <T>ValueTask</T>, ý tưởng giống hệt.)
 
 </FlowStep>
+
+### Bước 7: await được compiler dịch thành awaiter và state machine {#step-await}
+
+**Compiler viết lại method async thành một state machine (struct có field `state` và `MoveNext()`), và `await` thành các lời gọi `IsCompleted`, `OnCompleted`, `GetResult` trên awaiter.** Nếu Task đã xong sẵn thì đi fast path, chạy tiếp ngay trên cùng thread.
+
+::: details Câu hỏi thường gặp
+- How does the compiler implement async/await?
+- Compiler dịch `await` thành gì?
+- What is the async state machine?
+- Fast path của await là gì?
+- Biến local của method async được giữ ở đâu?
+:::
 
 <FlowStep :n="7" title="Gặp await: awaiter và state machine" layer="Your code" thread="Thread #7" icon="state" tone="busy">
 
@@ -195,6 +260,18 @@ struct ApproveStateMachine : IAsyncStateMachine
 
 </FlowStep>
 
+### Bước 8–10: method return, Thread #7 về pool trong lúc DB chạy {#steps-release}
+
+**Ở `await` đầu tiên phải dừng, state machine được đưa lên heap, continuation được đăng ký, method trả Task chưa xong, và Thread #7 về pool; trong lúc SQL Server chạy query, không thread nào của app chờ request này.** Hình timeline bên dưới cho thấy Thread #7 bận tới `FindAsync`, khoảng chờ SQL không có thread, rồi Thread #12 chạy phần còn lại.
+
+::: details Câu hỏi thường gặp
+- What happens to the thread while awaiting a database call?
+- Trong lúc chờ DB thì thread đi đâu?
+- Why is the state machine boxed to the heap?
+- Có thread nào chờ SQL Server trả lời không?
+- How does the OS tell .NET that the I/O has completed?
+:::
+
 <FlowStep :n="8" title="Method return, Thread #7 về pool" layer="Your code" thread="không có thread" icon="release" tone="free">
 
 Đây là **bước quan trọng nhất** của cả trang.
@@ -228,6 +305,18 @@ OS báo cho .NET qua **IOCP** (Windows) hoặc **epoll** (Linux). Runtime nhận
 
 </FlowStep>
 
+### Bước 11–12: continuation chạy trên một pool thread bất kỳ {#steps-continuation}
+
+**Khi DB trả lời, một pool thread rảnh (có thể khác Thread #7) gọi `MoveNext()` chạy tiếp sau `await`, vì ASP.NET Core không có SynchronizationContext.** `GetResult()` trả entity hoặc ném lại exception đúng dòng `await`; `Approve()` là việc CPU nên gọi thẳng, không có gì để `await`.
+
+::: details Câu hỏi thường gặp
+- Where does the code after await run in ASP.NET Core?
+- Code sau `await` chạy trên thread nào?
+- Why does ASP.NET Core not need ConfigureAwait(false)?
+- Vì sao `.Result` gây deadlock ở Web Forms mà không ở ASP.NET Core?
+- What is a SynchronizationContext?
+:::
+
 <FlowStep :n="11" title="Continuation chạy trên một pool thread" layer=".NET runtime" thread="Thread #12" icon="resume" tone="busy">
 
 Một worker rảnh nhận việc. Có thể là **Thread #12**, cũng có thể lại là Thread #7, không ai đảm bảo. SqlClient đọc rows, EF Core tạo entity `Payout`, Task của `FindAsync` được đánh dấu **xong**, và continuation được gọi:
@@ -235,13 +324,11 @@ Một worker rảnh nhận việc. Có thể là **Thread #12**, cũng có thể
 - `MoveNext()` → `switch (state)` nhảy tới `case 0`.
 - `a1.GetResult()` trả về entity. Nếu query lỗi (timeout, mất kết nối), **exception được ném ra ở đây**, đúng dòng `await` trong code của bạn, nên `try/catch` quanh `await` vẫn bắt được.
 
-**Câu hỏi: tại sao lại chạy trên "một pool thread bất kỳ"?** Vì ASP.NET Core **không có <T>SynchronizationContext</T>**: chính sách tuỳ chọn trả lời câu "continuation phải chạy ở đâu?". Bảng dưới cho thấy mỗi môi trường trả lời thế nào.
+**Câu hỏi: tại sao lại chạy trên "một pool thread bất kỳ"?** Vì ASP.NET Core **không có <T>SynchronizationContext</T>**: chính sách tuỳ chọn trả lời câu "continuation phải chạy ở đâu?". Danh sách dưới cho thấy mỗi môi trường trả lời thế nào.
 
-| Môi trường | Context | Continuation chạy ở đâu |
-|---|---|---|
-| WinForms / WPF / MAUI | UI context | Gửi về **UI thread**, vì chỉ UI thread được đụng vào control |
-| ASP.NET Framework (Web Forms, MVC 5) | `AspNetSynchronizationContext` | Mỗi request **một thread chạy tại một thời điểm**, khôi phục `HttpContext.Current`, culture |
-| ASP.NET Core | **Không có** | Thread pool thread nào rảnh |
+- **WinForms / WPF / MAUI**: context là UI context. Continuation gửi về **UI thread**, vì chỉ UI thread được đụng vào control.
+- **ASP.NET Framework (Web Forms, MVC 5)**: context là `AspNetSynchronizationContext`. Mỗi request **một thread chạy tại một thời điểm**, khôi phục `HttpContext.Current`, culture.
+- **ASP.NET Core**: context **không có**. Continuation chạy trên thread pool thread nào rảnh.
 
 **<T k="configureawait">ConfigureAwait(false)</T>** = "không cần quay về context cũ". Rất quan trọng trong **library** và code UI/Web Forms (vì có context). Trong code app ASP.NET Core thì gần như không đổi gì, vì không có context để quay về. Chi tiết: [ConfigureAwait](/runtime/async#configureawait).
 
@@ -256,6 +343,17 @@ Một worker rảnh nhận việc. Có thể là **Thread #12**, cũng có thể
 Đây là **việc CPU**: không chờ thiết bị nào cả, nên **không có gì để `await`**. Cứ gọi thẳng trên thread hiện tại.
 
 </FlowStep>
+
+### Bước 13–15: SaveChangesAsync, response 204 và browser cập nhật UI {#steps-finish}
+
+**`SaveChangesAsync` lặp lại đúng vòng của bước 6–11, rồi `SetResult` hoàn thành Task cho MVC và Kestrel ghi response 204; ở browser, Promise được resolve và UI thread chạy tiếp phần sau `await fetch`.** Hai đầu của luồng dùng cùng một ý tưởng: chờ I/O thì nhả thread, xong thì chạy tiếp.
+
+::: details Câu hỏi thường gặp
+- What happens when the async action returns?
+- Khi action async return thì response được gửi về thế nào?
+- When is the DbContext disposed in a request?
+- Browser biết response đã về bằng cách nào?
+:::
 
 <FlowStep :n="13" title="SaveChangesAsync: lặp lại bước 6–11" layer="EF Core" thread="Thread #12 → không có → Thread #?" icon="save" tone="busy">
 
@@ -290,7 +388,9 @@ Hai đầu của luồng dùng **cùng một ý tưởng**: chờ I/O thì nhả
 
 </FlowStep>
 
-### Tóm tắt: lúc nào chiếm thread {#summary}
+### Số thread của app bị chiếm qua từng bước của request {#summary}
+
+**Chỉ lúc CPU chạy code (bước 4–7, 11–12, 14) mới có một thread của app bị chiếm; trong lúc chờ SQL Server (bước 8–10 và 13) số thread bị chiếm là 0.**
 
 | Thời điểm | Thread của app bị chiếm vì request này |
 |---|---|
@@ -301,7 +401,16 @@ Hai đầu của luồng dùng **cùng một ý tưởng**: chờ I/O thì nhả
 | Bước 13: chờ `UPDATE` | **0** |
 | Bước 14: ghi response | 1 (thread nào đó) |
 
-## I/O-bound hay CPU-bound? Hỏi 1 câu {#io-vs-cpu}
+::: details Câu hỏi thường gặp
+- How many threads does an async request hold while waiting for the database?
+- Request async chiếm bao nhiêu thread trong lúc chờ DB?
+- When is a thread actually busy during an async request?
+- Lúc nào request chiếm thread, lúc nào không?
+:::
+
+## I/O-bound hay CPU-bound: phân biệt bằng một câu hỏi {#io-vs-cpu}
+
+**Trong lúc chờ mà CPU của máy mình không làm việc cho request (chờ DB, mạng, đĩa) thì là I/O-bound; CPU đang tính thì là CPU-bound.**
 
 Chỉ cần một câu hỏi:
 
@@ -320,6 +429,17 @@ flowchart TD
   CPU -- "Dữ liệu lớn, chia được" --> P["Parallel.For / PLINQ"]
 ```
 
+::: details Câu hỏi thường gặp
+- What is the difference between I/O-bound and CPU-bound work?
+- I/O-bound và CPU-bound khác nhau thế nào?
+- How do you decide whether to use async or Task.Run?
+- Làm sao biết một việc là I/O-bound hay CPU-bound?
+:::
+
+### Ví dụ việc I/O-bound và CPU-bound {#io-cpu-examples}
+
+**Query DB, gọi HTTP, đọc ghi file, gửi email là I/O; hash, mã hoá, sinh PDF, resize ảnh, tính toán trên dữ liệu đã nằm trong memory là CPU; export CSV là hỗn hợp.**
+
 | Việc | Loại | Vì sao |
 |---|---|---|
 | Query DB (`FindAsync`, `ToListAsync`) | I/O | Chờ SQL Server trả lời qua mạng |
@@ -332,6 +452,17 @@ flowchart TD
 | Tính commission cho 100k dòng **đã nằm trong memory** | CPU | Vòng lặp tính toán |
 | Serialize JSON một object khổng lồ | CPU | Duyệt object, ghi chuỗi |
 | **Export CSV** | **Hỗn hợp** | Đọc DB = I/O (`await`), format từng dòng = CPU, ghi ra stream = I/O |
+
+::: details Câu hỏi thường gặp
+- Is hashing a password I/O-bound or CPU-bound?
+- Gọi HTTP sang service khác là I/O hay CPU?
+- Give examples of CPU-bound work in a web API.
+- Export CSV là I/O-bound hay CPU-bound?
+:::
+
+### Xử lý từng loại: async thật, chạy thẳng, Task.Run, Parallel {#io-cpu-handling}
+
+**I/O thì dùng API async thật và `await` suốt từ controller tới driver; CPU trong ASP.NET Core thì chạy thẳng (`Task.Run` không giúp gì), chỉ app UI mới cần `Task.Run`, dữ liệu lớn chia được thì dùng `Parallel.For` / PLINQ.**
 
 **Làm gì với từng loại:**
 
@@ -347,13 +478,35 @@ await Task.Run(() => db.SaveChanges());   // trông async, thực chất vẫn c
 `SaveChanges()` đồng bộ vẫn **chặn** một thread trong suốt lúc chờ DB. Chỉ là chặn thread khác thay vì Thread #7. Tổng số thread bị chiếm không giảm. Dùng `await db.SaveChangesAsync()`.
 :::
 
-## Async, concurrency, parallelism: 3 thứ khác nhau {#async-concurrency-parallelism}
+::: details Câu hỏi thường gặp
+- Should you use Task.Run in ASP.NET Core?
+- Có nên dùng `Task.Run` trong controller ASP.NET Core không?
+- What is fake async?
+- `await Task.Run(() => db.SaveChanges())` sai ở đâu?
+- Việc CPU chạy lâu trong request thì làm sao?
+:::
+
+## Async, concurrency, parallelism: ba khái niệm khác nhau {#async-concurrency-parallelism}
+
+**Concurrency là nhiều việc cùng dở dang trong một khoảng thời gian (làm được trên 1 core), parallelism là nhiều việc chạy thật cùng một tích tắc trên nhiều core, còn async là kỹ thuật không giữ thread khi chờ I/O.**
 
 Nhìn cùng một kiểu hình: **mỗi core là một hàng**, thời gian chạy từ trái sang phải. Mỗi thanh = core đang chạy code của việc đó.
 
 - <T>Concurrency</T>: nhiều việc cùng **đang dở dang** trong một khoảng thời gian (chồng lấn về thời gian). Không cần chạy cùng một tích tắc. Làm được trên **1 core**.
 - <T>Parallelism</T>: nhiều việc **chạy thật cùng một tích tắc** trên **nhiều core**. Parallelism là một dạng của concurrency.
 - <T>Async</T>: kỹ thuật **không giữ thread khi chờ I/O**. Là công cụ để có concurrency cho việc I/O mà không tốn thread.
+
+::: details Câu hỏi thường gặp
+- What is the difference between concurrency and parallelism?
+- Concurrency và parallelism khác nhau thế nào?
+- Is async the same as parallel?
+- Async có phải là chạy song song không?
+- Concurrency có chạy được trên 1 core không?
+:::
+
+### Mẹo nhớ căn bếp: đầu bếp, bếp lò, nồi có chuông {#kitchen}
+
+**Concurrency là một đầu bếp nấu ba món cùng dở dang, parallelism là ba đầu bếp nấu cùng lúc, async là nồi có chuông: đầu bếp không đứng canh nồi mà làm việc khác, chuông kêu mới quay lại.**
 
 **Mẹo nhớ: căn bếp.** Dịch ra tiếng Việt ("đồng thời", "song song") gần như cùng nghĩa nên dễ lẫn; nhớ bằng hình thì chắc hơn.
 
@@ -390,24 +543,58 @@ Ba khái niệm trả lời ba câu hỏi khác nhau:
 Async không ngang hàng với concurrency: async là **kỹ thuật tạo ra** concurrency cho việc I/O mà không tốn thread.
 :::
 
+::: details Câu hỏi thường gặp
+- Explain concurrency vs parallelism with an analogy.
+- Giải thích concurrency, parallelism, async bằng ví dụ đời thường.
+- Is Task.Run the same as async?
+- Thread pool starvation giống gì trong căn bếp?
+:::
+
+### Timeline: tuần tự, concurrent, async I/O và parallel {#acp-timelines}
+
+**Cùng hai việc A và B: tuần tự thì B chờ A xong; concurrent trên 1 core thì xen kẽ; concurrent nhờ async I/O thì A chờ DB mà không chiếm core hay thread; parallel thì A và B chạy cùng lúc trên 2 core.**
+
 <Timeline :duration="16" :lanes="[{ group: 'Tuần tự: B chỉ bắt đầu khi A xong', label: 'Core 1', segments: [{ from: 0, to: 8, text: 'A', kind: 'cpu' }, { from: 8, to: 16, text: 'B', kind: 'other' }] }, { group: 'Concurrent, 1 core, xen kẽ: cả hai cùng dở dang, không cái nào chạy cùng tích tắc', label: 'Core 1', segments: [{ from: 0, to: 2, text: 'A', kind: 'cpu' }, { from: 2, to: 4, text: 'B', kind: 'other' }, { from: 4, to: 6, text: 'A', kind: 'cpu' }, { from: 6, to: 8, text: 'B', kind: 'other' }, { from: 8, to: 10, text: 'A', kind: 'cpu' }, { from: 10, to: 12, text: 'B', kind: 'other' }, { from: 12, to: 14, text: 'A', kind: 'cpu' }, { from: 14, to: 16, text: 'B', kind: 'other' }] }, { group: 'Concurrent nhờ async I/O: A chờ mà không chiếm core/thread nào', label: 'Core 1', segments: [{ from: 0, to: 2, text: 'A gửi query', kind: 'cpu' }, { from: 2, to: 10, text: 'B', kind: 'other' }, { from: 10, to: 12, text: 'A xong', kind: 'cpu' }] }, { group: 'Concurrent nhờ async I/O: A chờ mà không chiếm core/thread nào', label: 'không thread', segments: [{ from: 2, to: 10, text: 'A chờ DB', kind: 'io' }] }, { group: 'Parallel, 2 core: chạy thật cùng lúc', label: 'Core 1', segments: [{ from: 0, to: 8, text: 'A', kind: 'cpu' }] }, { group: 'Parallel, 2 core: chạy thật cùng lúc', label: 'Core 2', segments: [{ from: 0, to: 8, text: 'B', kind: 'other' }] }]" caption="Màu brand = việc A, xám = việc B, khung nét đứt = A đang chờ I/O (không chiếm core hay thread nào)." />
 
-|  | **Không parallel** | **Có parallel** |
-|---|---|---|
-| **Có async** | `Task.WhenAll` 3 call HTTP sang FakeBank: **concurrent + async**. Chạy được trên 1 core, **0 thread** trong lúc chờ, tổng ≈ call lâu nhất. Còn `await` từng call một trong vòng lặp: **async nhưng không concurrent** (tuần tự, chỉ là không giữ thread) | Hiếm trong code app: nhiều việc I/O async mà phần xử lý kết quả lại nặng CPU, chia ra nhiều core |
-| **Không async** | 100 request sync, mỗi cái chặn một thread chờ DB: **concurrent nhờ thread**, không async, tốn 100 thread | `Parallel.For` hash hoặc tính commission cho 100k dòng: **parallel CPU**, mỗi core một phần |
+Bốn tổ hợp async và parallel:
+
+- **Có async, không parallel**: `Task.WhenAll` 3 call HTTP sang FakeBank: **concurrent + async**. Chạy được trên 1 core, **0 thread** trong lúc chờ, tổng ≈ call lâu nhất. Còn `await` từng call một trong vòng lặp: **async nhưng không concurrent** (tuần tự, chỉ là không giữ thread).
+- **Có async, có parallel**: hiếm trong code app: nhiều việc I/O async mà phần xử lý kết quả lại nặng CPU, chia ra nhiều core.
+- **Không async, không parallel**: 100 request sync, mỗi cái chặn một thread chờ DB: **concurrent nhờ thread**, không async, tốn 100 thread.
+- **Không async, có parallel**: `Parallel.For` hash hoặc tính commission cho 100k dòng: **parallel CPU**, mỗi core một phần.
+
+::: details Câu hỏi thường gặp
+- Can code be async but not concurrent?
+- `await` từng call trong vòng lặp có phải concurrent không?
+- Does Task.WhenAll run in parallel?
+- 100 request sync chờ DB thì tốn bao nhiêu thread?
+:::
+
+### Code tương ứng với concurrency và parallelism {#code-to-concept}
+
+**`Task.WhenAll` cho concurrency I/O, `Parallel.For` / PLINQ cho parallelism CPU, `Parallel.ForEachAsync` cho concurrency I/O có giới hạn, `Task.Run` để đẩy việc CPU khỏi UI thread, và `Channel<T>` + `BackgroundService` cho producer/consumer.**
 
 **Code → khái niệm:**
 
-| Code | Là gì | Dùng khi |
-|---|---|---|
-| `Task.WhenAll(t1, t2, t3)` | Concurrency cho I/O | Vài việc I/O độc lập, muốn chờ chung |
-| `Parallel.For` / `Parallel.ForEach` / PLINQ | Parallelism cho CPU | Dữ liệu lớn trong memory, chia được theo core |
-| `Parallel.ForEachAsync` + `MaxDegreeOfParallelism` | Concurrency I/O **có giới hạn** | Gửi 2.000 payout sang FakeBank, **10 cái một lúc** để không đè bên kia |
-| `Task.Run` | Đẩy việc CPU sang một pool thread | App UI; không giúp gì trong request ASP.NET Core |
-| `Channel<T>` + `BackgroundService` | Concurrency kiểu producer/consumer | Request ghi job vào queue, worker xử lý phía sau |
+- **`Task.WhenAll(t1, t2, t3)`**: concurrency cho I/O. Dùng khi: vài việc I/O độc lập, muốn chờ chung.
+- **`Parallel.For` / `Parallel.ForEach` / PLINQ**: parallelism cho CPU. Dùng khi: dữ liệu lớn trong memory, chia được theo core.
+- **`Parallel.ForEachAsync` + `MaxDegreeOfParallelism`**: concurrency I/O **có giới hạn**. Dùng khi: gửi 2.000 payout sang FakeBank, **10 cái một lúc** để không đè bên kia.
+- **`Task.Run`**: đẩy việc CPU sang một pool thread. Dùng khi: app UI; không giúp gì trong request ASP.NET Core.
+- **`Channel<T>` + `BackgroundService`**: concurrency kiểu producer/consumer. Dùng khi: request ghi job vào queue, worker xử lý phía sau.
 
 Ví dụ code cho từng cái: [Concurrency vs parallelism](/runtime/async#concurrency-vs-parallelism).
+
+::: details Câu hỏi thường gặp
+- When do you use Task.WhenAll versus Parallel.ForEach?
+- Khi nào dùng `Task.WhenAll`, khi nào dùng `Parallel.For`?
+- How do you limit concurrency when calling an external API?
+- Gửi 2.000 request sang API ngoài mà không đè bên kia thì làm sao?
+- `Channel<T>` dùng để làm gì?
+:::
+
+### Bẫy phỏng vấn và câu trả lời mẫu về concurrency {#acp-traps}
+
+**Async không làm code chạy song song, `Task.WhenAll` không chiếm thread trong lúc chờ, concurrency chạy được trên 1 core, và race condition vẫn xảy ra khi việc concurrent cùng đọc-sửa-ghi state chung.**
 
 ::: warning Bẫy & follow-up
 **"Async có làm code chạy song song không?"**
@@ -431,7 +618,17 @@ Khi các việc **concurrent** cùng đọc-sửa-ghi một **state chung**, k�
 Concurrency means several tasks are in progress during the same period of time, even if only one runs at any instant, so it works on a single core. Parallelism means tasks literally run at the same instant on different cores, which only helps CPU-bound work. Async is a technique for not holding a thread while waiting for I/O, so it gives you cheap concurrency for I/O-bound work, like `Task.WhenAll` over three HTTP calls with zero threads blocked while waiting. For CPU-bound work I use `Parallel.For` or PLINQ, and for many I/O calls I use bounded concurrency such as `Parallel.ForEachAsync` with `MaxDegreeOfParallelism`.
 :::
 
-## Thread bị chặn vs được trả về {#sync-vs-async}
+::: details Câu hỏi thường gặp
+- Does async make code run in parallel?
+- Does Task.WhenAll create multiple threads?
+- `Task.WhenAll` có tạo nhiều thread không?
+- Khi nào async vẫn bị race condition?
+- Explain concurrency vs parallelism vs async in an interview.
+:::
+
+## Sync và async dưới tải: thread bị chặn hay được trả về {#sync-vs-async}
+
+**Viết sync thì Thread #7 bị giữ suốt lúc chờ DB; viết async thì thread chỉ bận lúc CPU chạy code, nên server chịu được nhiều request đồng thời hơn, còn một request không nhanh hơn.**
 
 Cùng action nhưng viết đồng bộ: `db.Payouts.Find(id)` và `db.SaveChanges()`.
 
@@ -456,9 +653,23 @@ Cùng action nhưng viết đồng bộ: `db.Payouts.Find(id)` và `db.SaveChang
 
 Async **không làm một request nhanh hơn** (thậm chí thêm chút overhead). Nó giúp server **chịu được nhiều request đồng thời hơn** với cùng số thread.
 
-## Trả lời phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- What is thread pool starvation?
+- Thread pool starvation là gì, dấu hiệu ra sao?
+- Does async make a single request faster?
+- Async có làm request nhanh hơn không?
+- Why does blocking code hurt under load?
+:::
 
-::: tip "What happens when you await a database call in ASP.NET Core?"
+## Câu hỏi phỏng vấn về async flow {#interview}
+
+### Chuyện gì xảy ra khi await một database call trong ASP.NET Core? {#await-db-call}
+
+::: tip Trả lời nhanh
+Method chạy đồng bộ trên một pool thread tới `await` đầu tiên gặp Task chưa xong; state machine lên heap, continuation được đăng ký, thread về pool. Trong lúc SQL Server chạy, không thread nào của app bị chặn; OS báo qua IOCP/epoll, một pool thread bất kỳ gọi `MoveNext` chạy tiếp. Xem [Bước 8–10](#steps-release) và [Bước 11–12](#steps-continuation).
+:::
+
+::: details Câu trả lời mẫu (English)
 The compiler turns the async method into a state machine, and the method runs synchronously on a thread-pool thread until it hits an `await` on a task that is not completed yet. EF Core and SqlClient send the query over the socket and register an asynchronous read with the OS (IOCP on Windows, epoll on Linux), then return an incomplete Task. At the `await`, the state machine is moved to the heap, the rest of the method is registered as a continuation, and the method returns the incomplete Task up to the framework, so the thread goes back to the pool to serve other requests. While SQL Server is working, no thread in our process is blocked for this request. When the response arrives, the OS signals the runtime, which queues the continuation to the thread pool; any free thread calls `MoveNext`, `GetResult` returns the entity or rethrows the exception, and the method continues. Because ASP.NET Core has no SynchronizationContext, the continuation can run on any pool thread, which is why the classic `.Result` deadlock does not happen there, but blocking is still bad because it causes thread-pool starvation.
 :::
 
@@ -476,7 +687,17 @@ In ASP.NET Core, on whichever thread-pool thread is free (maybe a different one)
 It blocks a pool thread for the whole DB wait, so under load you get thread-pool starvation. With a single-threaded SynchronizationContext (WinForms, Web Forms) it also deadlocks, because the continuation needs the very thread that `.Result` is blocking.
 :::
 
-## Từ khoá trong trang này {#glossary}
+::: details Câu hỏi thường gặp
+- What happens when you await a database call in ASP.NET Core?
+- Chuyện gì xảy ra khi `await` một câu query DB?
+- Is a new thread created for await?
+- Code sau `await` chạy ở thread nào?
+- Vì sao `.Result` có hại trong ASP.NET Core?
+:::
+
+## Từ khoá async trong trang này {#glossary}
+
+**Bảng tra nhanh các keyword async của trang (event loop, Task, state machine, continuation, SynchronizationContext...), mỗi keyword một dòng định nghĩa và link tới bước nó xuất hiện.**
 
 | Keyword | Một dòng | Gặp ở |
 |---|---|---|
@@ -504,3 +725,10 @@ It blocks a pool thread for the whole DB wait, so under load you get thread-pool
 | Parallelism | Nhiều việc chạy thật cùng một tích tắc trên nhiều core | [Async, concurrency, parallelism](#async-concurrency-parallelism) |
 | Async | Không giữ thread khi chờ I/O; công cụ để có concurrency cho I/O | [Async, concurrency, parallelism](#async-concurrency-parallelism) |
 | Race condition | Việc concurrent cùng đọc-sửa-ghi state chung, kết quả phụ thuộc thứ tự | [Async, concurrency, parallelism](#async-concurrency-parallelism) |
+
+::: details Câu hỏi thường gặp
+- What is a continuation in async C#?
+- Continuation là gì?
+- What is the difference between Task and thread?
+- SynchronizationContext là gì?
+:::

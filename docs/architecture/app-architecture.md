@@ -8,7 +8,16 @@ title: "Kiến trúc ứng dụng: chia code theo cái đau"
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="aaInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="aaAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker><marker id="aaOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="aaBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: kiến trúc ứng dụng {#topic-map}
+
+**Kiến trúc ứng dụng có hai trục độc lập: trục 1 là cách sắp code bên trong một app (N-layer, Clean/Onion/Hexagonal, Vertical slice), trục 2 là chia hệ thống thành mấy đơn vị deploy (modular monolith, microservices).** CQRS và event-driven gắn vào được ở cả hai trục; nền tảng và áp dụng gồm layer khác tier, migrate một trang legacy và chọn nấc theo tín hiệu. Bốn bẫy hay bị hỏi: Clean biến CRUD thành thủ tục, tách microservices sớm mà vẫn dính nhau, CQRS không bắt buộc hai DB, và 3 layer không phải 3 tier.
+
+::: details Câu hỏi thường gặp
+- What architecture styles are there for a .NET backend?
+- Có những kiểu kiến trúc ứng dụng nào, khác nhau ở trục nào?
+- How do Clean architecture, modular monolith and microservices relate?
+- CQRS với event-driven có phải là một kiến trúc riêng không?
+:::
 
 <div class="fig">
 <svg viewBox="0 0 800 400" role="img" aria-label="Bản đồ: trục 1 bên trong một app gồm N-layer, Clean, Vertical slice; trục 2 chia và deploy gồm modular monolith, microservices; gắn vào cả hai trục: CQRS, event-driven; nền tảng và áp dụng: layer khác tier, migrate một trang legacy, chọn theo tín hiệu">
@@ -116,9 +125,11 @@ title: "Kiến trúc ứng dụng: chia code theo cái đau"
 <p class="fig-caption">Hai trục độc lập: trục 1 là cách sắp code trong một đơn vị deploy, trục 2 là hệ thống chia thành mấy đơn vị deploy. CQRS và event-driven gắn vào được ở cả hai. Bấm một ô để tới mục đó.</p>
 </div>
 
-## 1. Vấn đề: một trang làm bốn việc {#problem}
+## 1. Vấn đề của code-behind: một trang làm bốn việc {#problem}
 
-Một trang WebForms gom mọi thứ vào code-behind, vì event handler là chỗ duy nhất có sẵn cả control, dữ liệu và sự kiện. Lấy trang **Cấu hình gói** của một nền tảng affiliate: bảng tính năng, mỗi cột là một gói `Basic < Pro < Enterprise`, mỗi ô là một checkbox hoặc một giá trị.
+**Một trang WebForms gom mọi thứ vào code-behind, vì event handler là chỗ duy nhất có sẵn cả control, dữ liệu và sự kiện.** Lấy trang **Cấu hình gói** của một nền tảng affiliate: bảng tính năng, mỗi cột là một gói `Basic < Pro < Enterprise`, mỗi ô là một checkbox hoặc một giá trị.
+
+Bảng dưới cho thấy bốn việc (đọc và bind dữ liệu, lọc, luật cascade giữa các gói, validate và lưu) đều nằm trong các event handler của cùng một code-behind.
 
 | Việc | Nằm ở đâu trong code-behind |
 |---|---|
@@ -132,6 +143,13 @@ Vì bốn việc dính nhau trong một class nên ba cái đau xuất hiện c�
 - **Luật chỉ sống ở UI**: nó nằm trong sự kiện checkbox. Một API, một job import, hay một request sửa tay gửi `Basic=true, Pro=false` thì server vẫn lưu.
 - **Không test được luật** mà không dựng trang, dựng control và có DB.
 - **Không tái dùng được**: trang khác cần đọc giới hạn của gói thì copy query, vì logic không nằm ở chỗ nào gọi được.
+
+::: details Câu hỏi thường gặp
+- What is wrong with putting business logic in WebForms code-behind?
+- Vì sao luật nghiệp vụ nằm trong event handler của UI là nguy hiểm?
+- Why can a rule enforced only in the UI be bypassed?
+- Code-behind trộn UI, luật và SQL thì khó test ở đâu?
+:::
 
 ## 2. Layer khác tier {#layer-vs-tier}
 
@@ -166,9 +184,17 @@ Vì bốn việc dính nhau trong một class nên ba cái đau xuất hiện c�
 - Vì mỗi tier thêm một lần đi qua mạng, nên tách tier là quyết định vận hành (scale, bảo mật, deploy riêng), không phải quyết định tổ chức code.
 - "3-tier" cổ điển là presentation, business, data chạy ở ba chỗ (vd web server, app server, DB server). "3-layer" là UI, BLL, DAL trong cùng một app. Nói đúng từ khi phỏng vấn là một điểm cộng nhỏ, vì nhiều người dùng lẫn.
 
+::: details Câu hỏi thường gặp
+- What is the difference between a layer and a tier?
+- Layer với tier khác nhau thế nào?
+- Can an N-layer app run on a single tier?
+- 3-layer và 3-tier có phải là một không?
+- Tách một layer ra chạy riêng thì tốn thêm gì?
+:::
+
 ## 3. Một trang tiến hoá qua các kiến trúc {#story}
 
-Mỗi bước dưới đây chữa đúng cái đau của bước trước, và tên kiến trúc chỉ là nhãn dán lên bước đó.
+**Mỗi bước dưới đây chữa đúng cái đau của bước trước, và tên kiến trúc chỉ là nhãn dán lên bước đó.** Năm bước trong hình: Bước 0 code-behind trộn UI, luật, SQL; Bước 1 N-layer tách UI, BLL, DAL nhưng BLL phụ thuộc DAL; Bước 2 Clean đảo mũi tên, test bằng Fake; Bước 3 module có cổng Contracts, gọi phần internal bị chặn; Bước 4 tách thành service với DB riêng qua mạng.
 
 <div class="fig">
 <svg viewBox="0 0 800 452" role="img" aria-label="Năm bước: 0 code-behind trộn UI, luật, SQL; 1 N-layer tách UI, BLL, DAL nhưng BLL phụ thuộc DAL; 2 Clean đảo mũi tên, test bằng Fake; 3 module có cổng Contracts, gọi phần internal bị chặn; 4 tách thành service với DB riêng qua mạng">
@@ -229,9 +255,23 @@ Mỗi bước dưới đây chữa đúng cái đau của bước trước, và 
 
 Bước 0 là điểm xuất phát; bước 1 và 2 thuộc trục 1 (sắp code bên trong), bước 3 và 4 thuộc trục 2 (chia hệ thống). Không phải trang nào cũng cần đi hết: phần lớn app dừng ở bước 1 hoặc 2 là đúng. [Mục 8](#choose) nói khi nào leo tiếp.
 
+::: details Câu hỏi thường gặp
+- How does an app evolve from code-behind to N-layer, Clean, modules and services?
+- Từ code-behind lên microservices thì mỗi bước chữa cái đau gì?
+- Does every app need to go all the way to microservices?
+- Phần lớn app nên dừng ở bước nào?
+:::
+
 ## 4. Trục 1: sắp code bên trong một app {#axis-inside}
 
-Cả ba kiểu ở trục này đều chạy trong một process; chúng chỉ khác nhau ở **câu hỏi dùng để xếp code**: theo kỹ thuật (N-layer), theo hướng phụ thuộc (Clean), hay theo tính năng (Vertical slice).
+**Cả ba kiểu ở trục này đều chạy trong một process; chúng chỉ khác nhau ở câu hỏi dùng để xếp code**: theo kỹ thuật (N-layer), theo hướng phụ thuộc (Clean), hay theo tính năng (Vertical slice).
+
+::: details Câu hỏi thường gặp
+- How should I organise code inside a single application?
+- N-layer, Clean và Vertical slice khác nhau ở điểm nào?
+- Are N-layer, Clean and Vertical slice deployment choices?
+- Sắp code theo layer hay theo tính năng?
+:::
 
 ### N-layer và Clean: khác đúng một mũi tên {#n-layer-vs-clean}
 
@@ -279,6 +319,14 @@ Vì Application không còn biết Infrastructure, nên:
 
 Ở PayoutHub, chiều reference `Api → Infrastructure → Core` là đúng mô hình này: `Core` khai báo interface, `Infrastructure` cài đặt, và `Core` không reference project nào. Nguyên lý đứng sau là [DIP](/dotnet/solid-patterns), còn chỗ ghép interface với class cài đặt là <T>composition root</T> trong `Program.cs` ([DI](/aspnet-core/dependency-injection)).
 
+::: details Câu hỏi thường gặp
+- What is the difference between Clean architecture and N-layer?
+- Clean architecture khác N-layer ở mũi tên nào?
+- When should I not use Clean architecture?
+- Onion, Hexagonal và Clean có khác nhau không?
+- Vì sao Clean giúp test luật mà không cần DB?
+:::
+
 ### Vertical slice: cắt theo tính năng thay vì theo layer {#vertical-slice}
 
 **Vertical slice gom mọi thứ của một use case (endpoint, handler, query, validate) vào một chỗ, vì thay đổi thường đến theo tính năng chứ không theo layer.** Nguyên tắc gốc của Jimmy Bogard: giảm coupling giữa các slice, tăng coupling bên trong một slice.
@@ -311,9 +359,23 @@ Vì mỗi slice tự quyết cách làm của nó, nên:
 - **Tránh khi team chưa quen refactor**: code chung giữa các slice dễ bị copy thay vì rút ra domain. Bogard viết rằng kiểu này giả định team hiểu code smell và refactor, nhận ra lúc một handler làm quá nhiều để dời logic vào domain.
 - **Không loại trừ Clean**: slice là cách xếp folder theo trục tính năng, domain thuần vẫn có thể nằm ở giữa. Nhiều codebase dùng slice cho tầng Application và Clean cho phần lõi.
 
+::: details Câu hỏi thường gặp
+- What is vertical slice architecture?
+- Vertical slice là gì, khác cắt theo layer thế nào?
+- When should I choose vertical slice over Clean?
+- Vertical slice có dùng chung với Clean được không?
+:::
+
 ## 5. Trục 2: chia hệ thống thành mấy phần {#axis-deploy}
 
-Trục này hỏi một câu khác: **ranh giới giữa các phần nghiệp vụ (gói, merchant, thanh toán) do ai giữ**. Không ai giữ thì là monolith gọi chéo; compiler giữ thì là modular monolith; mạng giữ thì là microservices.
+**Trục này hỏi ranh giới giữa các phần nghiệp vụ (gói, merchant, thanh toán) do ai giữ.** Không ai giữ thì là monolith gọi chéo; compiler giữ thì là modular monolith; mạng giữ thì là microservices.
+
+::: details Câu hỏi thường gặp
+- Monolith, modular monolith or microservices: what is the difference?
+- Ranh giới giữa các module do ai giữ trong từng kiểu?
+- How do I decide how many deployable units a system should have?
+- Modular monolith khác monolith thường ở đâu?
+:::
 
 ### Modular monolith: ranh giới do compiler giữ {#modular-monolith}
 
@@ -404,15 +466,37 @@ app.Run();
 
 :::
 
+::: details Câu hỏi thường gặp
+- What is a modular monolith?
+- Modular monolith giữ ranh giới module bằng cách nào?
+- Does `internal` still protect a module if it lives in the same project?
+- Phần khó nhất của modular monolith là gì?
+- When is a modular monolith overkill?
+:::
+
 ### Microservices: ranh giới do mạng giữ {#microservices}
 
 **Mỗi module thành một process riêng, deploy riêng, DB riêng; so với modular monolith, cái thêm vào là tách deploy, runtime và DB** (tách DB thường là phần khó nhất), và cái giá là mọi lời gọi giữa module thành lời gọi qua mạng. Khi nào đáng và khi nào không đã có ở trang riêng: [ba nấc monolith, modular, microservices](/architecture/microservices#evolution), [khi nào không nên tách](/architecture/microservices#when-not).
 
 Tóm một câu để nối hai trang: tách thẳng từ Bước 2 lên Bước 4, bỏ qua Bước 3, thì ranh giới được vẽ lần đầu trên mạng; vẽ sai sẽ thành <T>distributed monolith</T> ([vì sao modular hoá trước](/architecture/microservices#modularize-first)).
 
+::: details Câu hỏi thường gặp
+- What do microservices add compared to a modular monolith?
+- Microservices thêm gì và trả giá gì so với modular monolith?
+- What happens if you jump straight to microservices without modules?
+- Distributed monolith là gì, vì sao bị?
+:::
+
 ## 6. Gắn vào cả hai trục: CQRS và event-driven {#add-ons}
 
-Hai thứ này không phải "kiến trúc thứ sáu, thứ bảy" mà là pattern gắn vào bất kỳ bước nào ở trên, mỗi cái chữa một cái đau riêng.
+**CQRS và event-driven không phải "kiến trúc thứ sáu, thứ bảy" mà là pattern gắn vào bất kỳ bước nào ở trên, mỗi cái chữa một cái đau riêng.**
+
+::: details Câu hỏi thường gặp
+- Are CQRS and event-driven architectures on their own?
+- CQRS và event-driven gắn vào kiến trúc nào được?
+- Can I use CQRS inside a monolith?
+- Event-driven có bắt buộc microservices không?
+:::
 
 ### CQRS: đường ghi và đường đọc tách model {#cqrs}
 
@@ -433,6 +517,14 @@ flowchart LR
 - **Read store riêng** mới sinh ra độ trễ: đọc có thể chưa thấy thay đổi vừa ghi (<T>eventual consistency</T>). Chỉ đáng khi đọc nhiều gấp bội ghi và cần scale riêng.
 - **Tránh khi domain đơn giản, giao diện CRUD**: đọc và ghi cùng một hình dạng thì tách model chỉ là viết hai lần.
 
+::: details Câu hỏi thường gặp
+- What is CQRS?
+- CQRS có cần hai database không?
+- Does CQRS cause eventual consistency?
+- Khi nào không nên dùng CQRS?
+- CQRS có bắt buộc event sourcing không?
+:::
+
 ### Event-driven: báo "đã xảy ra", ai cần thì tự làm {#event-driven}
 
 **Module phát một event ("gói Pro vừa đổi giới hạn") và không biết ai nghe; các bên nghe tự phản ứng, nên thêm một bên mới không phải sửa bên phát.**
@@ -448,6 +540,14 @@ flowchart LR
 - **Chọn khi việc phụ không cần xong trong cùng request**: email, đồng bộ hệ thống ngoài, cập nhật index. Request lưu xong là trả về, việc phụ làm sau, **với điều kiện** event đi qua broker hoặc hàng đợi nền. Publish trong process thường chạy handler ngay trong request, nên chỉ tách rời code, không tách rời thời gian.
 - **Giá là khó theo luồng**: không còn một call stack đọc từ trên xuống, phải dựa vào log và <T k="distributed tracing">tracing</T>. Qua broker thì thêm at-least-once, idempotency, outbox: xem [Messaging](/architecture/messaging).
 - **Tránh khi bên phát cần kết quả ngay** ("còn hàng không?"): đó là một câu hỏi, gọi thẳng interface hoặc API.
+
+::: details Câu hỏi thường gặp
+- What is event-driven architecture?
+- Event-driven giúp thêm bên nghe mà không sửa bên phát thế nào?
+- Does an in-process event make work asynchronous?
+- Khi nào không nên dùng event mà gọi thẳng?
+- Event-driven trả giá gì khi debug?
+:::
 
 ## 7. Migrate một trang legacy thành module {#migrate-page}
 
@@ -474,7 +574,18 @@ flowchart LR
 <p class="fig-caption">Câu hỏi để xếp: "đoạn này cần biết gì để chạy?". Tự hỏi: đoạn nào chuyển sang được mà không phải viết lại, đoạn nào bắt buộc viết lại khi bỏ WebForms?</p>
 </div>
 
-Năm bước, mỗi bước là một câu hỏi trả lời bằng bằng chứng trong code cũ:
+Hình trên xếp các đoạn trong code-behind theo thứ chúng phụ thuộc: đọc control và trả kết quả vào Endpoints; load, áp luật, save vào Application; luật cascade và validate vào Domain; `DataContext` và `SubmitChanges` vào Infrastructure.
+
+::: details Câu hỏi thường gặp
+- How do you migrate a legacy WebForms page into a module?
+- Migrate một trang legacy thì xếp code vào layer theo tiêu chí gì?
+- How do I decide which layer a piece of code-behind belongs to?
+- Một method `btnSave_Click` chứa mấy loại code?
+:::
+
+### Năm bước migrate trang cấu hình gói {#migrate-steps}
+
+**Migrate đi qua năm bước, mỗi bước là một câu hỏi trả lời bằng bằng chứng trong code cũ:**
 
 1. **Khoá hành vi cũ trước khi đụng code.** Viết <T>characterization test</T> cho luật đang chạy (cascade, validate giảm giá), kể cả hành vi trông lạ. Vì luật cũ nằm trong UI, nên cách thực tế là ghi lại bảng ví dụ vào/ra từ trang thật rồi biến thành test cho hàm mới.
 2. **Liệt kê và xếp trách nhiệm** theo hình trên. Đoạn nào phụ thuộc HTTP vào Endpoints, điều phối vào Application, luật thuần vào Domain, DB vào Infrastructure.
@@ -482,7 +593,17 @@ Năm bước, mỗi bước là một câu hỏi trả lời bằng bằng chứ
 4. **Vẽ ranh giới module**: module khác cần gì? Chỉ cần đọc giới hạn của gói, nên `.Contracts` lộ đúng `IPlansApi` và DTO, còn lại `internal`.
 5. **Chạy song song theo <T>strangler fig</T>.** App mới đứng trước, route của trang này chuyển sang, các trang khác vẫn về app cũ ([chạy song song](/dotnet/framework-vs-core#side-by-side)). Vì hai app **dùng chung DB** trong giai đoạn này, nên schema cũ là hợp đồng: cột cũ lưu tính năng dạng bitmask `bigint` thì giữ nguyên, domain mới dùng kiểu rõ nghĩa (vd `HashSet<Feature>`), việc đổi qua lại nằm ở một `ValueConverter` trong Infrastructure. Kiểu đích là collection nên cần thêm `ValueComparer`: thiếu nó, EF Core không thấy thay đổi khi `Add`/`Remove` trong set và lặng lẽ không lưu.
 
-Hàm luật chỉ cần chữ ký và bảng ví dụ; phần thân là bài tập:
+::: details Câu hỏi thường gặp
+- What are the steps to migrate a legacy page safely?
+- Vì sao phải viết characterization test trước khi refactor?
+- How do old and new apps share a database during a strangler fig migration?
+- Cột bitmask cũ thì domain mới đổi kiểu ở đâu?
+- Vì sao cần `ValueComparer` khi dùng `ValueConverter` cho collection?
+:::
+
+### Bài tập: hàm luật cascade giữa các gói {#tier-cascade-exercise}
+
+**Luật cascade là một hàm thuần ở Domain; hàm luật chỉ cần chữ ký và bảng ví dụ, phần thân là bài tập:**
 
 ```csharp
 namespace Affiliate.Plans.Domain;
@@ -497,6 +618,8 @@ internal static class TierCascade
 }
 ```
 
+Bảng ví dụ cho thấy: gói thấp nhất đang bật kéo mọi gói cao hơn bật theo, gói thấp hơn giữ nguyên.
+
 | Vào: Basic / Pro / Enterprise | Ra |
 |---|---|
 | bật / tắt / tắt | bật / bật / bật |
@@ -507,6 +630,13 @@ internal static class TierCascade
 Hai bẫy khi viết: duyệt theo thứ tự tăng dần của `PlanTier`, không theo thứ tự trong dictionary (thứ tự phần tử của `Dictionary` không được đảm bảo); và trả dictionary mới, không sửa input.
 
 Trang này là chi tiết của pha "trang lớn tách nghiệp vụ trước khi viết lại" trong [thứ tự các pha migrate](/architecture/legacy-system#phases).
+
+::: details Câu hỏi thường gặp
+- How do you implement a tier cascade rule as a pure function?
+- Luật cascade gói thấp bật thì gói cao bật viết thế nào?
+- Why not rely on Dictionary order when iterating plan tiers?
+- Vì sao hàm luật nên trả dictionary mới thay vì sửa input?
+:::
 
 ## 8. Chọn thế nào: đứng ở nấc thấp có chủ đích {#choose}
 
@@ -541,7 +671,15 @@ Khi phỏng vấn, người hỏi không chấm việc chọn phức tạp; họ
 
 Các con số như "hơn 2 team thì modular" là ước lượng, không phải luật: tín hiệu thật là người phải chờ nhau hoặc sửa đè nhau, đếm team chỉ là cách đoán nhanh.
 
-## Câu hỏi phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- How do you choose an architecture for a new project?
+- Khi nào nên leo từ N-layer lên Clean, modular, microservices?
+- What signals tell you it is time to change architecture?
+- What is evolutionary architecture?
+- Phỏng vấn hỏi chọn kiến trúc thì trả lời theo khung nào?
+:::
+
+## Câu hỏi phỏng vấn về kiến trúc ứng dụng {#interview}
 
 ### Layer và tier khác nhau thế nào? {#layer-vs-tier-q}
 
@@ -559,6 +697,13 @@ Layer là ranh giới logic trong code, qua nó là gọi hàm trong process. Ti
 ::: warning Bẫy & follow-up
 - Nói "3-tier" khi ý là UI, BLL, DAL.
 - Follow-up: "Tách một layer thành service thì có gì mới?" Lời gọi có thể chậm, lỗi, phải serialize, không còn transaction chung.
+:::
+
+::: details Câu hỏi thường gặp
+- Layer vs tier: what is the difference?
+- Layer và tier khác nhau thế nào?
+- Is a 3-layer app the same as a 3-tier app?
+- App 4 layer chạy một máy thì có mấy tier?
 :::
 
 ### Clean architecture khác N-layer ở đâu, khi nào không nên dùng? <Badge type="warning" text="hay bị hỏi" /> {#clean-vs-n-layer}
@@ -580,6 +725,13 @@ Khác đúng một mũi tên: N-layer thì BLL phụ thuộc DAL; Clean thì App
 - Follow-up: "Dùng EF Core thì còn cần repository không?" Xem [DDD: repository với EF Core](/architecture/ddd#repository-with-ef-core).
 :::
 
+::: details Câu hỏi thường gặp
+- How does Clean architecture differ from N-layer?
+- Clean architecture khác N-layer ở đâu?
+- When is Clean architecture not worth it?
+- Clean có phải chỉ là nhiều project hơn không?
+:::
+
 ### Vertical slice là gì, chọn nó thay Clean khi nào? {#vertical-slice-q}
 
 ::: tip Trả lời nhanh
@@ -595,6 +747,13 @@ Gom mọi thứ của một use case vào một folder vì thay đổi đến th
 
 ::: warning Bẫy & follow-up
 - Nói vertical slice "thay thế" Clean. Hai cái trả lời hai câu hỏi khác nhau và dùng chung được.
+:::
+
+::: details Câu hỏi thường gặp
+- What is vertical slice architecture and when would you pick it?
+- Vertical slice là gì, chọn khi nào thay Clean?
+- Does vertical slice replace Clean architecture?
+- Rủi ro của vertical slice là gì?
 :::
 
 ### Modular monolith là gì, vì sao không lên microservices luôn? <Badge type="warning" text="hay bị hỏi" /> {#modular-monolith-q}
@@ -616,6 +775,13 @@ Một deploy, nhưng mỗi module chỉ lộ `.Contracts`, còn lại `internal`
 - Follow-up: "Ai giữ ranh giới layer bên trong module?" Compiler không giữ nếu cùng project; dùng test kiến trúc hoặc tách project, xem [Hỏi đáp](#qa-boundaries).
 :::
 
+::: details Câu hỏi thường gặp
+- What is a modular monolith and why not go straight to microservices?
+- Modular monolith là gì?
+- How do modules talk to each other in a modular monolith?
+- Vì sao không lên microservices luôn?
+:::
+
 ### CQRS là gì, có cần hai database không? {#cqrs-q}
 
 ::: tip Trả lời nhanh
@@ -633,6 +799,13 @@ Tách model ghi (luật) khỏi model đọc (DTO phẳng). Không cần hai DB:
 - Gộp CQRS với event sourcing. Hai pattern riêng; CQRS không cần event sourcing.
 :::
 
+::: details Câu hỏi thường gặp
+- What is CQRS and does it need two databases?
+- CQRS là gì, có cần hai DB không?
+- Is CQRS the same as event sourcing?
+- Khi nào không nên dùng CQRS?
+:::
+
 ### Dự án mới bạn chọn kiến trúc nào? {#choose-architecture}
 
 ::: tip Trả lời nhanh
@@ -648,6 +821,13 @@ Nấc thấp nhất đủ dùng, kèm tín hiệu để leo: N-layer cho CRUD; C
 
 ::: warning Bẫy & follow-up
 - Chỉ nói "mình thích giữ đơn giản" mà không nêu tín hiệu chuyển: nghe như chưa biết các lựa chọn.
+:::
+
+::: details Câu hỏi thường gặp
+- Which architecture would you choose for a new project?
+- Dự án mới bạn chọn kiến trúc nào?
+- What signals would make you move to a more complex architecture?
+- Chỉ nói "giữ đơn giản" khi phỏng vấn có đủ không?
 :::
 
 ### Migrate một trang legacy thế nào? <Badge type="warning" text="câu migration" /> {#migrate-legacy-page}
@@ -669,9 +849,20 @@ Khoá hành vi bằng characterization test, xếp từng đoạn code theo th�
 - Follow-up: "Hai app cùng ghi một bảng thì sao?" Mỗi tính năng chỉ một nơi sở hữu tại một thời điểm, xem [Rủi ro chính](/architecture/legacy-system#risks).
 :::
 
+::: details Câu hỏi thường gặp
+- How would you migrate a legacy page?
+- Migrate một trang legacy thế nào?
+- How do you know a refactor did not break behaviour?
+- Hai app cùng ghi một bảng thì xử lý sao?
+:::
+
 ## Hỏi đáp {#qa}
 
-### Ranh giới {#qa-boundaries}
+**Các câu đào sâu ở đây bàn về ranh giới: nên tách bao nhiêu project cho một module, và ai giữ ranh giới layer bên trong module.**
+
+### Ranh giới module và layer bên trong module {#qa-boundaries}
+
+**Ranh giới giữa các module do `internal` giữ, còn ranh giới layer bên trong một module chỉ được giữ khi tách project hoặc có test kiến trúc.**
 
 ::: details Một project cho mỗi module, hay bốn project (Domain, Application, Infrastructure, Api)?
 Một project + `.Contracts`: gọn, `internal` đã chặn module khác; nhưng layer **bên trong** module chỉ giữ bằng quy ước. Bốn project: compiler chặn sai hướng phụ thuộc trong module, đổi lại số project nhân bốn theo số module. Hợp khi module lớn và nhiều người cùng sửa. Bắt đầu bằng một project là hợp lý; khi thấy quy ước bị vi phạm lặp lại thì mới tách.
@@ -681,14 +872,52 @@ Một project + `.Contracts`: gọn, `internal` đã chặn module khác; nhưng
 Nếu cùng một project thì không ai: endpoint gọi thẳng repository vẫn compile. Hai cách giữ: tách project (compiler chặn), hoặc thêm test kiến trúc như NetArchTest, fail khi `Domain` reference `Infrastructure`. Test kiến trúc rẻ hơn và chạy trong CI cùng unit test.
 :::
 
-## Tự kiểm tra {#self-check}
+::: details Câu hỏi thường gặp
+- One project per module or four projects per module?
+- Mỗi module nên là một project hay bốn project?
+- Who enforces layer boundaries inside a module?
+- Test kiến trúc như NetArchTest dùng để làm gì?
+:::
 
-- Một app có 4 layer chạy trên một máy chủ web và một máy DB. Nó có mấy tier? Nếu tách Application ra process riêng thì cái gì mới phát sinh?
-- Đổi LINQ to SQL sang EF Core: trong N-layer phần nào phải sửa, trong Clean phần nào? Vì sao?
-- Vì sao luật cascade không đặt làm method của entity `Plan`?
-- Module Merchants cần biết giới hạn của gói. Nó được thấy gì từ module Plans, và nếu nó `JOIN` thẳng bảng `plans.Plan` thì việc tách service sau này khó hơn ở đâu?
-- CQRS mức cơ bản có gây eventual consistency không? Vì sao?
-- Hai app cũ và mới dùng chung DB, cột cũ là bitmask. Vì sao không đổi schema ngay, và việc đổi kiểu nằm ở layer nào?
+## Tự kiểm tra: kiến trúc ứng dụng {#self-check}
+
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
+
+1. Một app có 4 layer chạy trên một máy chủ web và một máy DB. Nó có mấy tier? Nếu tách Application ra process riêng thì cái gì mới phát sinh?
+
+   ::: details Đáp án
+   Bốn layer nằm gọn trong một tier (máy chủ web), máy DB là một tier khác, nên phía server có hai tier (tính cả browser như hình ở mục 2 là ba). Số layer không quyết định số tier. Tách Application ra process riêng thì lời gọi giữa hai bên thành lời gọi qua mạng: chậm hơn, có thể lỗi, phải serialize, không còn transaction chung. Xem [Layer khác tier](#layer-vs-tier).
+   :::
+
+2. Đổi LINQ to SQL sang EF Core: trong N-layer phần nào phải sửa, trong Clean phần nào? Vì sao?
+
+   ::: details Đáp án
+   Trong N-layer, BLL phụ thuộc DAL lúc compile, nên đổi DAL kéo theo phần luật phải sửa. Trong Clean, Application chỉ biết interface nó tự khai báo, nên chỉ Infrastructure (phần cài đặt interface) phải sửa. Lý do là mũi tên BLL → DAL bị đảo. Xem [N-layer và Clean](#n-layer-vs-clean).
+   :::
+
+3. Vì sao luật cascade không đặt làm method của entity `Plan`?
+
+   ::: details Đáp án
+   Vì luật cascade là luật trên một hàng qua cả ba gói, không thuộc riêng `Plan` nào. Nên nó là một hàm thuần ở Domain: nhận trạng thái ba gói, trả trạng thái mới, không I/O. Xem [Năm bước migrate](#migrate-steps).
+   :::
+
+4. Module Merchants cần biết giới hạn của gói. Nó được thấy gì từ module Plans, và nếu nó `JOIN` thẳng bảng `plans.Plan` thì việc tách service sau này khó hơn ở đâu?
+
+   ::: details Đáp án
+   Merchants chỉ thấy `IPlansApi` và DTO trong `Plans.Contracts`, phần còn lại là `internal`. Tách một module ra service chủ yếu là đổi lời gọi `IPlansApi` thành HTTP hoặc message; một câu `JOIN` thẳng bảng của Plans thì không đổi được như vậy, vì khi tách, mỗi service có DB riêng. Vì thế dữ liệu là phần khó nhất của ranh giới. Xem [Modular monolith](#modular-monolith).
+   :::
+
+5. CQRS mức cơ bản có gây eventual consistency không? Vì sao?
+
+   ::: details Đáp án
+   Không. Mức cơ bản dùng chung một DB, chỉ tách code đọc và code ghi, nên không có gì phải đồng bộ. Độ trễ chỉ sinh ra khi có read store riêng. Xem [CQRS](#cqrs).
+   :::
+
+6. Hai app cũ và mới dùng chung DB, cột cũ là bitmask. Vì sao không đổi schema ngay, và việc đổi kiểu nằm ở layer nào?
+
+   ::: details Đáp án
+   Trong giai đoạn chạy song song theo strangler fig, hai app dùng chung DB nên schema cũ là hợp đồng: app cũ vẫn đọc cột bitmask. Domain mới dùng kiểu rõ nghĩa (vd `HashSet<Feature>`), việc đổi qua lại nằm ở một `ValueConverter` (kèm `ValueComparer`) trong Infrastructure. Xem [Năm bước migrate](#migrate-steps).
+   :::
 
 ## Nguồn {#sources}
 

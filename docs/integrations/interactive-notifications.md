@@ -10,7 +10,9 @@ Liên quan: [Bảo mật API](/aspnet-core/api-security) cho phần xác minh re
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="inInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="inBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker><marker id="inAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: notification tương tác Slack và Teams {#topic-map}
+
+**Vòng đời một notification tương tác có bốn chặng: gửi tin có nút, lưu định danh tin (`channel` + `ts`), nhận callback khi user bấm (verify chữ ký, trả 200 dưới 3 giây), rồi cập nhật chính tin đó.** Bốn bẫy hay bị hỏi: HTTP 200 vẫn có thể là `ok: false`, chưa lưu `ts` thì không sửa được tin, làm việc nặng ngay trong callback, và hai đường code cùng update một tin. Hàng dưới là phần lỗi 429 và retry, định tuyến Teams qua Azure Bot Service (bẫy: hai Azure Bot trùng tên) và cách debug Teams.
 
 <div class="fig">
 <svg viewBox="0 0 720 330" role="img" aria-label="Bản đồ chủ đề. Hàng trên đọc 1 đến 4: gửi tin có nút, lưu định danh channel và ts, nhận callback khi user bấm với chữ ký và trả 200 dưới 3 giây, cập nhật tin. Bẫy đỏ: HTTP 200 vẫn có thể ok false, chưa lưu ts thì không sửa được, việc nặng làm trong callback, hai đường cùng update. Hàng dưới: 429 và retry, định tuyến Teams, debug Teams.">
@@ -79,7 +81,17 @@ Liên quan: [Bảo mật API](/aspnet-core/api-security) cho phần xác minh re
 <p class="fig-caption">Đọc 1 đến 4 theo vòng đời một tin; mỗi ô bấm được. Tự hỏi: vì sao phải lưu định danh ngay ở bước 2 chứ không tìm lại sau? Vì sao callback phải trả lời trước khi làm xong việc? Một lỗi 429 khi update có chắc là bị throttle không?</p>
 </div>
 
-## 1. Vấn đề: tin đã gửi là "mất dấu" {#problem}
+::: details Câu hỏi thường gặp
+- How do interactive notifications work in Slack and Teams?
+- Notification có nút bấm trong Slack, Teams hoạt động thế nào?
+- What are the steps to send a message with buttons and update it after a click?
+- Gửi tin có nút rồi sửa tin sau khi user bấm gồm những bước nào?
+- Những bẫy hay gặp khi làm notification tương tác là gì?
+:::
+
+## 1. Vấn đề của notification đơn giản: tin đã gửi là "mất dấu" {#problem}
+
+**Gửi tin bằng một lời POST webhook thì chạy được, nhưng app không biết tin nào để sửa, ai cũng giả được callback, và callback làm việc nặng thì Slack bỏ cuộc sau 3 giây.**
 
 PayoutHub muốn báo cho người duyệt mỗi khi có payout lớn chờ duyệt: một tin vào kênh `#finance` với hai nút **Duyệt** và **Từ chối**. Bản đầu tiên thường là thế này:
 
@@ -95,9 +107,16 @@ Nó chạy, nhưng ngay khi có yêu cầu thứ hai thì đau:
 
 Mỗi chặng dưới đây chữa một cái đau trong số đó.
 
-## 2. Gửi: chọn kênh gửi có trả về định danh {#send}
+::: details Câu hỏi thường gặp
+- Why isn't a simple webhook POST enough for approval notifications?
+- Vì sao gửi tin bằng webhook đơn giản không đủ cho tin duyệt payout?
+- What goes wrong when a notification has buttons but the app can't update it?
+- Tin có nút mà không sửa được thì gặp vấn đề gì?
+:::
 
-**Chỉ cách gửi nào trả về định danh của tin thì mới sửa tin đó được về sau.** Vì vậy lựa chọn đầu tiên quyết định mọi thứ phía sau:
+## 2. Gửi notification: chọn kênh gửi có trả về định danh {#send}
+
+**Chỉ cách gửi nào trả về định danh của tin thì mới sửa tin đó được về sau.** Vì vậy lựa chọn đầu tiên quyết định mọi thứ phía sau. Trong ba cách gửi dưới đây, Incoming Webhook không trả về định danh, còn Web API `chat.postMessage` và Teams bot thì có:
 
 | Cách gửi | Trả về định danh? | Hợp khi |
 |---|---|---|
@@ -107,7 +126,15 @@ Mỗi chặng dưới đây chữa một cái đau trong số đó.
 
 Nội dung có nút được dựng bằng **Block Kit** (Slack) hoặc <T>Adaptive Card</T> (Teams). Mỗi nút mang hai giá trị: `action_id` nói **làm gì** (`approve_payout`), `value` nói **trên đối tượng nào** (`42`). `value` đi qua máy client nên không nhét dữ liệu nhạy cảm vào đó.
 
-## 3. Lưu định danh tin ngay khi gửi {#identity}
+::: details Câu hỏi thường gặp
+- Slack Incoming Webhook vs chat.postMessage: which one should I use?
+- Nên dùng Incoming Webhook hay `chat.postMessage` để gửi tin Slack?
+- How do buttons in Block Kit or Adaptive Card carry data?
+- `action_id` và `value` của nút khác nhau thế nào?
+- Can I put sensitive data in a button value?
+:::
+
+## 3. Lưu định danh tin (channel + ts) ngay khi gửi {#identity}
 
 **Một tin trong Slack được xác định bởi cặp `channel` + `ts`, trong Teams bởi <T>conversation reference</T> + `activity.Id`.** Thiếu một nửa thì chỉ gửi được tin mới, không sửa được tin cũ. Hệ quả:
 
@@ -124,7 +151,15 @@ await db.SaveChangesAsync();
 
 Teams cũng vậy: lưu `ConversationReference` khi user cài bot hoặc nhắn lần đầu (không có nó thì bot **không tự mở được** cuộc trò chuyện), và lưu `activity.Id` trả về sau mỗi lần gửi card.
 
-## 4. Nhận callback khi user bấm {#callback}
+::: details Câu hỏi thường gặp
+- How do you identify a Slack message so you can update it later?
+- Làm sao xác định một tin Slack để sửa về sau?
+- What is `ts` in Slack, is it a timestamp?
+- `ts` trong Slack có phải timestamp không?
+- Teams cần lưu gì để bot gửi và sửa tin chủ động?
+:::
+
+## 4. Nhận callback khi user bấm nút {#callback}
 
 **Khi user bấm nút, Slack (hoặc Teams qua Azure Bot Service) gọi một <T>webhook</T> vào app của bạn.** Endpoint này công khai trên internet, nên phải tự trả lời ba câu hỏi theo thứ tự: request có thật từ Slack không, trả lời kịp không, người bấm có quyền không.
 
@@ -143,7 +178,14 @@ sequenceDiagram
     A->>S: chat.update(channel, ts)
 ```
 
-### Bước 1: xác minh chữ ký {#verify}
+::: details Câu hỏi thường gặp
+- What happens when a user clicks a button in a Slack message?
+- User bấm nút trong tin Slack thì app nhận được gì?
+- How should an interaction callback endpoint be designed?
+- Endpoint callback cần kiểm những gì, theo thứ tự nào?
+:::
+
+### Bước 1 của callback: xác minh chữ ký Slack {#verify}
 
 **Slack ký mỗi request bằng signing secret mà chỉ bạn và Slack biết**, nên ai không có secret thì không làm giả được.
 
@@ -153,27 +195,65 @@ sequenceDiagram
 
 <T>HMAC</T> ở đây cùng cơ chế với chữ ký <T>JWT</T>: hai bên giữ chung một secret, bên nhận tính lại rồi so. Teams không dùng HMAC mà gửi JWT do Bot Framework ký; adapter của SDK tự kiểm.
 
-### Bước 2: trả 200 trước, làm việc sau {#ack}
+::: details Câu hỏi thường gặp
+- How do you verify a Slack request signature?
+- Xác minh chữ ký request của Slack thế nào?
+- Why must you read the raw body before parsing?
+- Vì sao phải đọc raw body trước khi parse JSON?
+- How do you prevent replay attacks on a webhook?
+:::
+
+### Bước 2 của callback: trả 200 trước, làm việc sau {#ack}
 
 **Slack chờ phản hồi khoảng 3 giây rồi coi như lỗi**, nên callback chỉ làm việc rẻ: verify, đẩy một message vào queue, trả 200. Việc nặng (gọi ngân hàng, ghi DB nhiều bước) chạy ở worker, xong thì sửa tin bằng `chat.update` hoặc `response_url`.
 
 `response_url` đi kèm payload tiện hơn nhưng có hạn (theo tài liệu Slack khoảng 30 phút, tối đa 5 lần dùng). Việc có thể lâu hơn thì dùng `chat.update` với `channel` + `ts` đã lưu.
 
-### Bước 3: kiểm quyền người bấm {#authorize}
+::: details Câu hỏi thường gặp
+- Why does Slack show an error even though my handler finished the work?
+- Vì sao Slack báo lỗi dù callback vẫn chạy xong?
+- How long does Slack wait for an interaction response?
+- Nên dùng `response_url` hay `chat.update` để sửa tin?
+- Việc nặng trong callback nên đặt ở đâu?
+:::
+
+### Bước 3 của callback: kiểm quyền người bấm {#authorize}
 
 **Card chỉ hiện nút cho người có quyền không phải là kiểm quyền**, vì payload mang `user.id` của Slack và ai trong kênh cũng bấm được. Map `user.id` sang user trong hệ thống (bảng liên kết tài khoản), rồi kiểm quyền như với một request API bình thường ([Authorization](/aspnet-core/authorization)). Teams cũng vậy: kiểm lại trong handler `task/submit`.
 
-## 5. Cập nhật tin {#update}
+::: details Câu hỏi thường gặp
+- Is hiding a button enough as a permission check?
+- Ẩn nút với người không có quyền có đủ để kiểm quyền không?
+- How do you authorize the user who clicked a Slack button?
+- Map Slack `user.id` sang user nội bộ thế nào?
+:::
+
+## 5. Cập nhật tin sau khi user bấm {#update}
 
 **`chat.update` thay toàn bộ `blocks` của tin**, không vá từng phần. Vì thế muốn giữ nút thì phải gửi lại cả nút; muốn bỏ nút (sau khi đã duyệt) thì gửi blocks không có `actions`. Gọi bằng **cùng bot** đã gửi tin gốc.
 
 Teams: tạo activity mới, gán `update.Id = savedActivityId`, gọi `UpdateActivityAsync`. Thiếu `Id` thì Teams không biết sửa tin nào. Trong một turn đang phản hồi user thì context có sẵn; còn cập nhật chủ động (từ worker) thì phải tự gán `Id` đã lưu.
 
-### Một tin, một người sửa {#single-writer}
+::: details Câu hỏi thường gặp
+- How do you update a Slack message after a button click?
+- Sửa lại tin Slack sau khi user bấm thế nào?
+- Does `chat.update` patch the message or replace it?
+- `chat.update` thay cả blocks hay chỉ vá một phần?
+- How do you update an Adaptive Card in Teams proactively?
+:::
+
+### Một tin, một người sửa: tránh hai đường cùng update {#single-writer}
 
 **Hai đường code cùng update một tin thì lần tới sau cùng thắng** (<T>last write wins</T>), lần kia biến mất không báo lỗi. Ví dụ: callback của user sửa tin thành "Đã duyệt", cùng lúc job nền đồng bộ trạng thái sửa lại thành "Chờ ngân hàng". Cách chữa không phải khoá hay retry mà là thiết kế: **chỉ một đường sở hữu việc update một tin** (ví dụ chỉ worker xử lý kết quả), các đường khác gửi sự kiện cho nó.
 
-## 6. Lỗi và rate limit {#rate-limit}
+::: details Câu hỏi thường gặp
+- What happens when two code paths update the same message?
+- Hai đường code cùng update một tin thì sao?
+- How do you avoid last-write-wins on a chat message?
+- Vì sao không chữa bằng khoá hay retry mà bằng thiết kế một người sửa?
+:::
+
+## 6. Lỗi và rate limit khi gọi Slack, Teams {#rate-limit}
 
 **Slack và Teams giới hạn số lời gọi theo method và theo workspace; vượt thì trả `429` kèm header `Retry-After` (giây).** Phản ứng đúng là chờ đúng số giây đó rồi thử lại, có giới hạn số lần ([Backoff](/aspnet-core/rest-api#idempotent-post-retry)).
 
@@ -199,7 +279,15 @@ await adapter.ContinueConversationAsync(appId, reference, async (turn, ct) =>
 
 `RetryAfterOr` đọc header `Retry-After` (chặn trên 60 giây), không có thì backoff 2s, 4s, 8s. Code dùng Bot Framework SDK v4; xem [tình trạng SDK](#teams-sdk) trước khi chép.
 
-### HTTP 200 chưa chắc là thành công {#errors}
+::: details Câu hỏi thường gặp
+- How should you handle 429 Too Many Requests from Slack or Teams?
+- Gặp 429 từ Slack hay Teams thì xử lý thế nào?
+- Why doesn't my retry around ContinueConversationAsync ever run?
+- Retry trong Bot Framework phải đặt ở đâu?
+- Có phải 429 nào cũng là bị throttle không?
+:::
+
+### HTTP 200 chưa chắc là thành công: kiểm `ok` của Slack {#errors}
 
 **Slack Web API trả HTTP 200 cho phần lớn lỗi nghiệp vụ**, và đặt lỗi trong body: `{"ok": false, "error": "channel_not_found"}`. Code chỉ kiểm status code sẽ tưởng đã gửi. Luôn kiểm `ok`. Các lỗi hay gặp:
 
@@ -209,7 +297,14 @@ await adapter.ContinueConversationAsync(appId, reference, async (turn, ct) =>
 
 Một bẫy khác khi gửi cùng notification qua cả Slack và Teams: **mỗi kênh có hệ ID người dùng riêng**. Lọc người nhận Teams bằng Slack user ID thì không ai nhận được. Giữ bảng map riêng cho từng kênh, đặt tên cột theo kênh (`SlackUserId`, `TeamsUserId`).
 
-## 7. Teams: request đi qua Azure Bot Service {#teams}
+::: details Câu hỏi thường gặp
+- Why does Slack return HTTP 200 for errors?
+- Vì sao Slack trả 200 mà tin vẫn không gửi được?
+- What do not_in_channel and message_not_found mean?
+- Gửi cùng notification qua Slack và Teams thì cần lưu ý gì về user ID?
+:::
+
+## 7. Teams bot: request đi qua Azure Bot Service {#teams}
 
 **Teams không gọi thẳng vào bot của bạn; mọi thứ đi qua Azure Bot Service, nơi tra messaging endpoint theo bot App ID.** Vì vậy cấu hình nằm ở hai nơi và hay lệch nhau:
 
@@ -225,7 +320,16 @@ flowchart LR
 
 Card có nút `Action.Submit` với `msteams: { type: "task/fetch" }` sẽ mở một <T>task module</T> (modal). Bot nhận invoke `task/fetch` và trả nội dung modal; user bấm gửi thì bot nhận `task/submit`, chạy nghiệp vụ, rồi cập nhật card gốc như [mục 5](#update).
 
-### Tình trạng SDK {#teams-sdk}
+::: details Câu hỏi thường gặp
+- How does a Teams bot receive messages?
+- Request từ Teams tới bot đi qua những đâu?
+- Where is the Teams bot messaging endpoint configured?
+- Task module trong Teams hoạt động thế nào?
+:::
+
+### Tình trạng Bot Framework SDK và đường thay thế {#teams-sdk}
+
+**Bot Framework SDK đã hết hỗ trợ từ 31/12/2025; Microsoft hướng sang Teams SDK hoặc Microsoft 365 Agents SDK, còn hành vi của Teams và Azure Bot Service không đổi.**
 
 Bot Framework SDK (v4, và thế hệ v3 cũ hơn) **hết hỗ trợ từ 31/12/2025**, repo đã archive. Bot đang chạy trên Azure Bot Service vẫn chạy, nhưng không còn bản vá. Microsoft hướng sang:
 
@@ -234,7 +338,14 @@ Bot Framework SDK (v4, và thế hệ v3 cũ hơn) **hết hỗ trợ từ 31/12
 
 Phần hành vi ở trang này (định tuyến, manifest, task module, lưu reference, cập nhật card, 429) là của Teams và Azure Bot Service, không đổi theo SDK. Hai bản hướng dẫn chi tiết cũ (v3 trên .NET Framework, v4 trên ASP.NET Core) nằm ở nhóm [Legacy](/legacy/).
 
-### Debug "Unable to connect to the app" {#debug-teams}
+::: details Câu hỏi thường gặp
+- Is Bot Framework SDK still supported?
+- Bot Framework SDK còn được hỗ trợ không?
+- Teams SDK vs Microsoft 365 Agents SDK: which should I migrate to?
+- Bot v4 nên chuyển sang SDK nào ít việc nhất?
+:::
+
+### Debug Teams bot "Unable to connect to the app" {#debug-teams}
 
 **Mỗi bước loại một nhóm nguyên nhân, nên đi theo thứ tự**, đừng đoán:
 
@@ -247,7 +358,16 @@ Phần hành vi ở trang này (định tuyến, manifest, task module, lưu ref
    - Thử `curl -X POST https://<tunnel>/api/messages -d "{}"`. POST này hiện trong inspect mà traffic từ Teams thì không, nghĩa là tunnel ổn và lỗi là sai resource.
 4. **Có POST nhưng breakpoint không dính: auth fail trước khi vào code.** Adapter bắt `UnauthorizedAccessException`, trả 401 và dừng, không gọi bot, cũng không gọi `OnTurnError`. Kiểm App ID và secret khớp chính xác (không thừa khoảng trắng), App type khớp (để trống là MultiTenant), Tenant ID có set nếu SingleTenant.
 
-## 8. Biến thể và trade-off {#trade-offs}
+::: details Câu hỏi thường gặp
+- How do you debug "Unable to connect to the app" in Teams?
+- Teams báo "Unable to connect to the app" thì debug thế nào?
+- Why does my Teams bot breakpoint never hit?
+- Tunnel không thấy POST nào từ Teams thì nguyên nhân là gì?
+:::
+
+## 8. Trade-off khi làm notification tương tác {#trade-offs}
+
+**Mỗi lựa chọn (webhook hay Web API, `response_url` hay `chat.update`, có queue hay không) phụ thuộc vào việc tin có cần sửa và việc phía sau mất bao lâu.**
 
 - **Webhook một chiều đủ dùng** khi tin chỉ để đọc (báo deploy xong, báo lỗi). Vì không cần sửa tin nên không cần bot token, không cần lưu định danh.
 - **`response_url` thay cho `chat.update`** khi việc xong trong vài phút: không cần lưu `ts`. Vì nó có hạn nên việc dài vẫn phải lưu.
@@ -265,7 +385,15 @@ Checklist khi làm tính năng mới:
 - [ ] Một đường duy nhất sở hữu việc update một tin
 - [ ] Test với private channel, DM, user chưa liên kết tài khoản
 
-## Câu hỏi phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- When is a one-way webhook enough?
+- Khi nào chỉ cần webhook một chiều?
+- Do I always need a queue behind a Slack callback?
+- Có bắt buộc dùng queue cho callback không?
+- Gửi notification qua cả Slack và Teams thì tổ chức code thế nào?
+:::
+
+## Câu hỏi phỏng vấn về notification tương tác {#interview}
 
 ### Endpoint nhận webhook từ bên thứ ba cần làm gì? <Badge type="warning" text="hay bị hỏi" /> {#webhook-endpoint}
 
@@ -286,6 +414,13 @@ Ba việc theo thứ tự: **xác minh** request (chữ ký HMAC trên raw body 
 - Follow-up: "Worker lỗi sau khi đã trả 200 thì sao?" Queue phải bền và có dead-letter, xem [Messaging](/architecture/messaging#dead-letter).
 :::
 
+::: details Câu hỏi thường gặp
+- What should a webhook endpoint from a third party do?
+- Endpoint nhận webhook từ bên thứ ba cần làm gì?
+- How do you secure an incoming webhook?
+- Thiết kế endpoint nhận webhook an toàn thế nào?
+:::
+
 ### Bạn gặp 429 khi gọi API bên ngoài. Xử lý thế nào? {#handle-429}
 
 ::: tip Trả lời nhanh
@@ -304,10 +439,43 @@ Ba việc theo thứ tự: **xác minh** request (chữ ký HMAC trên raw body 
 - Retry không giới hạn: biến một sự cố nhỏ thành tự DDoS chính nhà cung cấp.
 :::
 
-## Tự kiểm tra {#self-check}
+::: details Câu hỏi thường gặp
+- How do you handle 429 when calling an external API?
+- Gặp 429 khi gọi API bên ngoài thì xử lý thế nào?
+- Should you retry on 429 and other 4xx errors?
+- Retry thế nào cho đúng khi bị rate limit?
+:::
+
+## Tự kiểm tra: notification tương tác Slack và Teams {#self-check}
+
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
 1. Bạn dùng Incoming Webhook và giờ sếp muốn "sau khi duyệt thì bỏ nút đi". Vì sao phải đổi cách gửi, và đổi xong phải lưu thêm gì?
+
+   ::: details Đáp án
+   Incoming Webhook không trả về định danh của tin, nên không sửa được tin đã gửi. Phải đổi sang Web API `chat.postMessage` với bot token, rồi lưu `channel` + `ts` vào DB ngay khi gửi để sau này gọi `chat.update`. Xem [Gửi notification](#send) và [Lưu định danh tin](#identity).
+   :::
+
 2. Callback verify chữ ký đúng, nhưng timestamp là của 2 tiếng trước. Chấp nhận thì rủi ro gì?
+
+   ::: details Đáp án
+   Chữ ký đúng nhưng request cũ là dấu hiệu replay attack: kẻ khác bắt được request thật rồi gửi lại, ví dụ để "bấm Duyệt" thêm lần nữa. Phải từ chối khi timestamp lệch quá khoảng 5 phút. Xem [Xác minh chữ ký](#verify).
+   :::
+
 3. Callback gọi ngân hàng mất 8 giây rồi mới trả 200. User thấy gì, và hệ thống có thể làm gì hai lần?
+
+   ::: details Đáp án
+   Slack chờ khoảng 3 giây rồi coi như lỗi, nên user thấy báo lỗi dù việc vẫn đang chạy. User (hoặc người khác) có thể bấm lại, và payout có thể bị duyệt hai lần. Callback chỉ nên verify, đẩy việc vào queue và trả 200. Xem [Trả 200 trước](#ack).
+   :::
+
 4. Bot Teams báo "Unable to connect", inspect của tunnel không thấy POST nào. Ba nguyên nhân nào còn lại, nguyên nhân nào hay gặp nhất?
+
+   ::: details Đáp án
+   Không có POST nghĩa là Bot Service đang gửi đi nơi khác: hai Azure Bot resource trùng tên và sửa endpoint nhầm resource (hay gặp nhất), endpoint chưa bấm lưu trong Azure Portal, hoặc tunnel không cho anonymous nên Bot Service bị từ chối âm thầm. Xem [Debug Teams bot](#debug-teams).
+   :::
+
 5. Bạn bọc retry quanh `ContinueConversationAsync(...)` nhưng log cho thấy không bao giờ retry. Vì sao?
+
+   ::: details Đáp án
+   Exception trong turn bị `OnTurnError` của adapter nuốt, nên không nổi ra ngoài `ContinueConversationAsync` và retry bọc ngoài không bao giờ chạy. Retry phải đặt bên trong callback của turn. Xem [Lỗi và rate limit](#rate-limit).
+   :::

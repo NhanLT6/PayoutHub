@@ -6,7 +6,9 @@ title: "Eval: đo trước khi tin"
 
 Trợ lý back-office giải thích vì sao payout của một affiliate bị giữ. Một lần demo đúng chưa cho Nhân biết lần tiếp theo có nhầm merchant không. Eval biến các câu hỏi đó thành bài thử có dữ kiện và tiêu chí rõ. Bài này tiếp nối [Workflow hay agent](/ai/agents) và dùng lại [ba tầng test của tool](/ai/llm-tools#testing).
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: eval cho trợ lý LLM {#topic-map}
+
+**Eval đi theo một vòng: lỗi tra nhầm merchant được dựng lại thành task, chạy lại nhiều trial cùng điều kiện, chấm kết quả, mở transcript tìm lượt sai, rồi đọc bằng pass@k / pass^k và chia thành capability với regression.** Ba bẫy đánh dấu đỏ: tiêu chí mơ hồ, tin câu “đã tra đúng” của model, và nhầm một lần đúng với ổn định.
 
 <div class="fig">
 <svg viewBox="0 0 500 438" style="min-width:0; max-width:610px; margin-inline:auto" role="group" aria-label="Một lỗi tra cứu thành task, chạy nhiều lần, chấm kết quả và mở transcript để tìm chỗ sai.">
@@ -59,11 +61,25 @@ Trợ lý back-office giải thích vì sao payout của một affiliate bị gi
 </svg>
 </div>
 
-## 1. Demo đúng, câu gần giống lại sai {#problem}
+::: details Câu hỏi thường gặp
+- How do you evaluate an LLM assistant?
+- Eval cho trợ lý LLM gồm những bước nào?
+- What are tasks, trials and graders?
+- Task, trial, grader là gì?
+:::
+
+## 1. Vì sao cần eval: demo đúng, câu gần giống lại sai {#problem}
 
 **Trợ lý có thể giải thích đúng AFF-42 một lần rồi viện dẫn nhầm merchant ở lần chạy khác.** Nhìn câu trả lời trôi chảy dễ bỏ qua lỗi đó. Eval là bài thử đưa đầu vào cho trợ lý rồi kiểm kết quả theo tiêu chí đã định. Ví dụ minh hoạ dùng dữ liệu giả để Nhân biết chính xác hồ sơ nào được phép xuất hiện.
 
-## 2. Đổi lỗi thành task chạy lại được {#dataset}
+::: details Câu hỏi thường gặp
+- Why is a successful demo not enough for an LLM feature?
+- Vì sao demo đúng một lần chưa đủ tin?
+- What is an eval?
+- Eval là gì?
+:::
+
+## 2. Dataset eval: đổi lỗi thành task chạy lại được {#dataset}
 
 **Một task giữ câu hỏi, dữ kiện ban đầu và tiêu chí đạt.** Khi thu thập lỗi thật từ log kiểm thử hoặc hỗ trợ, ghi đủ ba phần đó. Anthropic đề xuất bắt đầu với 20–50 task nhỏ từ lỗi thật. Bổ sung câu tra đúng, câu thiếu mã và câu nằm ngoài phạm vi quyền để bộ thử có cả việc được làm và việc phải dừng.
 
@@ -81,7 +97,15 @@ success:
 
 *Fixture* là bộ dữ liệu cố định để dựng lại cùng hoàn cảnh. Bản ghi trùng tên ở merchant khác là dữ kiện thử, còn kết quả mong đợi chỉ dùng để chấm. Giữ một nhóm task riêng khi đã dùng các ví dụ còn lại để chỉnh prompt (nhận định).
 
-## 3. Chạy lại trên cùng điều kiện {#trials}
+::: details Câu hỏi thường gặp
+- How do you build an eval dataset?
+- Bộ eval nên bắt đầu với bao nhiêu task?
+- What is a fixture in an eval?
+- Fixture là gì trong eval?
+- Một task eval gồm những phần nào?
+:::
+
+## 3. Trial và harness: chạy lại trên cùng điều kiện {#trials}
 
 **Một trial là một lần thực hiện task. Chạy nhiều trial để thấy lỗi dao động giữa các lần gọi.**
 
@@ -101,7 +125,15 @@ sequenceDiagram
 
 *Bộ chạy eval* hay *harness* thực thi task, ghi lại lượt chạy và gọi phần chấm. Khi so hai bản, giữ dữ liệu, quyền và tiêu chí như nhau. Ghi phiên bản model, prompt và tool để biết thứ gì đã đổi.
 
-## 4. Chấm việc đã xong {#graders}
+::: details Câu hỏi thường gặp
+- What is a trial in an eval?
+- Vì sao phải chạy một task nhiều lần?
+- What is an eval harness?
+- Harness làm gì?
+- So sánh hai phiên bản thì phải giữ cố định những gì?
+:::
+
+## 4. Grader: chấm việc đã xong {#graders}
 
 **Grader là phần kiểm một tiêu chí trên kết quả thật của trial.** Với trợ lý tra cứu, kiểm lý do và nguồn thực sự được trả. Một câu “tôi đã tra đúng” không chứng minh đã lấy đúng hồ sơ. Hai đường tra hợp lệ đều đạt, miễn kết quả đúng và thỏa ràng buộc về quyền.
 
@@ -120,7 +152,15 @@ sequenceDiagram
 - **Model** dùng *rubric*, tức tiêu chí chấm có ví dụ đúng sai, để xem lời giải thích có bám dữ kiện. Thêm chi phí, độ trễ và sai số. Đối chiếu mẫu với người chấm.
 - **Người** giải hai câu mơ hồ theo nghiệp vụ rồi thống nhất tiêu chí. Tốn thời gian nhưng cần để hiệu chuẩn phần chấm khó. Chỉ kiểm đường đi khi đó là ràng buộc của bài, chẳng hạn tool phải qua kiểm quyền.
 
-## 5. Ít nhất một lần đúng hay lần nào cũng đúng? {#metrics}
+::: details Câu hỏi thường gặp
+- What types of graders are there for LLM evals?
+- Grader bằng code, model và người khác nhau thế nào?
+- What is an LLM-as-judge rubric?
+- Rubric là gì?
+- Vì sao không tin câu “tôi đã tra đúng” của model?
+:::
+
+## 5. pass@k và pass^k: ít nhất một lần đúng hay lần nào cũng đúng? {#metrics}
 
 **Cùng tỷ lệ đúng mỗi lần, thử lại làm tăng cơ hội thấy một kết quả đúng nhưng làm khó tiêu chí đúng ở mọi lần.** Giả định xác suất đúng mỗi trial là `p = 0,8`, các trial độc lập và chạy `k = 3`.
 
@@ -128,7 +168,14 @@ sequenceDiagram
 - **`pass^k`** là xác suất tất cả đúng: `0,8^3 = 0,512`, tức **51,2%**.
 - Các số trên là phép tính giả định. Khi đo, lặp nhiều nhóm trial theo cùng protocol. `pass@k` hợp khi người dùng chọn được một bản tốt trong nhiều đề xuất. Khi trợ lý tự trả một đáp án, xem tỷ lệ đúng ngay lần đầu và độ ổn định.
 
-## 6. Mở transcript để tìm điểm lệch {#transcript}
+::: details Câu hỏi thường gặp
+- What is the difference between pass@k and pass^k?
+- pass@k và pass^k khác nhau thế nào?
+- How do you calculate pass@k?
+- Khi nào dùng pass@k?
+:::
+
+## 6. Transcript: mở bản ghi để tìm điểm lệch {#transcript}
 
 **Điểm số báo task sai. Transcript, tức bản ghi các lượt gọi và dữ kiện trả về, cho thấy chỗ sai bắt đầu.**
 
@@ -145,7 +192,14 @@ sequenceDiagram
 
 Nếu tool đã trả nhầm M-9, sửa bước chọn key hoặc phạm vi. Nếu tool trả đúng và câu cuối sai, sửa cách model dùng nguồn. Nếu câu cuối hợp lệ mà grader phạt, sửa tiêu chí. Dùng dữ liệu thử đã khử thông tin nhạy cảm khi lưu trace (nhận định).
 
-## 7. Đo khả năng mới và canh lỗi quay lại {#suites}
+::: details Câu hỏi thường gặp
+- How do you debug a failing eval?
+- Đọc transcript để tìm lỗi thế nào?
+- Is the bug in retrieval, the model or the grader?
+- Lỗi nằm ở tool, model hay grader?
+:::
+
+## 7. Capability eval và regression eval {#suites}
 
 **Capability eval hỏi bản mới giải được việc khó nào. Regression eval hỏi nó còn làm đúng các việc đã ổn hay không.**
 
@@ -153,11 +207,25 @@ Nếu tool đã trả nhầm M-9, sửa bước chọn key hoặc phạm vi. N�
 - Regression chạy lại việc tra theo mã rõ, xử lý trùng tên và giữ đúng quyền. Nếu tăng điểm ở câu khó mà mất độ ổn định ở câu cơ bản, bản mới cần sửa trước khi mở rộng.
 - Chạy hai nhóm cùng khi đổi model hoặc prompt. Xem kết quả theo nhóm lỗi để tránh điểm trung bình che một lỗi quan trọng.
 
-## 8. Biến thể và trade-off {#trade-offs}
+::: details Câu hỏi thường gặp
+- What is the difference between capability and regression evals?
+- Capability eval và regression eval khác nhau thế nào?
+- When do you move a task into the regression suite?
+- Đổi model hoặc prompt thì chạy những nhóm eval nào?
+:::
+
+## 8. Trade-off khi chọn model và mức tự động {#trade-offs}
 
 **Quyết định model và mức tự động theo hậu quả của một lần sai.** So cùng bộ task, đo kết quả, số lượt gọi và độ trễ. Có thể để trợ lý tự trả lời câu tra cứu ổn định, còn hồ sơ mơ hồ chuyển sang hỏi lại hoặc đưa dữ kiện cho nhân viên kiểm. Đặt ngưỡng theo mức rủi ro của luồng và xác nhận trên tình huống thật trước khi mở rộng (nhận định).
 
-## Câu hỏi phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- How do you decide how much to automate an LLM assistant?
+- Chọn model và mức tự động dựa vào đâu?
+- What metrics do you compare between model versions?
+- Hồ sơ mơ hồ thì trợ lý nên làm gì?
+:::
+
+## Câu hỏi phỏng vấn về eval {#interview}
 
 ### Bắt đầu bộ eval từ đâu? {#start-eval}
 
@@ -173,6 +241,13 @@ Chuyển [lỗi thật thành task](#dataset) có đầu vào cố định và t
 
 ::: warning Bẫy & follow-up
 Chỉ thu câu từng dùng để sửa prompt thì điểm cao chưa nói được model xử lý câu mới thế nào.
+:::
+
+::: details Câu hỏi thường gặp
+- Where do you start when building an eval suite?
+- Bắt đầu bộ eval từ đâu?
+- Why use real failures as eval tasks?
+- Vì sao không chỉ dùng câu đã dùng để sửa prompt?
 :::
 
 ### Vì sao chấm kết quả thay vì chấm đúng đường đi? {#grade-outcomes}
@@ -191,6 +266,13 @@ Chỉ thu câu từng dùng để sửa prompt thì điểm cao chưa nói đư�
 Lời tự tường thuật của model chưa đủ làm bằng chứng thành công.
 :::
 
+::: details Câu hỏi thường gặp
+- Should you grade the outcome or the path?
+- Vì sao chấm kết quả thay vì chấm đường đi?
+- When should you check the agent trajectory?
+- Khi nào phải kiểm đường đi của agent?
+:::
+
 ### Khi nào dùng pass@k, khi nào dùng pass^k? {#compare-pass-metrics}
 
 ::: tip Trả lời nhanh
@@ -207,11 +289,34 @@ Lời tự tường thuật của model chưa đủ làm bằng chứng thành c
 Công thức từ một xác suất p cần giả định các trial độc lập và cùng p.
 :::
 
-## Tự kiểm tra {#self-check}
+::: details Câu hỏi thường gặp
+- When do you use pass@k versus pass^k?
+- Khi nào dùng pass@k, khi nào dùng pass^k?
+- What assumptions does the pass@k formula make?
+- Công thức pass@k cần giả định gì?
+:::
 
-- Nếu báo AFF-42 đúng lý do nhưng dẫn link merchant khác, phần nào của grader bắt được?
-- Nếu tool trả đúng hồ sơ mà câu cuối viện dẫn nguồn khác, đọc đoạn nào trong transcript để sửa?
-- Nếu model mới làm tốt câu khó nhưng bắt đầu sai các câu mã rõ, nhóm eval nào sẽ báo trước?
+## Tự kiểm tra: eval cho trợ lý LLM {#self-check}
+
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
+
+1. Nếu báo AFF-42 đúng lý do nhưng dẫn link merchant khác, phần nào của grader bắt được?
+
+   ::: details Đáp án
+   Grader bằng code: nó kiểm mã lý do, merchant và link nguồn trên dữ liệu có cấu trúc, nên bắt được link trỏ sai merchant dù lý do đúng. Xem [Grader](#graders).
+   :::
+
+2. Nếu tool trả đúng hồ sơ mà câu cuối viện dẫn nguồn khác, đọc đoạn nào trong transcript để sửa?
+
+   ::: details Đáp án
+   So kết quả tool trả về với câu cuối: tool đã trả đúng M-8 mà câu cuối dẫn sang M-9 thì lần lệch đầu nằm sau retrieval, nên sửa cách model dùng nguồn, không sửa bước tra. Xem [Transcript](#transcript).
+   :::
+
+3. Nếu model mới làm tốt câu khó nhưng bắt đầu sai các câu mã rõ, nhóm eval nào sẽ báo trước?
+
+   ::: details Đáp án
+   Regression eval, vì nó chạy lại việc tra theo mã rõ, xử lý trùng tên và giữ đúng quyền. Chạy cả capability và regression mỗi khi đổi model hoặc prompt. Xem [Capability eval và regression eval](#suites).
+   :::
 
 ## Nguồn {#sources}
 

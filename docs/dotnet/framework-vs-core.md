@@ -6,14 +6,25 @@ title: ".NET Framework vs .NET"
 
 CV của bạn là Web Forms 4.8, nên interviewer sẽ thử xem bạn còn bắt nhịp được .NET hiện đại không. Đây là phần cần nói trôi nhất.
 
-## Bản đồ phiên bản {#version-map}
+## Bản đồ phiên bản .NET Framework và .NET {#version-map}
+
+**.NET Framework 4.8.1 là bản cuối, còn .NET (Core) ra mỗi năm một bản vào tháng 11, số chẵn là LTS; khi phỏng vấn nói theo .NET 8/10 là an toàn.**
 
 - **.NET Framework 4.8.1** là bản cuối. Chỉ còn sửa lỗi bảo mật, chỉ chạy Windows, cài chung toàn máy và đi theo OS.
 - **.NET Core 1.0 → 3.1**, sau đó đổi tên thành **.NET 5** (2020) và bỏ chữ "Core". Riêng tên _ASP.NET Core_ và _EF Core_ vẫn giữ.
 - Mỗi tháng 11 ra một bản. Số chẵn là <T>LTS</T>, số lẻ là <T>STS</T>.
 - **.NET 8** LTS (11/2023, hết hỗ trợ 11/2026) và **.NET 10** LTS (11/2025). Khi phỏng vấn, nói theo .NET 8/10 là an toàn.
 
+::: details Câu hỏi thường gặp
+- What is the latest version of .NET Framework?
+- .NET Core đổi tên thành .NET từ bản nào?
+- What is the difference between LTS and STS releases?
+- Bản .NET nào là LTS, nên nói version nào khi phỏng vấn?
+:::
+
 ## Bảng đối chiếu: thứ bạn dùng hằng ngày → thứ thay thế {#framework-to-core-map}
+
+**Mỗi thứ quen thuộc của Web Forms / Framework 4.8 đều có thứ thay thế trên ASP.NET Core** (`Web.config` thành `appsettings.json` + `IOptions<T>`, `Global.asax` thành `Program.cs`, HttpModule thành middleware), trừ page lifecycle, ViewState, postback là không có tương đương.
 
 | Web Forms / Framework 4.8 | ASP.NET Core / .NET |
 |---|---|
@@ -31,6 +42,13 @@ CV của bạn là Web Forms 4.8, nên interviewer sẽ thử xem bạn còn b�
 | ASMX / WCF service | Web API, <T>gRPC</T>, CoreWCF (bản cộng đồng) |
 | `packages.config`, csproj kiểu cũ | <T>SDK-style</T> csproj + `PackageReference` |
 | AppDomain, Remoting | `AssemblyLoadContext`; Remoting bị bỏ hẳn |
+
+::: details Câu hỏi thường gặp
+- What replaces `Web.config` and `Global.asax` in ASP.NET Core?
+- Thứ gì thay HttpModule, Session, Forms Authentication trên .NET hiện đại?
+- How do Web Forms concepts map to ASP.NET Core?
+- Từ Web Forms sang ASP.NET Core thì đổi những gì hằng ngày?
+:::
 
 ## .NET Framework và .NET (Core) khác nhau thế nào? <Badge type="warning" text="gần như chắc chắn bị hỏi" /> {#framework-vs-core}
 
@@ -64,6 +82,14 @@ Nếu target **.NET Standard 2.0** thì dùng được ở cả hai bên, đây 
 Là một "hợp đồng API" chung để thư viện chạy được trên nhiều runtime. Từ .NET 5 thì không còn version mới. Nay chỉ còn dùng .NET Standard 2.0 cho thư viện phải chia sẻ với Framework; code mới thì target thẳng `net8.0`/`net10.0`.
 :::
 
+::: details Câu hỏi thường gặp
+- What is the difference between .NET Framework and .NET Core?
+- .NET Framework và .NET khác nhau thế nào?
+- Can Web Forms run on .NET 8?
+- Thư viện viết cho Framework có dùng lại trên .NET 8 được không?
+- What is .NET Standard and do we still need it?
+:::
+
 ## Kestrel là gì? Có còn cần IIS không? {#kestrel}
 
 ::: tip Trả lời nhanh
@@ -89,6 +115,14 @@ Trên Linux/container: thường là Kestrel, đặt sau Nginx, load balancer ho
 Bật Forwarded Headers middleware để app biết scheme (https) và IP thật của client. Không có nó, redirect sang http sai và log IP toàn là IP của proxy.
 :::
 
+::: details Câu hỏi thường gặp
+- What is Kestrel?
+- Kestrel là gì, còn cần IIS không?
+- In-process vs out-of-process hosting on IIS?
+- Can you expose Kestrel directly to the internet?
+- Đặt app sau reverse proxy thì cần cấu hình gì?
+:::
+
 ## Tại sao không còn `HttpContext.Current`? {#httpcontext-current}
 
 ::: tip Trả lời nhanh
@@ -103,6 +137,13 @@ Code Web Forms hay có helper static gọi `HttpContext.Current.Session["UserId"
 **"Dùng `IHttpContextAccessor` trong singleton có sao không?"**
 
 Inject accessor thì được, vì nó đọc qua `AsyncLocal` nên luôn ra đúng request hiện tại. Nhưng không được lưu `HttpContext` vào field, và không dùng ở background thread chạy sau khi request đã xong: lúc đó context là null hoặc đã bị tái sử dụng.
+:::
+
+::: details Câu hỏi thường gặp
+- Why is there no `HttpContext.Current` in ASP.NET Core?
+- Sao ASP.NET Core bỏ `HttpContext.Current`?
+- How do I access HttpContext from a service layer?
+- Dùng `IHttpContextAccessor` trong singleton có sao không?
 :::
 
 ## Config hoạt động thế nào? Thay `Web.config` bằng gì? {#configuration}
@@ -142,9 +183,19 @@ Dùng hai dấu gạch dưới: `Payout__MinAmount=100`, `ConnectionStrings__Def
 Không: nó là scoped, sẽ lỗi scope validation. Singleton cần giá trị mới nhất thì dùng `IOptionsMonitor`. Chi tiết và timeline ở [Options pattern](/aspnet-core/options-pattern#options-interfaces).
 :::
 
+::: details Câu hỏi thường gặp
+- How does configuration work in ASP.NET Core?
+- Thay `Web.config` bằng gì trên .NET hiện đại?
+- What is the order of configuration sources?
+- `IOptions`, `IOptionsSnapshot`, `IOptionsMonitor` khác nhau thế nào?
+- Set key lồng nhau bằng environment variable thế nào?
+:::
+
 ## Migrate một app .NET Framework lên .NET 8 thế nào? <Badge type="warning" text="cả 2 job hỏi" /> {#migration-strategy}
 
-Migrate thật thường là **hai bài toán chồng lên nhau**: chuyển code (Framework → .NET) và có khi chuyển luôn data (đổi engine, vd SQL Server → PostgreSQL). Cả hai theo cùng một nguyên lý: **chia thành lát nhỏ, mỗi lát kiểm chứng được và lùi lại được**. Mục này đi qua 5 chặng trong hình; bấm vào một ô để tới phần chi tiết.
+**Migrate thật thường là hai bài toán chồng lên nhau (chuyển code và có khi chuyển luôn data), và cả hai theo cùng một nguyên lý: chia thành lát nhỏ, mỗi lát kiểm chứng được và lùi lại được.**
+
+Chuyển code (Framework → .NET) và chuyển data (đổi engine, vd SQL Server → PostgreSQL) là hai nhánh độc lập. Mục này đi qua 5 chặng trong hình; bấm vào một ô để tới phần chi tiết.
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="mgInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="mgAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker><marker id="mgOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="mgBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
@@ -173,7 +224,17 @@ Không <T>big-bang</T>. Chuyển dần theo <T>strangler fig</T>: dựng một a
 
 Áp vào một hệ thống cụ thể nhiều host (WebForms, Web API 2, MSMQ, Windows Service, shared library), chọn công nghệ cho từng thành phần và thứ tự các pha: [Hệ thống legacy nhiều host](/architecture/legacy-system#migrate).
 
+::: details Câu hỏi thường gặp
+- How would you migrate a .NET Framework app to .NET 8?
+- Migrate app Web Forms lên .NET 8 thế nào?
+- What is the strangler fig pattern?
+- Chuyển từ SQL Server sang PostgreSQL thì làm những bước nào?
+- Big-bang rewrite hay migrate từng bước?
+:::
+
 ### 1. Vì sao strangler fig, không big-bang {#why-strangler}
+
+**Rủi ro của một lần release tỉ lệ với lượng thay đổi chưa từng chạy trên production, nên strangler chuyển từng lát nhỏ thay vì dồn tất cả vào một lần big-bang.**
 
 Rủi ro của một lần release tỉ lệ với lượng thay đổi **chưa từng chạy trên production**. Big-bang dồn toàn bộ thay đổi vào một release, nên nó gánh ba cái đau cùng lúc:
 
@@ -215,9 +276,16 @@ Strangler đảo lại: mỗi lần chỉ chuyển một lát (một route, mộ
 
 Strangler cũng có giá, vì cơ chế của nó là **hai app cùng sống**: thêm một hop proxy, phải chia session/auth (chặng 2), và cái đuôi vài route cuối hay bị bỏ dở. Nên **không cần** strangler khi app nhỏ (vài màn hình, viết lại trong vài tuần), hoặc app sắp bị bỏ: lúc đó viết lại một lần rẻ hơn.
 
+::: details Câu hỏi thường gặp
+- Why not do a big-bang rewrite?
+- Sao không viết lại một lần cho nhanh?
+- What is the cost of the strangler fig approach?
+- Khi nào viết lại toàn bộ lại hợp lý hơn strangler?
+:::
+
 ### 2. App cũ và app mới chạy song song thế nào {#side-by-side}
 
-Client chỉ thấy **một host** là app mới; app mới quyết định route nào tự xử lý, route nào forward về app cũ. Vì vậy "chuyển một route" chỉ là thêm endpoint ở app mới: URL phía client không đổi, và lùi lại là xoá endpoint đó.
+**Client chỉ thấy một host là app mới; app mới quyết định route nào tự xử lý, route nào forward về app cũ.** Vì vậy "chuyển một route" chỉ là thêm endpoint ở app mới: URL phía client không đổi, và lùi lại là xoá endpoint đó.
 
 <div class="fig">
 <svg viewBox="0 0 720 320" role="img" aria-label="Browser gọi app ASP.NET Core mới; route đã chuyển và trang Vue xử lý tại chỗ; route còn lại forward qua YARP về app Web Forms; System.Web adapters lấy session và user từ app cũ">
@@ -298,6 +366,15 @@ Hệ quả suy ra từ cơ chế:
 - **Auth chung** nhờ remote authentication: app mới hỏi app cũ "cookie Forms auth này là ai", nên user không phải login lại khi đi từ trang cũ sang trang mới.
 - App cũ cũng phải cài package và bật phần server (session server, authentication server) với cùng API key; không có phía server thì client không hỏi được ai.
 
+::: details Câu hỏi thường gặp
+- How do the old and new apps run side by side during migration?
+- Session/auth chia sẻ giữa app cũ và app mới thế nào?
+- What are System.Web adapters and YARP used for?
+- Vì sao session phải serialize được khi dùng remote app session?
+:::
+
+### Thứ tự chuyển code và bẫy EF6 → EF Core {#code-order}
+
 **Code: thay gì, theo thứ tự nào.** Thư viện dùng chung chuyển trước (target `netstandard2.0` hoặc multi-target `net48;net8.0`) để cả hai app cùng reference; sau đó data access; cuối cùng là từng nhóm endpoint.
 
 | .NET Framework | .NET 8 |
@@ -319,9 +396,18 @@ Hệ quả suy ra từ cơ chế:
 | Query không dịch được sang SQL thì có thể lặng lẽ chạy trên memory | Từ EF Core 3: ném exception (chỉ cho phép ở projection cuối) |
 | `GroupBy` tương đối thoải mái | `GroupBy` chỉ dịch tốt khi đi kèm aggregate (`Count`, `Sum`...) |
 
+::: details Câu hỏi thường gặp
+- In what order should you migrate code from .NET Framework?
+- Chuyển thư viện dùng chung, data access, endpoint theo thứ tự nào?
+- What are the differences between EF6 and EF Core?
+- Lazy loading của EF Core khác EF6 thế nào?
+:::
+
 ### 3. Đổi DB engine: schema đi qua EF Core model {#db-schema}
 
-Ví dụ thật: ở một công ty sản xuất trước đây, một project chuyển từ SQL Server sang PostgreSQL vì **chi phí license**. Nguyên lý: **EF Core model là bản trung gian không phụ thuộc engine**. Scaffold đọc schema cũ thành model C#, migrations sinh schema mới từ model đó; schema Postgres vì vậy được sinh ra chứ không viết tay, và từ đó trở đi DB đi theo code.
+**EF Core model là bản trung gian không phụ thuộc engine: scaffold đọc schema cũ thành model C#, migrations sinh schema mới từ model đó.**
+
+Ví dụ thật: ở một công ty sản xuất trước đây, một project chuyển từ SQL Server sang PostgreSQL vì **chi phí license**. Scaffold đọc schema cũ thành model C#, migrations sinh schema mới từ model đó; schema Postgres vì vậy được sinh ra chứ không viết tay, và từ đó trở đi DB đi theo code.
 
 ```mermaid
 flowchart LR
@@ -347,13 +433,29 @@ Bước dọn config là bắt buộc, vì scaffold chép nguyên chi tiết c�
 - **SP nhỏ** (vài câu `SELECT`/`UPDATE`) viết lại thành method C#/LINQ: có unit test, đi cùng version với code, không phải port cú pháp T-SQL.
 - **SP lớn** (hàng trăm dòng, nhiều bảng tạm) giữ logic trong DB, port sang PL/pgSQL. Viết lại lớn là rủi ro sai nghiệp vụ cao hơn rủi ro cú pháp. SP trả result set thì port thành **function** `RETURNS TABLE`, vì `PROCEDURE` của Postgres không trả result set như SQL Server; gọi bằng `FromSql` vào class kết quả **keyless** (`HasNoKey()`).
 
-### Bẫy khi sang Postgres {#postgres-gotchas}
+::: details Câu hỏi thường gặp
+- How do you migrate a schema from SQL Server to PostgreSQL with EF Core?
+- Sinh schema Postgres từ DB SQL Server có sẵn thế nào?
+- What do you do with stored procedures when changing database engine?
+- Stored procedure lớn thì viết lại hay port sang PL/pgSQL?
+:::
 
-Phần lớn bẫy có chung một gốc: **SQL Server và Postgres có mặc định khác nhau, và khác biệt không phải lúc nào cũng thành lỗi**; có cái ném exception ngay, có cái chỉ lặng lẽ cho kết quả khác.
+### Bẫy khi sang Postgres: gốc chung và tên bị hạ chữ thường {#postgres-gotchas}
+
+**Phần lớn bẫy có chung một gốc: SQL Server và Postgres có mặc định khác nhau, và khác biệt không phải lúc nào cũng thành lỗi**; có cái ném exception ngay, có cái chỉ lặng lẽ cho kết quả khác.
 
 **Tên không quote bị hạ thành chữ thường.** Postgres không "phân biệt hoa thường" theo nghĩa đơn giản: nó đổi mọi tên **không có ngoặc kép** về chữ thường, còn tên trong ngoặc kép giữ nguyên. EF Core luôn quote, nên với tên PascalCase nó tạo bảng `"Orders"` cột `"OrderId"`. Hệ quả: SQL viết tay, report, BI tool gõ `SELECT OrderId FROM Orders` sẽ tìm `orders.orderid` và báo không có bảng; phải gõ `"Orders"."OrderId"` khắp nơi. Cách chữa: package `EFCore.NamingConventions`, gọi `UseSnakeCaseNamingConvention()` để EF tạo `orders.order_id`, gõ không cần quote.
 
-**`DateTime` phải là UTC.** Từ Npgsql 6, `DateTime` mặc định map vào `timestamp with time zone`, và ghi một `DateTime` có `Kind` khác `Utc` sẽ **ném exception**. Data đọc từ cột `datetime` của SQL Server có `Kind = Unspecified`, nên đây là lỗi đầu tiên hay gặp. Cách chữa, theo thứ tự nên chọn:
+::: details Câu hỏi thường gặp
+- What are the common pitfalls when moving from SQL Server to PostgreSQL?
+- Postgres có phân biệt hoa thường tên bảng không?
+- Why do PascalCase table names need quotes in PostgreSQL?
+- Vì sao nên dùng snake_case khi dùng EF Core với Postgres?
+:::
+
+### Bẫy Postgres: `DateTime` phải là UTC {#postgres-utc}
+
+**`DateTime` phải là UTC khi ghi vào `timestamp with time zone` từ Npgsql 6.** Từ Npgsql 6, `DateTime` mặc định map vào `timestamp with time zone`, và ghi một `DateTime` có `Kind` khác `Utc` sẽ **ném exception**. Data đọc từ cột `datetime` của SQL Server có `Kind = Unspecified`, nên đây là lỗi đầu tiên hay gặp. Cách chữa, theo thứ tự nên chọn:
 
 - Lưu UTC: đổi lúc import (`DateTime.SpecifyKind` nếu biết data cũ là giờ nào), code mới dùng `DateTime.UtcNow` / `DateTimeOffset`.
 - Cột thật sự là giờ địa phương không có múi giờ (giờ mở cửa kho) thì map rõ `HasColumnType("timestamp without time zone")`.
@@ -361,19 +463,48 @@ Phần lớn bẫy có chung một gốc: **SQL Server và Postgres có mặc đ
 
 `timestamptz` không lưu múi giờ; nó lưu một thời điểm UTC và đổi theo `TimeZone` của session khi hiển thị.
 
-**Copy id cũ thì phải reset sequence.** Cột identity của Postgres lấy số từ một sequence. Import dòng **kèm id có sẵn** không đẩy sequence lên, nên sequence vẫn ở 1 và lần insert đầu tiên sau cutover bị `duplicate key`. Sau khi load xong, đặt lại cho từng bảng:
+::: details Câu hỏi thường gặp
+- Why does Npgsql throw when writing a non-UTC DateTime?
+- Lỗi `DateTime` Kind Unspecified khi ghi vào Postgres sửa thế nào?
+- Does `timestamptz` store the time zone?
+- `timestamp` và `timestamptz` khác nhau thế nào?
+:::
+
+### Bẫy Postgres: copy id cũ thì phải reset sequence {#postgres-sequence}
+
+**Copy id cũ thì phải reset sequence, vì import dòng kèm id có sẵn không đẩy sequence lên.** Cột identity của Postgres lấy số từ một sequence. Import dòng **kèm id có sẵn** không đẩy sequence lên, nên sequence vẫn ở 1 và lần insert đầu tiên sau cutover bị `duplicate key`. Sau khi load xong, đặt lại cho từng bảng:
 
 ```sql
 SELECT setval(pg_get_serial_sequence('orders', 'id'), (SELECT MAX(id) FROM orders));
 ```
 
-**So sánh chuỗi đổi hành vi mà không báo lỗi.** Collation mặc định của SQL Server (vd `SQL_Latin1_General_CP1_CI_AS`, `CI` = case-insensitive) coi `'A@x.com'` bằng `'a@x.com'`; collation mặc định của Postgres thì không. Câu `WHERE Email = @email` vẫn chạy, chỉ lặng lẽ không tìm thấy: login thất bại, kiểm tra trùng email bỏ lọt, unique index cho phép cả hai. Ba cách chữa:
+::: details Câu hỏi thường gặp
+- Why do I get a duplicate key error after importing data into PostgreSQL?
+- Sau khi copy data, insert đầu tiên báo `duplicate key` là vì sao?
+- How do you reset an identity sequence in Postgres?
+- Dùng `setval` để đặt lại sequence thế nào?
+:::
+
+### Bẫy Postgres: so sánh chuỗi phân biệt hoa thường {#postgres-collation}
+
+**So sánh chuỗi đổi hành vi mà không báo lỗi, vì collation mặc định của Postgres phân biệt hoa thường còn của SQL Server thì không.** Collation mặc định của SQL Server (vd `SQL_Latin1_General_CP1_CI_AS`, `CI` = case-insensitive) coi `'A@x.com'` bằng `'a@x.com'`; collation mặc định của Postgres thì không. Câu `WHERE Email = @email` vẫn chạy, chỉ lặng lẽ không tìm thấy: login thất bại, kiểm tra trùng email bỏ lọt, unique index cho phép cả hai. Ba cách chữa:
 
 - Kiểu <T>citext</T> (extension của Postgres): cột so sánh không phân biệt hoa thường, đổi ít code nhất.
 - `lower(email)` khi so và lưu, kèm **expression index** `CREATE UNIQUE INDEX ux_users_email ON users (lower(email));`, nếu không index thường sẽ không được dùng.
 - Collation **nondeterministic** của ICU (thư viện Unicode mà Postgres dùng cho collation): `HasCollation("ci", locale: "und-u-ks-level2", provider: "icu", deterministic: false)` rồi `UseCollation("ci")` trên cột. Đổi lại, một số thao tác như `LIKE` bị giới hạn tuỳ version Postgres.
 
-**Map kiểu dữ liệu.** Phần lớn Npgsql tự chọn; cần để ý các chỗ khác nghĩa:
+::: details Câu hỏi thường gặp
+- Is string comparison case-sensitive in PostgreSQL?
+- Login bằng email viết hoa chạy trên SQL Server mà fail trên Postgres, vì sao?
+- What is `citext`?
+- Có những cách nào để so sánh email không phân biệt hoa thường trên Postgres?
+:::
+
+### Bẫy Postgres: map kiểu dữ liệu và encoding chữ có dấu {#postgres-types}
+
+**Phần lớn kiểu dữ liệu Npgsql tự chọn, nhưng vài kiểu khác nghĩa giữa hai engine và chữ có dấu có thể đã hỏng ngay trong DB cũ.**
+
+**Map kiểu dữ liệu.** Phần lớn Npgsql tự chọn; cần để ý các chỗ khác nghĩa (bảng dưới: kiểu SQL Server, kiểu Postgres tương ứng, chỗ cần để ý):
 
 | SQL Server | PostgreSQL | Để ý |
 |---|---|---|
@@ -387,7 +518,16 @@ SELECT setval(pg_get_serial_sequence('orders', 'id'), (SELECT MAX(id) FROM order
 
 **Encoding chữ có dấu.** Cột `varchar` (không N) của SQL Server lưu theo code page của collation, nên tiếng Việt có thể đã thành `?` ngay trong DB cũ. Postgres phải tạo với `ENCODING 'UTF8'`, file export phải là UTF-8 hoặc UTF-16 (`bcp -w`; `-c` dùng code page). Kiểm tra bằng cách đếm dòng chứa ký tự ngoài ASCII ở cả hai bên và tìm dấu hiệu lỗi font như `?` hay `Ã`.
 
+::: details Câu hỏi thường gặp
+- How do SQL Server data types map to PostgreSQL?
+- `bit`, `uniqueidentifier`, `nvarchar` sang Postgres thành kiểu gì?
+- Why might Vietnamese text be broken after migration?
+- Chữ tiếng Việt bị thành dấu `?` khi chuyển DB là do đâu?
+:::
+
 ### 4. Chuyển data và kiểm tra đúng {#data-verify}
+
+**Schema do migrations tạo đã có foreign key, nên thứ tự load bị ràng buộc: bảng cha trước, bảng con sau.**
 
 Schema do migrations tạo đã có foreign key, nên **thứ tự load bị ràng buộc**: bảng cha trước, bảng con sau (`merchants` → `orders` → `order_lines`). Không sắp được thứ tự (bảng tự tham chiếu, vòng tham chiếu) thì tạo FK `DEFERRABLE` và `SET CONSTRAINTS ALL DEFERRED` trong transaction load, hoặc load xong mới thêm FK. Công cụ:
 
@@ -397,7 +537,18 @@ Schema do migrations tạo đã có foreign key, nên **thứ tự load bị rà
 
 Xong thì chạy `setval` cho mọi sequence như ở [Bẫy khi sang Postgres](#postgres-gotchas).
 
-**Kiểm tra theo 3 tầng.** Mỗi tầng bắt được loại lỗi mà tầng trước bỏ sót, nên đi từ rẻ tới đắt:
+::: details Câu hỏi thường gặp
+- How do you move data from SQL Server to PostgreSQL?
+- Load data theo thứ tự nào khi có foreign key?
+- What tools can copy data from SQL Server to Postgres?
+- `bcp`, `pgloader` hay console C# khi chuyển data?
+:::
+
+### Kiểm tra data sau khi chuyển: 3 tầng {#verify-layers}
+
+**Kiểm tra data theo 3 tầng, đi từ rẻ tới đắt, vì mỗi tầng bắt được loại lỗi mà tầng trước bỏ sót.**
+
+Ba tầng trong hình: **1. Đếm dòng từng bảng** (`SELECT COUNT(*) FROM orders`) bắt thiếu cả batch hay bảng quên copy, nhưng sót trường hợp đủ dòng mà sai giá trị. **2. Aggregate theo từng cột** (`SUM(amount)`, `MIN/MAX(created_at)`, `COUNT(DISTINCT email)`) bắt làm tròn, lệch giờ, null, cắt chuỗi, nhưng sót trường hợp data đúng mà query hiểu khác. **3. Cùng query chạy trên hai DB rồi diff** bắt collation, ranh giới ngày, rounding, tức là kiểm đúng thứ report và user thấy.
 
 <div class="fig">
 <svg viewBox="0 0 720 244" role="img" aria-label="Ba tầng kiểm tra data: đếm dòng, aggregate theo cột, chạy cùng query trên hai DB và diff">
@@ -450,9 +601,17 @@ var diff = a.Except(b).Concat(b.Except(a)).ToList(); // record so sánh theo gi�
 
 **Random sampling chỉ là bổ sung, không phải bằng chứng.** Lấy mẫu cho biết lỗi trông như thế nào, nhưng không chứng minh được là không có lỗi: bảng 10 triệu dòng có 1.000 dòng hỏng (0,01%), lấy mẫu 1.000 dòng thì xác suất **không gặp dòng hỏng nào** khoảng 90%. Count và aggregate quét toàn bảng nên không bị lỗ hổng này.
 
+::: details Câu hỏi thường gặp
+- How do you verify data after a database migration?
+- Verify data sau khi chuyển DB thế nào cho chắc?
+- Is random sampling enough to verify migrated data?
+- Chạy cùng một query LINQ trên hai DB để diff thế nào?
+- Count và SUM khớp mà report vẫn lệch thì do đâu?
+:::
+
 ### 5. Cutover một DB đang chạy {#cutover}
 
-Cái khó của cutover không phải copy, mà là **những lần ghi tiếp tục đổ vào DB cũ trong lúc đang copy**. Có hai cách xử lý: cho ngừng ghi một lúc (cửa sổ downtime), hoặc liên tục chép các thay đổi sang (<T>CDC</T>).
+**Cái khó của cutover không phải copy, mà là những lần ghi tiếp tục đổ vào DB cũ trong lúc đang copy.** Có hai cách xử lý: cho ngừng ghi một lúc (cửa sổ downtime), hoặc liên tục chép các thay đổi sang (<T>CDC</T>).
 
 <div class="fig">
 <svg viewBox="0 0 720 330" role="img" aria-label="Hai cách cutover: A có cửa sổ downtime, B gần như không downtime với CDC; cả hai giữ DB cũ để rollback">
@@ -503,6 +662,17 @@ Cái khó của cutover không phải copy, mà là **những lần ghi tiếp t
 
 **A · Cửa sổ downtime.** Vì copy cuối và verify nằm trọn trong cửa sổ, nên phải **diễn tập** cả quy trình nhiều lần trên bản sao production để biết nó mất bao lâu và script verify chạy trơn. Đêm cutover: app chuyển read-only hoặc trang bảo trì → copy lần cuối → verify (count + aggregate, script đã chuẩn bị) → `setval` sequence, đổi connection string → mở lại. Verify fail thì mở lại trên DB cũ: chưa có lần ghi nào vào DB mới nên lùi không mất gì. Hợp với app back-office có giờ thấp điểm, và đơn giản hơn B rất nhiều.
 
+::: details Câu hỏi thường gặp
+- How do you cut over a live database?
+- Cutover DB đang chạy với cửa sổ downtime làm thế nào?
+- Why rehearse the migration before cutover night?
+- Verify fail trong đêm cutover thì lùi thế nào?
+:::
+
+### Cutover gần như không downtime bằng CDC {#cutover-cdc}
+
+**Cutover gần như không downtime bằng cách bulk load khi app vẫn chạy, rồi dùng CDC chép tiếp các thay đổi tới khi lag gần 0.**
+
 **B · Gần như không downtime.** Bulk load khi app vẫn chạy, ghi nhớ vị trí trong transaction log lúc bắt đầu (<T>LSN</T>); sau đó một công cụ đọc log từ vị trí đó và chép từng insert/update/delete sang Postgres, tới khi độ trễ (lag) gần 0. Lúc switch chỉ cần dừng ghi vài giây để những thay đổi cuối kịp sang. Điều kiện phía SQL Server:
 
 - **Change Data Capture** phải bật ở cả DB và từng bảng (`sys.sp_cdc_enable_db`, `sys.sp_cdc_enable_table`); trên SQL Server cài đặt riêng còn cần SQL Server Agent chạy để job capture đọc log. **Change Tracking** nhẹ hơn nhưng chỉ cho biết dòng nào đổi, không có giá trị cũ/mới, công cụ phải đọc lại dòng đó.
@@ -511,9 +681,31 @@ Cái khó của cutover không phải copy, mà là **những lần ghi tiếp t
 
 Hợp với hệ thống 24/7 như payout; cái giá là thêm một hạ tầng replication phải vận hành và giám sát.
 
+::: details Câu hỏi thường gặp
+- How do you migrate a database with near-zero downtime?
+- CDC là gì, dùng thế nào khi chuyển DB?
+- Change Data Capture vs Change Tracking in SQL Server?
+- AWS DMS hay Debezium dùng vào chỗ nào?
+:::
+
+### Rollback sau cutover và vì sao không dual write {#rollback-dual-write}
+
+**Cả hai cách cutover đều giữ DB cũ để lùi, và không dùng dual write ở tầng app vì hai DB không chung một transaction.**
+
 **Cả hai: giữ DB cũ để lùi.** DB cũ để read-only thì lùi được nhưng **mất các lần ghi sau switch**. Muốn lùi không mất data thì chạy replication ngược (Postgres → SQL Server) một thời gian sau switch.
 
 **Không <T>dual write</T> ở tầng app.** Cho app ghi cùng lúc vào cả hai DB trông có vẻ đơn giản, nhưng hai DB **không chung một transaction**: ghi vào SQL Server thành công, ghi vào Postgres timeout, và hai bên lệch nhau mà không ai biết; hai request đồng thời còn có thể được áp theo thứ tự khác nhau ở hai DB. CDC không bị vậy vì nó đọc từ **một nguồn sự thật** là transaction log, đúng thứ tự đã commit.
+
+::: details Câu hỏi thường gặp
+- How do you roll back after switching to the new database?
+- Sau khi switch mới phát hiện lỗi thì rollback thế nào?
+- Why not write to both databases during migration?
+- Vì sao CDC an toàn hơn dual write?
+:::
+
+### Migration ở dự án thật và bẫy follow-up {#migration-real}
+
+**Phạm vi thật cần nói rõ: cả hai lần migrate đều mới ở giai đoạn đầu, chưa lần nào đi trọn Framework → .NET.**
 
 ::: details Ở dự án thật
 Nói thật về phạm vi: cả hai lần đều mới ở giai đoạn đầu, và chưa lần nào đi trọn Framework → .NET.
@@ -538,7 +730,16 @@ System.Web adapters: **remote app session** và **remote authentication**, app m
 Nói chính xác: Postgres hạ tên **không quote** về chữ thường; EF quote mọi tên nên PascalCase buộc phải quote khắp nơi. Còn so sánh **giá trị** chuỗi thì đúng là phân biệt hoa thường theo mặc định, khác SQL Server. Hai chuyện khác nhau, xem [Bẫy khi sang Postgres](#postgres-gotchas).
 :::
 
+::: details Câu hỏi thường gặp
+- What migration have you actually done?
+- Bạn đã migrate thật tới đâu?
+- Postgres có phân biệt hoa thường không?
+- Session/auth chia giữa app cũ và mới thế nào?
+:::
+
 ## Walk me through your migration <Badge type="warning" text="follow-up của câu trên" /> {#migration-walkthrough}
+
+**Câu này thường đi thành chuỗi: kể migration của bạn, verify data thế nào, rồi nếu DB đang chạy thì cutover ra sao.**
 
 Câu này thường đi thành chuỗi: "kể migration của bạn" → "verify data thế nào" → "nếu DB đang chạy thì cutover ra sao". Bài học nằm ở [Migrate một app .NET Framework](#migration-strategy); ở đây chỉ luyện cách trả lời.
 
@@ -568,12 +769,56 @@ On the code side, I'd use the strangler approach: a new ASP.NET Core app in fron
 **"Rollback thế nào nếu sau switch mới phát hiện lỗi?"** Giữ DB cũ. Read-only thì lùi được nhưng mất phần ghi sau switch; muốn không mất thì phải có replication ngược từ Postgres về SQL Server.
 :::
 
-## Tự kiểm tra {#self-check}
+::: details Câu hỏi thường gặp
+- Walk me through your migration.
+- Kể về một lần migrate hệ thống của bạn.
+- How did you verify the data was correct?
+- Nếu DB đang chạy thì bạn cutover thế nào?
+- How would you roll back if something went wrong after the switch?
+:::
+
+## Tự kiểm tra: migrate .NET Framework và đổi DB engine {#self-check}
+
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
 1. Strangler giải quyết cái đau nào của big-bang, và nó tạo ra cái giá mới nào? Khi nào viết lại một lần lại hợp lý hơn?
+
+   ::: details Đáp án
+   Strangler chia rủi ro thành từng lát ship riêng: user nhận giá trị từ lát đầu, lát hỏng chỉ lùi đúng route đó, không phải nuôi hai codebase chờ một ngày go-live. Cái giá là hai app cùng sống: thêm một hop proxy, phải chia session/auth, và đuôi vài route cuối hay bị bỏ dở. Viết lại một lần hợp lý khi app nhỏ (vài màn hình, vài tuần) hoặc sắp bị bỏ. Xem [Vì sao strangler](#why-strangler).
+   :::
+
 2. Vì sao "chuyển một route" sang app mới không làm đổi URL phía client? Lùi lại route đó thì làm gì?
+
+   ::: details Đáp án
+   Client chỉ thấy một host là app mới; app mới tự xử lý route đã chuyển, còn lại rơi xuống catch-all và được YARP forward về app cũ. Chuyển một route chỉ là thêm endpoint ở app mới, nên URL không đổi; lùi lại là xoá endpoint đó. Xem [Chạy song song](#side-by-side).
+   :::
+
 3. Nếu session của app Web Forms chứa một `DataTable`, chuyện gì xảy ra khi bật remote app session? Phải sửa gì trước?
+
+   ::: details Đáp án
+   Session đi qua HTTP giữa hai process nên phải serialize được; object như `DataTable` không chia được. Trước đó phải đổi thành kiểu đơn giản và đăng ký từng key (vd `RegisterKey<int>("UserId")`). Xem [Chạy song song](#side-by-side).
+   :::
+
 4. Sau khi copy data, lần insert đầu tiên báo `duplicate key value violates unique constraint "pk_orders"`. Vì sao, và sửa bằng câu SQL nào?
+
+   ::: details Đáp án
+   Import dòng kèm id có sẵn không đẩy sequence của cột identity lên, nên sequence vẫn ở 1 và insert đầu tiên trùng khoá. Sửa bằng `SELECT setval(pg_get_serial_sequence('orders', 'id'), (SELECT MAX(id) FROM orders));` cho từng bảng. Xem [Reset sequence](#postgres-sequence).
+   :::
+
 5. Count và `SUM(amount)` khớp hết, nhưng report doanh thu theo tháng vẫn lệch giữa hai DB. Hai nguyên nhân có thể là gì, và tầng kiểm tra nào bắt được?
+
+   ::: details Đáp án
+   Data giống mà query hiểu khác, vd do collation hoặc múi giờ (ranh giới ngày), hay rounding. Tầng 3 (chạy cùng query trên hai DB rồi diff) bắt được, vì nó so hành vi chứ không chỉ so data. Xem [Kiểm tra 3 tầng](#verify-layers).
+   :::
+
 6. Login bằng `Nhân@Example.com` chạy trên SQL Server nhưng thất bại trên Postgres, không có lỗi nào. Vì sao, và ba cách chữa khác nhau ở đâu?
+
+   ::: details Đáp án
+   Collation mặc định của SQL Server là case-insensitive, của Postgres thì không, nên `WHERE Email = @email` lặng lẽ không tìm thấy. Ba cách: kiểu `citext` (đổi ít code nhất), `lower(email)` kèm expression index (phải sửa chỗ so và lưu), hoặc collation nondeterministic của ICU (đổi lại `LIKE` bị giới hạn tuỳ version). Xem [So sánh chuỗi](#postgres-collation).
+   :::
+
 7. Vì sao CDC an toàn hơn dual write, dù cả hai đều "giữ hai DB đồng bộ"?
+
+   ::: details Đáp án
+   Dual write ghi vào hai DB không chung một transaction: một bên thành công, một bên timeout là lệch mà không ai biết, và hai request đồng thời có thể được áp theo thứ tự khác nhau. CDC đọc từ một nguồn sự thật là transaction log, đúng thứ tự đã commit. Xem [Không dual write](#rollback-dual-write).
+   :::

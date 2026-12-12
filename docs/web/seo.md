@@ -10,7 +10,9 @@ Trang này viết cho developer chưa biết gì về SEO, và dùng một ví d
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="seoInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="seoOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="seoBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker><marker id="seoAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: SEO từ crawl tới AI trích dẫn {#topic-map}
+
+**Một URL đi qua năm bước: crawl (bot tải trang), render (chạy JS), index (lưu vào kho), rank (xếp hạng), rồi được click hoặc được AI trích dẫn; ba bước đầu là technical SEO, phần của developer.** Bốn thứ đẩy vào bước rank là search intent, keyword, nội dung và backlink; bước 5 rẽ sang SEO thời AI. Hàng dưới là đo lường (GSC trên Google trước click, GA4 trên site sau click), nguồn dữ liệu và checklist tự setup. Bốn bẫy hay bị hỏi: `robots.txt` khác `noindex`, SPA trống với AI bot, DA/DR không phải chỉ số của Google, và số của GSC với GA4 không bao giờ khớp.
 
 <div class="fig">
 <svg viewBox="0 0 785 410" role="img" aria-label="Bản đồ chủ đề SEO. Hàng trên là đường đi của một URL, đọc 1 đến 5: crawl, render, index, rank, rồi được click hoặc trích dẫn. Ba bước đầu thuộc technical SEO. Bốn thứ đẩy vào bước rank: search intent, keyword, nội dung, backlink. Bước 5 rẽ xuống SEO thời AI. Hàng dưới: đo lường bằng GSC trước click và GA4 sau click, nhà cung cấp dữ liệu, và checklist tự setup. Bẫy đỏ: robots.txt khác noindex, SPA trống với AI bot, DA DR không phải của Google, GSC và GA4 không khớp.">
@@ -128,7 +130,14 @@ Trang này viết cho developer chưa biết gì về SEO, và dùng một ví d
 <p class="fig-caption">Đọc 1 đến 5 theo đường đi của một URL; mỗi ô bấm được. Tự hỏi: trang có trong <code>robots.txt</code> Disallow vẫn có thể hiện trên Google, vì sao? Vì sao landing page Vue thuần client-side có thể trống trơn với bot AI (2)? Bốn thứ đẩy vào bước 4, thứ nào nội dung một mình không thay thế được?</p>
 </div>
 
-## 1. Vấn đề: trang có nhưng không ai thấy {#problem}
+::: details Câu hỏi thường gặp
+- What is the SEO pipeline from crawl to ranking?
+- SEO gồm những phần nào, đi theo thứ tự nào?
+- How does Google find, index and rank a page?
+- Developer chịu trách nhiệm phần nào trong SEO?
+:::
+
+## 1. Vấn đề của SEO: trang có nhưng không ai thấy {#problem}
 
 **Mỗi bước trên đường đi của một URL đều có thể hỏng âm thầm; hỏng ở bước nào thì mọi công sức ở bước sau vô nghĩa, và không có lỗi nào hiện ra cho bạn thấy.** Talksum làm landing page đẹp, deploy xong, ba tháng sau Search Console báo gần như không có impression. Đi lại từng bước, mỗi bước chữa cái đau của bước trước:
 
@@ -139,6 +148,13 @@ Trang này viết cho developer chưa biết gì về SEO, và dùng một ví d
 5. **Bước 5, lên top mà click vẫn giảm.** AI Overview trả lời ngay trên Google. Chữa: viết kiểu trả lời trước, có số liệu, để được **trích dẫn**. Nhãn: [SEO thời AI](#ai-search).
 
 Thứ tự này cũng là thứ tự của [checklist tự setup](#setup-checklist): bước sau vô nghĩa nếu bước trước hỏng.
+
+::: details Câu hỏi thường gặp
+- Why does a new site get no traffic from Google?
+- Trang deploy rồi mà không có impression thì kiểm tra gì?
+- What are the common reasons a landing page is invisible on search?
+- Vì sao landing page đẹp mà không ai tìm thấy?
+:::
 
 ## 2. Đường đi của một URL: crawl, render, index {#pipeline}
 
@@ -173,8 +189,17 @@ Thứ tự này cũng là thứ tự của [checklist tự setup](#setup-checkli
 <p class="fig-caption">Tự hỏi: traffic bằng 0, bạn kiểm tra theo thứ tự nào? Trang có <code>noindex</code> mà bị <code>robots.txt</code> chặn thì bot có đọc được thẻ không?</p>
 </div>
 
+Hình trên: không có link và sitemap thì Google không biết trang tồn tại; `robots.txt` Disallow thì bot không tải trang; nội dung chỉ có sau JS thì AI bot thấy trống; có thẻ `noindex` thì bot đọc xong mà không lưu.
+
 - Chỉ khi qua hết bốn bước đầu mới đến chuyện ranking. Nên khi traffic bằng 0, kiểm tra theo thứ tự này trước khi nghĩ tới nội dung.
 - Báo cáo **Pages** trong <T>GSC</T> cho biết trang nào chưa được index và vì sao (bị chặn, có noindex, trùng lặp...).
+
+::: details Câu hỏi thường gặp
+- How does Google crawl, render and index a page?
+- Crawl, render, index khác nhau thế nào?
+- Why is my page not indexed by Google?
+- Traffic bằng 0 thì kiểm tra theo thứ tự nào?
+:::
 
 ### Trang kết quả (SERP) gồm những gì {#serp}
 
@@ -197,9 +222,20 @@ Thứ tự này cũng là thứ tự của [checklist tự setup](#setup-checkli
 <p class="fig-caption">Tự hỏi: <code>review-blog.vn</code> xuất hiện ở hai chỗ, chỗ nào mang lại click? Vì sao Search Console có thể báo vị trí tăng mà click giảm?</p>
 </div>
 
+Từ trên xuống trong hình: quảng cáo trả tiền (SEM/PPC, trả theo click, không phải SEO), AI Overview trích dẫn vài nguồn (được trích dẫn là mục tiêu mới), kết quả organic #1 (sân chơi của SEO) bị đẩy xuống, rồi các SERP feature như People Also Ask, featured snippet, video.
+
+::: details Câu hỏi thường gặp
+- What is on a Google search results page today?
+- SERP gồm những phần nào?
+- Why does ranking #1 bring fewer clicks than before?
+- Vì sao đứng #1 organic mà click vẫn giảm?
+:::
+
 ## 3. Ranking: Google chấm theo năm câu hỏi {#ranking}
 
 **Không có công thức công khai, nhưng mọi tín hiệu gom được thành năm câu hỏi; và câu hỏi đầu tiên, trang có đúng ý người tìm không, chặn tất cả các câu sau.**
+
+Bảng dưới liệt kê năm nhóm Relevance, Quality, Authority, Usability, Context: Google hỏi gì ở mỗi nhóm và bạn tác động bằng gì.
 
 | Nhóm | Google hỏi gì | Bạn tác động bằng |
 |---|---|---|
@@ -208,6 +244,13 @@ Thứ tự này cũng là thứ tự của [checklist tự setup](#setup-checkli
 | Authority | Web khác có tin và nhắc tới trang này không? | [Backlink](#backlink), brand mention |
 | Usability | Nhanh, dùng tốt trên mobile, HTTPS không? | [Technical SEO](#technical), [Core Web Vitals](#core-web-vitals) |
 | Context | Người tìm ở đâu, ngôn ngữ gì, thiết bị gì? | Không tác động trực tiếp, nhưng phải chọn đúng thị trường |
+
+::: details Câu hỏi thường gặp
+- How does Google rank pages?
+- Google xếp hạng trang dựa trên những yếu tố nào?
+- What are the main groups of ranking signals?
+- Relevance, quality, authority khác nhau thế nào trong ranking?
+:::
 
 ### Search intent: nhóm quan trọng nhất {#search-intent}
 
@@ -220,17 +263,29 @@ Thứ tự này cũng là thứ tự của [checklist tự setup](#setup-checkli
 
 Mẹo kiểm tra: search thử keyword và nhìn top 10. Top 10 toàn bài review thì trang sản phẩm của bạn gần như không có cửa, và ngược lại.
 
+::: details Câu hỏi thường gặp
+- What is search intent and why does it matter?
+- Search intent có mấy loại?
+- Informational vs commercial vs transactional keywords?
+- Làm sao biết một keyword có intent gì?
+:::
+
 ### Intent theo phễu mua hàng {#funnel}
 
 **Một người đi từ "có vấn đề" tới "tải app" qua nhiều lần search, mỗi giai đoạn gõ một kiểu keyword; site chỉ có trang chủ và trang tải về thì chỉ bắt được giai đoạn cuối, nơi sản phẩm mới gần như không có ai tìm.**
 
-| Giai đoạn | Người dùng đang nghĩ | Keyword ví dụ (Talksum) | Loại trang |
-|---|---|---|---|
-| Awareness | Có vấn đề, chưa nghĩ tới giải pháp | "cuối tháng hết tiền không biết tiêu vào đâu" | Bài hướng dẫn, mẹo |
-| Consideration | Biết cần công cụ, đang so sánh | "app quản lý chi tiêu tốt nhất", "ghi chi tiêu bằng giọng nói" | So sánh, trang tính năng |
-| Decision | Gần chọn xong | "talksum giá", "talksum có an toàn không" | Trang giá, FAQ, tải về |
+- **Awareness**: có vấn đề, chưa nghĩ tới giải pháp. Keyword ví dụ (Talksum): "cuối tháng hết tiền không biết tiêu vào đâu". Loại trang: bài hướng dẫn, mẹo.
+- **Consideration**: biết cần công cụ, đang so sánh. Keyword ví dụ: "app quản lý chi tiêu tốt nhất", "ghi chi tiêu bằng giọng nói". Loại trang: so sánh, trang tính năng.
+- **Decision**: gần chọn xong. Keyword ví dụ: "talksum giá", "talksum có an toàn không". Loại trang: trang giá, FAQ, tải về.
 
-Dùng bảng này để tự kiểm tra: mỗi giai đoạn đã có ít nhất một trang chưa.
+Dùng danh sách này để tự kiểm tra: mỗi giai đoạn đã có ít nhất một trang chưa.
+
+::: details Câu hỏi thường gặp
+- How does search intent map to the buying funnel?
+- Mỗi giai đoạn phễu nên có loại trang nào?
+- What keywords should a new product target first?
+- Keyword awareness, consideration, decision khác nhau ra sao?
+:::
 
 ### "Vị trí" là một con số dao động {#position}
 
@@ -239,27 +294,53 @@ Dùng bảng này để tự kiểm tra: mỗi giai đoạn đã có ít nhất 
 - Tool bên thứ ba (như DataForSEO) cho vị trí **tại một location và device, ở một thời điểm**. Đổi location là đổi kết quả.
 - <T>GSC</T> cho **average position** qua mọi lần hiển thị thật. Hai con số không khớp là bình thường.
 
+::: details Câu hỏi thường gặp
+- Why does my ranking differ between SEO tools and Search Console?
+- Vì sao vị trí trong GSC khác tool bên thứ ba?
+- Is there a fixed Google ranking position?
+- Average position trong GSC nghĩa là gì?
+:::
+
 ## 4. Keyword: volume, difficulty, CPC {#keyword}
 
 **Mỗi keyword có ba con số: bao nhiêu người tìm (<T>search volume</T>), khó lên top đến đâu (<T>KD</T>), nhà quảng cáo trả bao nhiêu cho một click (<T>CPC</T>, gợi ý giá trị thương mại). Cả ba đều là ước tính, vì Google không công bố số thật.**
 
 - **Volume** thường lấy từ Google Ads Keyword Planner (chỉ cho khoảng như 1K–10K nếu tài khoản không chạy nhiều quảng cáo), tool tinh chỉnh thêm bằng clickstream mua từ bên thứ ba. Con số là **trung bình 12 tháng**, nên keyword theo mùa ("quà Tết") bị lệch.
 
+::: details Câu hỏi thường gặp
+- What are search volume, keyword difficulty and CPC?
+- Search volume lấy từ đâu, có chính xác không?
+- How reliable is keyword volume data?
+- CPC nói lên điều gì về một keyword?
+:::
+
 ### Keyword difficulty tính thế nào {#keyword-difficulty}
 
 **KD không phải chỉ số của Google: mỗi tool tự đặt công thức, thường là đo sức mạnh backlink của top 10 hiện tại rồi quy ra thang 0–100.** Vì công thức và kho backlink khác nhau nên:
 
-| Keyword | Top 10 trung bình có | KD (minh hoạ) | Ý nghĩa |
-|---|---|---|---|
-| app quản lý chi tiêu | ~800 domain trỏ link | 75 | Site mới gần như không có cửa |
-| ghi chi tiêu bằng giọng nói tiếng Việt | ~15 domain trỏ link | 12 | Site nhỏ vẫn lên được nhờ nội dung tốt |
+- **"app quản lý chi tiêu"**: top 10 trung bình có ~800 domain trỏ link, KD (minh hoạ) 75. Ý nghĩa: site mới gần như không có cửa.
+- **"ghi chi tiêu bằng giọng nói tiếng Việt"**: top 10 trung bình có ~15 domain trỏ link, KD (minh hoạ) 12. Ý nghĩa: site nhỏ vẫn lên được nhờ nội dung tốt.
 
 - KD của Ahrefs và Semrush cho cùng một keyword có thể chênh rất nhiều: chỉ so KD giữa các keyword **trong cùng một tool**.
 - KD chỉ đo backlink, không đo intent hay chất lượng nội dung.
 
+::: details Câu hỏi thường gặp
+- How is keyword difficulty calculated?
+- KD của Ahrefs và Semrush khác nhau vì sao?
+- Is keyword difficulty a Google metric?
+- Keyword difficulty có đo chất lượng nội dung không?
+:::
+
 ### Head term và long-tail {#long-tail}
 
 **Cụm càng dài càng ít người tìm, nhưng càng ít đối thủ và người tìm càng biết rõ mình muốn gì**, nên site mới bắt đầu từ <T>long-tail</T>. Thời AI làm long-tail quan trọng hơn nữa, vì câu người ta hỏi AI thường dài và cụ thể (xem [query fan-out](#query-fan-out)).
+
+::: details Câu hỏi thường gặp
+- What is a long-tail keyword?
+- Head term và long-tail khác nhau thế nào?
+- Why should a new site target long-tail keywords?
+- Vì sao thời AI long-tail quan trọng hơn?
+:::
 
 ## 5. Backlink: uy tín chảy theo link {#backlink}
 
@@ -289,6 +370,13 @@ Một link nặng hay nhẹ phụ thuộc vào:
 - **<T>Referring domain</T>**: số domain khác nhau quan trọng hơn tổng số link.
 - **<T>Anchor text</T>**: chữ gắn link giúp Google hiểu trang đích nói về gì.
 
+::: details Câu hỏi thường gặp
+- What is a backlink and why does it matter for SEO?
+- Backlink nào nặng hơn backlink nào?
+- How does PageRank work?
+- Referring domain với tổng số link khác nhau thế nào?
+:::
+
 ### Thuộc tính rel của link {#link-rel}
 
 **Thuộc tính `rel` là cách trang nguồn nói "đừng tính phiếu này"**:
@@ -304,11 +392,27 @@ Một link nặng hay nhẹ phụ thuộc vào:
 PayoutHub tính commission cho affiliate. Google yêu cầu link affiliate gắn `rel="sponsored"` (hoặc `nofollow`), và mua bán link để tăng ranking là vi phạm chính sách spam. Nên link affiliate **không** giúp merchant tăng SEO; giá trị của nó là traffic và doanh số trực tiếp, đúng thứ PayoutHub đếm để trả tiền.
 :::
 
+::: details Câu hỏi thường gặp
+- What is the difference between nofollow, sponsored and ugc?
+- rel="sponsored" dùng khi nào?
+- Do affiliate links help SEO?
+- Link affiliate có giúp merchant tăng SEO không?
+:::
+
 ### DA, DR, Authority Score {#authority-scores}
 
 **Domain Authority (Moz), Domain Rating (Ahrefs), Authority Score (Semrush) là điểm 0–100 mỗi tool tự tính từ backlink mà tool đó crawl được, nên <T>DA/DR</T> không phải thứ Google dùng.** Dùng để so tương đối giữa các site trong cùng một tool, không coi là sự thật.
 
+::: details Câu hỏi thường gặp
+- What is Domain Authority or Domain Rating?
+- DA, DR có phải chỉ số Google dùng không?
+- Does Google use DA or DR for ranking?
+- So sánh DA giữa các tool khác nhau được không?
+:::
+
 ### Có backlink một cách hợp lệ {#earn-backlinks}
+
+**Backlink hợp lệ đến từ nội dung đáng trích dẫn, việc được báo chí và cộng đồng nhắc tới, và hồ sơ doanh nghiệp uy tín; mua link hàng loạt giờ có rủi ro bị phạt.**
 
 - Nội dung đáng trích dẫn: dữ liệu gốc, khảo sát, công cụ miễn phí, hướng dẫn rất chi tiết.
 - Digital PR: được báo chí, blog trong ngành nhắc tới. Quan hệ thật với đối tác, cộng đồng.
@@ -318,9 +422,23 @@ PayoutHub tính commission cho affiliate. Google yêu cầu link affiliate gắn
 Mua gói "1000 backlink", PBN (mạng lưới site vệ tinh), trao đổi link hàng loạt. Đó là cách làm cũ và giờ có rủi ro bị phạt.
 :::
 
+::: details Câu hỏi thường gặp
+- How do you get backlinks legitimately?
+- Làm sao có backlink mà không bị phạt?
+- Is buying backlinks still worth it?
+- PBN là gì, có nên dùng không?
+:::
+
 ## 6. Technical SEO: phần của developer {#technical}
 
 **Technical SEO là mọi thứ quyết định bot (Googlebot và AI crawler) có tải được, đọc được và lưu đúng bản trang hay không; nó không làm nội dung kém lên top, nhưng hỏng thì nội dung tốt cũng vô hình.** Đây là phần developer làm tốt nhất, và cũng hay bị bỏ quên nhất.
+
+::: details Câu hỏi thường gặp
+- What is technical SEO?
+- Technical SEO gồm những gì?
+- Which part of SEO does a developer own?
+- Developer cần làm gì cho SEO?
+:::
 
 ### robots.txt, sitemap và noindex {#robots-noindex}
 
@@ -339,7 +457,16 @@ Sitemap: https://talksum.app/sitemap.xml
 - Muốn trang **không** hiện: dùng `<meta name="robots" content="noindex">` và **phải cho crawl** trang đó, không thì bot không đọc được thẻ.
 - Lỗi kinh điển: quên gỡ `noindex` của staging khi lên production.
 
+::: details Câu hỏi thường gặp
+- What's the difference between robots.txt and noindex?
+- robots.txt có ngăn trang hiện trên Google không?
+- How do I keep a page out of Google's index?
+- Vì sao trang bị Disallow vẫn hiện trên Google?
+:::
+
 ### Các thẻ trong head {#head-tags}
+
+**Ba thẻ trong head quan trọng cho SEO là title (tín hiệu on-page mạnh nhất), meta description (ảnh hưởng CTR, không ảnh hưởng ranking trực tiếp) và canonical (chỉ ra bản chính khi nhiều URL cùng nội dung).**
 
 ```html
 <title>Ghi chi tiêu bằng giọng nói | Talksum</title>
@@ -352,7 +479,16 @@ Sitemap: https://talksum.app/sitemap.xml
 - **meta description**: không ảnh hưởng ranking trực tiếp, nhưng ảnh hưởng <T>CTR</T>. Google thường tự viết lại.
 - **<T>canonical</T>**: nhiều URL cùng nội dung (`?sort=price`, `?utm=…`) thì chỉ ra đâu là bản chính, để uy tín không bị chia nhỏ.
 
+::: details Câu hỏi thường gặp
+- Which head tags matter for SEO?
+- Meta description có ảnh hưởng ranking không?
+- What does the canonical tag do?
+- Title tag quan trọng thế nào với SEO?
+:::
+
 ### Open Graph: không phải SEO nhưng hay đi kèm {#open-graph}
+
+**Open Graph quyết định link trông thế nào khi chia sẻ lên mạng xã hội và không ảnh hưởng ranking, nhưng ticket SEO thường gộp chung với nó.**
 
 <T>Open Graph</T> (`og:title`, `og:description`, `og:image`) quyết định link trông thế nào khi chia sẻ lên Facebook, Zalo, Slack. **Không ảnh hưởng ranking**, nhưng ticket SEO thường gộp chung. Thiếu `og:image` thì link chia sẻ ra trơ trọi.
 
@@ -360,6 +496,13 @@ Sitemap: https://talksum.app/sitemap.xml
 <meta property="og:title" content="Ghi chi tiêu bằng giọng nói">
 <meta property="og:image" content="https://talksum.app/og/voice.jpg">
 ```
+
+::: details Câu hỏi thường gặp
+- Does Open Graph affect SEO ranking?
+- Open Graph là gì, dùng để làm gì?
+- Why does my shared link show no image?
+- Thiếu og:image thì link chia sẻ trông thế nào?
+:::
 
 ### Redirect và link hỏng {#redirects}
 
@@ -369,6 +512,14 @@ Sitemap: https://talksum.app/sitemap.xml
 - **<T>Redirect chain</T>** A → B → C → D: mỗi bước chậm thêm và có thể mất tín hiệu. Cho A trỏ thẳng D, sửa link nội bộ trỏ thẳng URL cuối.
 - **Backlink trỏ vào trang đã xoá**: uy tín từ link đó mất hẳn, nên 301 về trang thay thế gần nhất. Không có trang thay thế thì trả `404` hoặc `410`; **đừng** redirect tất cả về trang chủ, Google coi đó là <T>soft 404</T>.
 - **<T>Orphan page</T>**: không có link nội bộ nào trỏ tới, Google coi là không quan trọng kể cả khi có trong sitemap.
+
+::: details Câu hỏi thường gặp
+- 301 vs 302 redirect: which is right for SEO?
+- Đổi URL thì dùng redirect nào?
+- What is a redirect chain and why is it bad?
+- Trang đã xoá có nên redirect về trang chủ không?
+- Orphan page là gì?
+:::
 
 ### Site đa ngôn ngữ, đa thị trường {#hreflang}
 
@@ -385,15 +536,29 @@ Sitemap: https://talksum.app/sitemap.xml
 - Mỗi bản **tự canonical về chính nó**. Lỗi hay gặp: canonical mọi bản về bản tiếng Anh, các bản kia biến mất khỏi index.
 - Mã = ngôn ngữ (bắt buộc) + quốc gia (tuỳ chọn): `en-au` đúng, `au` một mình sai vì "au" không phải mã ngôn ngữ.
 
-Cấu trúc URL là trade-off giữa **dùng chung uy tín** và **tín hiệu quốc gia**:
+::: details Câu hỏi thường gặp
+- How does hreflang work?
+- hreflang khai báo thế nào cho site nhiều quốc gia?
+- Why is Google ignoring my hreflang tags?
+- Site đa ngôn ngữ thì canonical đặt thế nào?
+:::
 
-| Cấu trúc | Ví dụ | Ưu | Nhược |
-|---|---|---|---|
-| Subfolder | `example.com/au/` | Dùng chung uy tín domain, dễ làm. Mặc định hợp lý | Tín hiệu quốc gia yếu hơn ccTLD |
-| Subdomain | `au.example.com` | Tách hạ tầng được | Uy tín tích luỹ tách rời nhiều hơn |
-| ccTLD | `example.com.au` | Tín hiệu quốc gia mạnh nhất, người dùng địa phương tin hơn | Mỗi domain gần như làm SEO lại từ đầu |
+### Cấu trúc URL cho site đa thị trường: subfolder, subdomain, ccTLD {#url-structure}
+
+**Cấu trúc URL của site đa thị trường là trade-off giữa dùng chung uy tín và tín hiệu quốc gia.**
+
+- **Subfolder** (`example.com/au/`): dùng chung uy tín domain, dễ làm, mặc định hợp lý. Nhược: tín hiệu quốc gia yếu hơn ccTLD.
+- **Subdomain** (`au.example.com`): tách hạ tầng được. Nhược: uy tín tích luỹ tách rời nhiều hơn.
+- **ccTLD** (`example.com.au`): tín hiệu quốc gia mạnh nhất, người dùng địa phương tin hơn. Nhược: mỗi domain gần như làm SEO lại từ đầu.
 
 Keyword cũng phải nghiên cứu riêng từng thị trường, không dịch thẳng: người Úc tìm "thongs" (dép xỏ ngón), người Mỹ tìm "flip flops".
+
+::: details Câu hỏi thường gặp
+- Subfolder vs subdomain vs ccTLD for international SEO?
+- Site nhiều thị trường nên dùng subfolder hay ccTLD?
+- Which URL structure is best for a multi-country site?
+- Có nên dịch thẳng keyword sang thị trường khác không?
+:::
 
 ### Structured data (JSON-LD) {#structured-data}
 
@@ -412,6 +577,13 @@ Keyword cũng phải nghiên cứu riêng từng thị trường, không dịch 
 ```
 
 Kiểm tra bằng **Rich Results Test** của Google.
+
+::: details Câu hỏi thường gặp
+- What is structured data or JSON-LD?
+- JSON-LD giúp gì cho SEO?
+- How do I get rich results like star ratings or prices?
+- Kiểm tra structured data bằng công cụ nào?
+:::
 
 ### JavaScript rendering: SPA, SSR, SSG {#js-rendering}
 
@@ -435,6 +607,13 @@ Kiểm tra bằng **Rich Results Test** của Google.
 - **Khi nào không cần**: trang sau đăng nhập (dashboard, app nội bộ) không cần index, SPA là đủ.
 - **Kiểm tra nhanh**: `curl` URL hoặc tắt JavaScript trong browser, xem HTML có chứa nội dung chính không.
 
+::: details Câu hỏi thường gặp
+- Can a Vue or React SPA be SEO friendly?
+- SPA, SSR, SSG khác nhau thế nào về SEO?
+- Do AI crawlers run JavaScript?
+- Khi nào cần SSR hoặc SSG vì SEO?
+:::
+
 ### Core Web Vitals {#core-web-vitals}
 
 **<T>Core Web Vitals</T> đo trải nghiệm từ người dùng thật, và chỉ là tín hiệu phụ: không kéo nội dung kém lên top, nhưng phân định giữa các trang ngang nhau.**
@@ -445,13 +624,27 @@ Kiểm tra bằng **Rich Results Test** của Google.
 
 Kiểm tra bằng **PageSpeed Insights**. Lỗi phổ biến khác: trang lỗi trả `200` thay vì `404` (soft 404), nội dung trùng do tham số URL mà không có canonical.
 
-## 7. On-page và nội dung {#content}
+::: details Câu hỏi thường gặp
+- What are Core Web Vitals?
+- LCP, INP, CLS là gì, ngưỡng bao nhiêu?
+- How much do Core Web Vitals affect ranking?
+- Trang chậm có bị tụt hạng không?
+:::
+
+## 7. On-page SEO và nội dung {#content}
 
 **Mỗi trang nhắm một chủ đề và một intent, trả lời tốt hơn các trang đang ở top, và nối với các trang khác trong site; vì Google đánh giá cả trang lẫn mức độ site bao phủ cả chủ đề.**
 
 - **Một trang, một mục tiêu**: hai trang cùng nhắm một keyword tự cạnh tranh nhau (<T>keyword cannibalization</T>).
 - **Cấu trúc trả lời trước**: một H1, H2/H3 rõ ràng, mỗi phần mở bằng câu trả lời thẳng rồi mới giải thích. Tốt cho cả người đọc lẫn [AI trích dẫn](#ai-search).
 - **<T>E-E-A-T</T>**: tác giả thật, kinh nghiệm thật, có nguồn, có liên hệ. Đặc biệt quan trọng với chủ đề tiền bạc (đúng chủ đề của Talksum). Ảnh có `alt`, nén nhẹ, tên file có nghĩa.
+
+::: details Câu hỏi thường gặp
+- What is on-page SEO?
+- Keyword cannibalization là gì?
+- How should a page be structured for SEO?
+- E-E-A-T là gì, quan trọng khi nào?
+:::
 
 ### Topic cluster: tổ chức nội dung theo cụm {#topic-cluster}
 
@@ -478,6 +671,13 @@ Kiểm tra bằng **PageSpeed Insights**. Lỗi phổ biến khác: trang lỗi 
 - **Gom keyword vào cụm**: hai keyword dùng chung một trang nếu top 10 của chúng gần như trùng nhau; khác intent hoặc kết quả khác hẳn thì tách trang.
 - Cụm cũng khớp [query fan-out](#query-fan-out): mỗi câu nhỏ AI tách ra có sẵn một trang trả lời.
 
+::: details Câu hỏi thường gặp
+- What is a topic cluster or pillar page?
+- Topic cluster là gì, link nội bộ thế nào?
+- When should two keywords share one page?
+- Topical authority là gì?
+:::
+
 ### Độ mới của nội dung {#freshness}
 
 **Google ưu tiên nội dung mới chỉ ở chủ đề thay đổi theo thời gian, nên bài cũ chỉ tụt khi thông tin trong nó đã sai.**
@@ -486,21 +686,34 @@ Kiểm tra bằng **PageSpeed Insights**. Lỗi phổ biến khác: trang lỗi 
 - **Chủ đề ổn định** (định nghĩa một khái niệm): bài cũ mà vẫn đúng thì không bị phạt vì cũ.
 - Cách làm: định kỳ lọc trong GSC những trang có click giảm đều vài tháng, cập nhật thật số liệu và ảnh. Chỉ đổi ngày đăng mà không đổi nội dung thì vô ích, có thể bị coi là thao túng.
 
+::: details Câu hỏi thường gặp
+- Does Google prefer fresh content?
+- Bài viết cũ có bị tụt hạng không?
+- Is updating the publish date enough?
+- Khi nào cần cập nhật nội dung cũ?
+:::
+
 ### Lời khuyên đã lỗi thời {#outdated-advice}
 
 **Nhiều tài liệu, tool và cả AI skill vẫn lặp lại lời khuyên cũ; gặp chúng trong ticket là dấu hiệu người viết chưa cập nhật.**
 
-| Lời khuyên | Thực tế |
-|---|---|
-| Giữ "mật độ keyword" X% | Google không đếm mật độ. Viết tự nhiên, đúng chủ đề; nhồi keyword có thể bị coi là spam |
-| Thêm "LSI keywords" | Google nói rõ không dùng LSI. Ý đúng còn lại: bao phủ đủ các khía cạnh của chủ đề |
-| `rel="next/prev"` cho phân trang | Google ngừng dùng từ 2019. Mỗi trang phân trang canonical về chính nó |
-| Thêm FAQ / HowTo schema để có rich result | Từ 2023 FAQ rich result chỉ còn cho số ít site chính phủ, y tế; HowTo bỏ hẳn |
-| Đăng bài AI hằng ngày để tăng topical authority | Tạo hàng loạt trang mỏng là **scaled content abuse**, đúng thứ Google phạt |
-| Title đúng 50–60 ký tự, description 150–160 | Quy ước gần đúng. Google cắt theo độ rộng pixel và hay tự viết lại description |
+- **Giữ "mật độ keyword" X%**: Google không đếm mật độ. Viết tự nhiên, đúng chủ đề; nhồi keyword có thể bị coi là spam.
+- **Thêm "LSI keywords"**: Google nói rõ không dùng LSI. Ý đúng còn lại: bao phủ đủ các khía cạnh của chủ đề.
+- **`rel="next/prev"` cho phân trang**: Google ngừng dùng từ 2019. Mỗi trang phân trang canonical về chính nó.
+- **Thêm FAQ / HowTo schema để có rich result**: từ 2023 FAQ rich result chỉ còn cho số ít site chính phủ, y tế; HowTo bỏ hẳn.
+- **Đăng bài AI hằng ngày để tăng topical authority**: tạo hàng loạt trang mỏng là **scaled content abuse**, đúng thứ Google phạt.
+- **Title đúng 50–60 ký tự, description 150–160**: quy ước gần đúng. Google cắt theo độ rộng pixel và hay tự viết lại description.
 
 ::: info Nội dung do AI viết
 Google không phạt nội dung chỉ vì do AI tạo. Thứ bị phạt là tạo hàng loạt trang kém để thao túng ranking, bất kể người hay máy viết. Nội dung chỉ tóm tắt lại thứ đã có trên web thì ngày càng khó có chỗ đứng, vì AI Overview đã làm việc đó rồi.
+:::
+
+::: details Câu hỏi thường gặp
+- Is keyword density still important?
+- LSI keyword có còn tác dụng không?
+- Does FAQ schema still give rich results?
+- Google có phạt nội dung do AI viết không?
+- Đăng bài AI hằng ngày có giúp SEO không?
 :::
 
 ## 8. Đo lường: GSC, GA4 và dữ liệu ước tính {#measurement}
@@ -524,26 +737,48 @@ Google không phạt nội dung chỉ vì do AI tạo. Thứ bị phạt là t�
 <p class="fig-caption">Tự hỏi: GSC báo 1.000 click, GA4 báo 800 session organic; cái nào sai? Muốn biết đối thủ có bao nhiêu traffic thì dùng cái nào?</p>
 </div>
 
-| | <T>GSC</T> | <T>GA4</T> | Tool bên thứ ba |
-|---|---|---|---|
-| Đo gì | Query, impression, click, CTR, avg position, lỗi index | Session, nguồn traffic, hành vi, conversion | Keyword, ranking, backlink, traffic ước tính |
-| Site nào | Chỉ site đã xác minh | Chỉ site có gắn tag | Bất kỳ domain nào |
-| Độ chính xác | Thật (có lấy mẫu, ẩn query hiếm) | Thật (hụt vì adblock, cookie consent) | Ước tính, có thể lệch nhiều |
-| Chi phí | Miễn phí | Miễn phí | Trả phí |
+Hình trên: hành trình đi từ query, impression, click tới session và conversion; GSC đo đoạn trên Google trước click, GA4 đo đoạn trên site sau click, còn tool bên thứ ba đứng ngoài và ước tính cho site bất kỳ.
+
+- **<T>GSC</T>**: đo query, impression, click, CTR, avg position, lỗi index. Chỉ cho site đã xác minh. Độ chính xác: thật (có lấy mẫu, ẩn query hiếm). Miễn phí.
+- **<T>GA4</T>**: đo session, nguồn traffic, hành vi, conversion. Chỉ cho site có gắn tag. Độ chính xác: thật (hụt vì adblock, cookie consent). Miễn phí.
+- **Tool bên thứ ba**: đo keyword, ranking, backlink, traffic ước tính. Cho bất kỳ domain nào. Độ chính xác: ước tính, có thể lệch nhiều. Trả phí.
 
 - Click trong GSC và session Organic Search trong GA4 **không bao giờ khớp**: GSC đếm click trên Google, GA4 đếm phiên khi tag chạy được. Chênh 10–30% là thường.
 - **Traffic từ AI**: trong GA4 lọc referrer `chatgpt.com`, `perplexity.ai`, `gemini.google.com`, `claude.ai`. Traffic từ AI Overview và AI Mode thì bị gộp chung vào Search trong GSC, chưa tách được.
+
+::: details Câu hỏi thường gặp
+- GSC vs GA4: what's the difference?
+- Vì sao click trong GSC không khớp session trong GA4?
+- How do you measure traffic coming from ChatGPT or Perplexity?
+- Muốn biết traffic của đối thủ thì dùng công cụ nào?
+:::
 
 ## 9. SEO trong thời AI {#ai-search}
 
 **AI trả lời thay cho người dùng nên click giảm mạnh, nhưng AI vẫn cần nguồn để trả lời và chọn nguồn bằng cơ chế rất giống search; nên nền tảng SEO vẫn là điều kiện cần, chỉ mục tiêu mở rộng từ "được click" sang "được trích dẫn".**
 
+::: details Câu hỏi thường gặp
+- How is AI changing SEO?
+- Có AI Overview rồi thì SEO còn cần không?
+- What does it mean to be cited instead of clicked?
+- Thời AI mục tiêu SEO thay đổi thế nào?
+:::
+
 ### Chuyện gì đã thay đổi, theo số liệu {#ai-impact}
+
+**Số liệu cho thấy AI Overview và AI Mode làm click ra website giảm mạnh, trong khi impression và thứ hạng trong GSC vẫn có thể tăng.**
 
 - Thử nghiệm ngẫu nhiên có đối chứng (Agarwal & Sen, 2026, hơn 1.000 người dùng Mỹ): khi có <T>AI Overview</T>, click ra website giảm khoảng 38–40%, tỉ lệ tìm kiếm <T>zero-click</T> tăng từ khoảng 54% lên 72%. Đây là đo lường nhân quả đầu tiên, không chỉ tương quan.
 - Seer Interactive theo dõi hơn 5 triệu query: CTR organic trên query có AI Overview giảm từ khoảng 1.76% xuống 0.61%.
 - <T>AI Mode</T> giảm click nhiều hơn AI Overview, và trích dẫn ít trùng top organic hơn: theo một phân tích, khoảng 19% trích dẫn của AI Mode nằm trong top 20 organic, so với khoảng 56% của AI Overview.
 - Hệ quả dễ hiểu lầm: trong GSC impression và thứ hạng có thể **tăng** mà click **giảm**. Mặt tích cực: click còn lại chất lượng hơn, ở lại lâu hơn, convert tốt hơn.
+
+::: details Câu hỏi thường gặp
+- How much does AI Overview reduce clicks?
+- AI Overview làm giảm click bao nhiêu?
+- AI Mode vs AI Overview: which hurts traffic more?
+- Vì sao impression tăng mà click lại giảm?
+:::
 
 ### AI chọn nguồn như thế nào {#query-fan-out}
 
@@ -569,14 +804,32 @@ Google không phạt nội dung chỉ vì do AI tạo. Thứ bị phạt là t�
 <p class="fig-caption">Tự hỏi: muốn có mặt ở hai câu nhỏ còn lại thì cần thêm gì (gợi ý: <a href="#topic-cluster">topic cluster</a>)? Hỏi ChatGPT 5 lần ra 5 câu trả lời thì "vị trí #1" còn nghĩa gì?</p>
 </div>
 
+Ví dụ trong hình: câu "app nào giúp người lương thấp tiết kiệm, ghi chi tiêu nhanh?" bị tách thành bốn câu nhỏ; Talksum có trang rank được cho hai câu nên được trích dẫn, hai câu kia không có trang nên không có mặt.
+
 - Không có "vị trí #1" cố định trong ChatGPT: hỏi 5 lần có thể ra 5 câu trả lời. Đo lường chuyển sang **tần suất được nhắc tới**.
 
+::: details Câu hỏi thường gặp
+- How do AI assistants choose which sources to cite?
+- Query fan-out là gì?
+- How does RAG relate to SEO?
+- Làm sao để được ChatGPT trích dẫn?
+:::
+
 ### GEO, AEO và quan điểm của Google {#geo}
+
+**GEO, AEO, LLMO đều là tên cho việc tối ưu để được AI trích dẫn; theo Google, SEO tốt chính là tối ưu cho AI, không cần markup hay phiên bản site riêng.**
 
 <T>GEO</T> (Generative Engine Optimization), AEO (Answer Engine Optimization), LLMO... đều là tên cho việc tối ưu để được AI trích dẫn. Ngành có rất nhiều acronym, và nhiều người bán "dịch vụ GEO" như một môn mới hoàn toàn.
 
 ::: tip Quan điểm chính thức của Google (hướng dẫn tháng 5/2026)
 AI Overview và AI Mode chạy trên chính hệ thống ranking và đánh giá chất lượng của Search, nên SEO tốt chính là tối ưu cho AI. Không có markup đặc biệt, không cần chia nhỏ nội dung kiểu riêng, không cần phiên bản site riêng cho chatbot.
+:::
+
+::: details Câu hỏi thường gặp
+- What is GEO (Generative Engine Optimization)?
+- GEO và SEO khác nhau thế nào?
+- Does Google require special markup for AI Overviews?
+- Có cần làm site riêng cho chatbot không?
 :::
 
 ### Những gì thực sự nên làm thêm {#ai-what-to-do}
@@ -586,6 +839,13 @@ AI Overview và AI Mode chạy trên chính hệ thống ranking và đánh giá
 - **Trả lời trước**: mỗi phần mở bằng 2–3 câu trả lời thẳng, rồi mới chi tiết.
 - **Số liệu có nguồn**: nghiên cứu GEO của Princeton cho thấy thêm trích dẫn và số liệu có nguồn có thể tăng độ hiển thị trong câu trả lời AI khoảng 30–40%; đây là chiến thuật có bằng chứng tốt nhất hiện nay. Kèm quan điểm rõ và nội dung gốc: thứ chỉ tóm tắt lại web thì AI không cần bạn.
 - **Brand được nhắc khắp nơi**: báo, Reddit, trang review, Wikipedia quan trọng hơn trước, kể cả khi không có link.
+
+::: details Câu hỏi thường gặp
+- How do I optimize content to be cited by AI?
+- Làm gì để tăng khả năng được AI trích dẫn?
+- Do sourced statistics help AI visibility?
+- Brand được nhắc mà không có link có giá trị không?
+:::
 
 ### Cho phép đúng AI crawler {#ai-crawlers}
 
@@ -610,6 +870,13 @@ Disallow: /
 - AI Overview và AI Mode dùng **Googlebot thông thường**: chặn Googlebot là biến mất khỏi cả Google Search.
 - <T>llms.txt</T>: file Markdown đề xuất ở gốc site cho AI agent đọc. Chưa là chuẩn, chưa có bằng chứng giúp tăng trích dẫn; làm cũng không tốn công, nhưng đừng kỳ vọng.
 
+::: details Câu hỏi thường gặp
+- Should I block GPTBot or ClaudeBot?
+- Chặn bot AI train có làm mất mặt trên ChatGPT không?
+- Does Google-Extended affect AI Overviews?
+- llms.txt có cần không?
+:::
+
 ### Đo độ hiển thị trên AI {#ai-visibility}
 
 **Không có "Search Console cho ChatGPT", và câu trả lời AI đổi giữa các lần hỏi, nên cách đo là tự hỏi có hệ thống rồi nhìn xu hướng.**
@@ -625,22 +892,47 @@ Các tool AI visibility ([nguồn dữ liệu](#data-providers)) tự động ho
 Thời "SEO dễ kiếm tiền" (nhồi keyword, mua link, viết bài hàng loạt) đã qua từ trước khi có AI, vì Google chặn dần những cách đó. Phần đang mở ra: hiểu technical SEO sâu, hiểu AI crawler và cách AI chọn nguồn, đo được giá trị thật thay vì chỉ đếm click. Đây là nhóm kỹ năng developer có lợi thế, và ngành còn đang định hình. Điều cần cảnh giác: đừng học theo người bán "bí kíp GEO" không có số liệu.
 :::
 
+::: details Câu hỏi thường gặp
+- How do you measure brand visibility in ChatGPT?
+- Đo độ hiển thị trên AI thế nào?
+- Is there a Search Console for AI answers?
+- Theo dõi brand trong câu trả lời AI ra sao?
+:::
+
 ## 10. Nhà cung cấp dữ liệu SEO {#data-providers}
 
 **Không có nhà cung cấp "tốt nhất"; chọn theo ba câu hỏi: cần loại dữ liệu nào, cần giao diện hay chỉ API, và lượng request có ổn định không.** Đây là chủ đề phụ, chỉ cần khi build tính năng SEO vào sản phẩm.
 
-| Nhà cung cấp | Loại | Mạnh ở | Cách tính tiền | Chọn khi |
-|---|---|---|---|---|
-| Search Console, GA4 | First-party | Dữ liệu thật | Miễn phí | Site của bạn, hoặc người dùng cấp quyền qua OAuth |
-| DataForSEO | API thô, không giao diện | Rất rộng: SERP, keyword, backlink, traffic ước tính. Rẻ khi dùng nhiều | Theo request, nạp trước (tối thiểu ~$50) | Build tính năng trong sản phẩm, lượng dùng thay đổi |
-| Semrush API | Platform + API | Traffic ước tính, lịch sử nhiều năm | Gói platform cao (~$500+/tháng) rồi mua thêm API unit | Công ty đã dùng Semrush |
-| Ahrefs API | Platform + API | Kho backlink mạnh, cập nhật nhanh | Gói enterprise | Backlink là trọng tâm |
-| SE Ranking | Platform + API | Đủ loại, giá tầm trung, có MCP server | Credit, theo mức dùng | Team nhỏ, agency |
-| SerpApi, Serper | Chỉ SERP | Nhanh, tài liệu dễ đọc | Theo số lượt search | Chỉ cần SERP thời gian thực |
-| Majestic | Chuyên backlink | Trust Flow, Citation Flow | Subscription | Phân tích link chuyên sâu |
-| Profound, Ahrefs Brand Radar | AI visibility | Theo dõi brand trong ChatGPT, Perplexity, Gemini | Subscription | Cần [đo GEO](#ai-visibility) |
+::: details Câu hỏi thường gặp
+- Which SEO data provider should we use?
+- Chọn nhà cung cấp dữ liệu SEO theo tiêu chí nào?
+- Is there a best SEO API?
+- Khi nào cần đến SEO API?
+:::
 
-Trước khi chọn, kiểm tra:
+### Các nhà cung cấp dữ liệu SEO và khi nào chọn {#provider-list}
+
+**Mỗi nhà cung cấp thuộc một loại (first-party, API thô, platform kèm API, chỉ SERP, chuyên backlink, AI visibility), mạnh ở một chỗ và tính tiền một kiểu khác nhau.**
+
+- **Search Console, GA4** (first-party): dữ liệu thật. Miễn phí. Chọn khi: site của bạn, hoặc người dùng cấp quyền qua OAuth.
+- **DataForSEO** (API thô, không giao diện): rất rộng (SERP, keyword, backlink, traffic ước tính), rẻ khi dùng nhiều. Tính tiền theo request, nạp trước (tối thiểu ~$50). Chọn khi: build tính năng trong sản phẩm, lượng dùng thay đổi.
+- **Semrush API** (platform + API): traffic ước tính, lịch sử nhiều năm. Gói platform cao (~$500+/tháng) rồi mua thêm API unit. Chọn khi: công ty đã dùng Semrush.
+- **Ahrefs API** (platform + API): kho backlink mạnh, cập nhật nhanh. Gói enterprise. Chọn khi: backlink là trọng tâm.
+- **SE Ranking** (platform + API): đủ loại, giá tầm trung, có MCP server. Credit, theo mức dùng. Chọn khi: team nhỏ, agency.
+- **SerpApi, Serper** (chỉ SERP): nhanh, tài liệu dễ đọc. Theo số lượt search. Chọn khi: chỉ cần SERP thời gian thực.
+- **Majestic** (chuyên backlink): Trust Flow, Citation Flow. Subscription. Chọn khi: phân tích link chuyên sâu.
+- **Profound, Ahrefs Brand Radar** (AI visibility): theo dõi brand trong ChatGPT, Perplexity, Gemini. Subscription. Chọn khi: cần [đo GEO](#ai-visibility).
+
+::: details Câu hỏi thường gặp
+- Compare DataForSEO, Semrush API and Ahrefs API.
+- DataForSEO khác Semrush API thế nào?
+- Which provider is best for backlink data?
+- Tool nào theo dõi brand trên ChatGPT?
+:::
+
+### Kiểm tra trước khi chọn nhà cung cấp dữ liệu SEO {#provider-checks}
+
+**Trước khi chọn nhà cung cấp, kiểm tra độ phủ thị trường và độ chính xác, điều khoản lưu trữ, rồi trade-off giữa tốc độ và giá.**
 
 - **Thị trường**: dữ liệu cho Việt Nam hay Úc có đủ không; nhiều tool mạnh ở Mỹ nhưng mỏng ở thị trường nhỏ. **Độ chính xác**: so số ước tính của tool với số thật trong GSC của một site bạn sở hữu.
 - **Điều khoản lưu trữ**: một số nhà cung cấp giới hạn thời gian cache (Semrush được cho là không cho quá 1 tháng), ảnh hưởng thẳng tới thiết kế hệ thống.
@@ -648,6 +940,13 @@ Trước khi chọn, kiểm tra:
 
 ::: warning Đọc bài so sánh có chọn lọc
 Rất nhiều bài "top SEO API 2026" do chính một vendor viết (vd blog của SE Ranking) và luôn xếp sản phẩm của mình lên đầu.
+:::
+
+::: details Câu hỏi thường gặp
+- What should you check before choosing an SEO data API?
+- Dữ liệu SEO cho thị trường Việt Nam có đủ không?
+- How do caching terms affect system design?
+- DataForSEO Standard và Live khác nhau thế nào?
 :::
 
 ## 11. Checklist tự setup SEO cho website {#setup-checklist}
@@ -667,9 +966,16 @@ Rất nhiều bài "top SEO API 2026" do chính một vendor viết (vd blog c�
 11. **Uy tín**: Google Business Profile (nếu có địa điểm), được nhắc ở báo chí, cộng đồng, trang review.
 12. **Theo dõi hằng tháng**: GSC (query, index, link hỏng, trang có click giảm), GA4 (conversion, traffic từ AI), bộ câu hỏi AI, rồi lặp lại từ bước 9.
 
-## Câu hỏi phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- How do you set up SEO for a new website?
+- Checklist SEO cho website mới gồm những bước nào?
+- In what order should SEO tasks be done?
+- Bắt đầu SEO từ đâu?
+:::
 
-Các câu developer full-stack hay gặp khi sản phẩm cần được tìm thấy.
+## Câu hỏi phỏng vấn về SEO {#interview}
+
+**Các câu developer full-stack hay gặp khi sản phẩm cần được tìm thấy: SPA, robots.txt với noindex, redirect, canonical và SEO thời AI.**
 
 ### App Vue/React (SPA) có làm SEO được không? <Badge type="warning" text="hay bị hỏi" /> {#spa-seo}
 
@@ -695,6 +1001,13 @@ Googlebot chạy, nhưng ở hàng đợi render riêng, chậm và không đả
 Nội dung giống nhau cho mọi người và ít đổi thì SSG (build một lần, phục vụ từ CDN). Nội dung theo request (giá theo vùng, dữ liệu realtime) thì SSR, đổi lại phải có server render mỗi request.
 :::
 
+::: details Câu hỏi thường gặp
+- Can a single-page app rank on Google?
+- App Vue/React (SPA) có làm SEO được không?
+- SSR or SSG for SEO?
+- Google có đọc được trang SPA không?
+:::
+
 ### robots.txt và noindex khác nhau thế nào? {#robots-vs-noindex}
 
 ::: tip Trả lời nhanh
@@ -712,6 +1025,13 @@ Nội dung giống nhau cho mọi người và ít đổi thì SSG (build một 
 **"Vừa Disallow vừa noindex cho chắc?"**
 
 Ngược tác dụng: bị Disallow thì bot không tải trang, không đọc được `noindex`. Chọn một: muốn ẩn khỏi kết quả thì chỉ dùng `noindex`.
+:::
+
+::: details Câu hỏi thường gặp
+- robots.txt vs noindex: what's the difference?
+- robots.txt và noindex khác nhau thế nào?
+- Should I use both Disallow and noindex?
+- Muốn ẩn trang khỏi Google thì làm sao?
 :::
 
 ### 301 và 302 khác nhau thế nào, khi nào dùng cái nào? {#redirect-301-302}
@@ -733,6 +1053,13 @@ Ngược tác dụng: bị Disallow thì bot không tải trang, không đọc �
 `Redirect()` trả 302; `RedirectPermanent()` trả 301 (còn có 307/308 giữ nguyên HTTP method). Đổi URL vĩnh viễn mà dùng `Redirect()` là đúng lỗi trên.
 :::
 
+::: details Câu hỏi thường gặp
+- 301 vs 302: when do you use which?
+- 301 và 302 khác nhau thế nào?
+- What status code does Redirect() return in ASP.NET Core?
+- RedirectPermanent trả mã gì?
+:::
+
 ### Canonical dùng khi nào? {#canonical-when}
 
 ::: tip Trả lời nhanh
@@ -749,6 +1076,13 @@ Khi nhiều URL cho cùng nội dung (`?sort=`, `?utm=`, có/không `www`, phân
 **"Canonical khác 301 thế nào?"**
 
 301 đưa cả người dùng lẫn bot sang URL khác; canonical để người dùng ở lại URL đó (vd trang có `?sort=`) và chỉ nói với Google bản nào để index. Canonical là gợi ý, Google có thể bỏ qua nếu tín hiệu khác mâu thuẫn.
+:::
+
+::: details Câu hỏi thường gặp
+- When should you use a canonical tag?
+- Canonical dùng khi nào?
+- Canonical vs 301 redirect?
+- Canonical khác 301 thế nào?
 :::
 
 ### AI Overview làm click giảm. Với tư cách developer bạn làm gì? <Badge type="warning" text="câu product" /> {#seo-ai-era}
@@ -774,7 +1108,16 @@ Theo Google (5/2026): không có markup đặc biệt; SEO tốt là tối ưu c
 GPTBot là bot train; bot tra cứu là OAI-SearchBot. Chặn cái trước, cho cái sau. Còn `Google-Extended` không ảnh hưởng AI Overview.
 :::
 
-## Hỏi đáp {#qa}
+::: details Câu hỏi thường gặp
+- AI Overviews are reducing clicks; what would you do as a developer?
+- AI Overview làm click giảm, developer nên làm gì?
+- Do we need special markup or llms.txt for AI?
+- Chặn GPTBot có làm mất mặt trên ChatGPT không?
+:::
+
+## Hỏi đáp về SEO {#qa}
+
+**Câu hỏi đào sâu: nên tin tài liệu, tool và AI skill về SEO tới đâu, và nguồn chính của trang này.**
 
 ### Nguồn tham khảo {#qa-sources}
 
@@ -793,11 +1136,42 @@ Dùng để tìm ý và checklist thì tốt, nhưng đừng coi là chuẩn. Nh
 - [So sánh các SEO API (bài của SE Ranking, lưu ý thiên vị)](https://seranking.com/blog/ahrefs-api-alternatives/)
 :::
 
-## Tự kiểm tra {#self-check}
+## Tự kiểm tra: SEO từ crawl tới AI trích dẫn {#self-check}
+
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
 1. Landing page Talksum có trong `sitemap.xml` nhưng GSC báo "Discovered, currently not indexed" và không có link nội bộ nào trỏ tới. Hai nguyên nhân khả dĩ là gì?
+
+   ::: details Đáp án
+   Trang này không giải thích riêng trạng thái đó; từ các mục trên, hai nghi phạm là: trang là orphan page (không link nội bộ nào trỏ tới), nên Google coi là không quan trọng kể cả khi có trong sitemap; và nội dung chỉ có sau JS (SPA), nên Googlebot phải xếp hàng chờ render. Xem [Redirect và link hỏng](#redirects) và [JS rendering](#js-rendering).
+   :::
+
 2. Bạn thêm `Disallow: /pricing` để ẩn trang giá cũ, một tuần sau nó vẫn hiện trên Google. Vì sao, và sửa thế nào?
+
+   ::: details Đáp án
+   `robots.txt` chỉ chặn bước crawl, không chặn index. Google vẫn biết URL qua link từ nơi khác nên vẫn hiện (chỉ có URL, không có mô tả). Sửa: gỡ Disallow để bot crawl được, rồi thêm `<meta name="robots" content="noindex">`. Xem [robots.txt, sitemap và noindex](#robots-noindex).
+   :::
+
 3. Đổi `/blog/old-slug` sang `/blog/new-slug` bằng `Redirect()` trong ASP.NET Core. Ba tháng sau URL cũ vẫn trong index. Chuyện gì đã xảy ra?
+
+   ::: details Đáp án
+   `Redirect()` trả 302, tức "tạm thời", nên Google giữ URL cũ trong index. Thay đổi vĩnh viễn phải dùng 301 (`RedirectPermanent()`). Xem [Redirect và link hỏng](#redirects) và [301 và 302](#redirect-301-302).
+   :::
+
 4. KD của một keyword là 30 trên Ahrefs và 55 trên Semrush. Keyword đó dễ hay khó?
+
+   ::: details Đáp án
+   Không kết luận được từ hai con số này: mỗi tool tự đặt công thức và có kho backlink riêng, nên chỉ so KD giữa các keyword trong cùng một tool. KD cũng chỉ đo backlink, không đo intent hay chất lượng nội dung. Xem [Keyword difficulty](#keyword-difficulty).
+   :::
+
 5. GSC báo vị trí trung bình tăng từ 8 lên 4, impression tăng, mà click giảm. Có mâu thuẫn không?
+
+   ::: details Đáp án
+   Không. Khi có AI Overview, người dùng đọc câu trả lời ngay trên Google, và kết quả organic bị đẩy xuống dưới quảng cáo và AI Overview, nên impression và thứ hạng có thể tăng mà click giảm. Xem [Chuyện gì đã thay đổi](#ai-impact) và [SERP](#serp).
+   :::
+
 6. Nếu chặn `ClaudeBot` trong `robots.txt` thì Talksum có biến mất khỏi câu trả lời của Claude không? Còn chặn `Googlebot` thì sao với AI Overview?
+
+   ::: details Đáp án
+   `ClaudeBot` là bot lấy dữ liệu để train; bot tra cứu khi trả lời là `Claude-SearchBot`, nên chặn bot train không làm bạn biến mất khỏi câu trả lời. AI Overview và AI Mode dùng Googlebot thông thường, nên chặn Googlebot là biến mất khỏi cả Google Search lẫn AI Overview. Xem [Cho phép đúng AI crawler](#ai-crawlers).
+   :::

@@ -6,7 +6,9 @@ title: "Phân trang: OFFSET, keyset và cursor"
 
 Phân trang là chia một danh sách dài thành từng phần nhỏ. Có hai cách hỏi DB "phần tiếp theo": **đếm vị trí** (OFFSET, "bỏ 1.800 dòng đầu") hoặc **neo theo giá trị** (keyset, "lấy sau dòng P50"). Hai cách khác nhau ở tốc độ trang sâu, ở chuyện dòng mới chen vào giữa, và ở việc màn hình có số trang hay không. Cursor pagination trong API là keyset gói lại cho client. Ví dụ xuyên suốt: danh sách payout `Pending` của PayoutHub, mới nhất ở trên, 50 dòng một trang. Trang này cần hiểu index trước: [Index là một danh bạ đã sắp xếp](/data/sql-performance#btree).
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: phân trang OFFSET, keyset và cursor {#topic-map}
+
+**Danh sách payout mới nhất ở trên được phân trang theo hai cách: OFFSET đếm từ đầu tới trang 37 (đọc rồi bỏ 1.800 dòng), còn keyset neo ở giá trị của P50, dòng cuối trang 1; cursor pagination gói giá trị đó thành chuỗi `nextCursor` base64 cho client.** Bốn bẫy hay bị hỏi (đánh dấu đỏ): OFFSET đọc rồi bỏ dòng ở trang sâu, dòng mới N đẩy mọi vị trí xuống, client trộn trang của hai thời điểm thì sót P50, và câu thường tra bảng rồi mới bỏ dòng. Góc dưới là năm nấc tối ưu một API `page=37` đang chậm: index, deferred join, `COUNT`, giới hạn trang, thêm cursor.
 
 <div class="fig">
 <svg viewBox="0 0 720 330" style="min-width: 0; max-width: 720px; margin-inline: auto" role="group" aria-label="Danh sách payout mới nhất ở trên. OFFSET đếm từ đầu tới trang 37, keyset neo ở P50, dòng mới N chen lên đầu, client giữ cache từng trang và chuỗi nextCursor, góc dưới là các nấc tối ưu một API page=37 đang chậm.">
@@ -62,7 +64,17 @@ Phân trang là chia một danh sách dài thành từng phần nhỏ. Có hai c
 <p class="fig-caption">Ôn lại: vì sao mũi tên OFFSET phải đi qua từng dòng? Vì sao N làm OFFSET lặp dòng mà keyset thì không? Trang 2 lấy từ cache, trang 1 tải lại: P50 đi đâu?</p>
 </div>
 
-## 1. Vấn đề: trang càng sâu càng chậm, và dòng cứ lặp {#problem}
+::: details Câu hỏi thường gặp
+- What is the difference between offset and keyset pagination?
+- Phân trang OFFSET và keyset khác nhau thế nào?
+- How does cursor-based pagination work?
+- Cursor pagination hoạt động ra sao?
+- Vì sao trang sâu chậm và dòng bị lặp khi phân trang?
+:::
+
+## 1. Vấn đề của phân trang: trang càng sâu càng chậm, và dòng cứ lặp {#problem}
+
+**Phân trang kiểu `?page=37` vừa chậm dần ở trang sâu vừa lặp dòng khi có payout mới, và hai cái đau có chung một gốc: hỏi DB theo vị trí.**
 
 API danh sách payout viết kiểu quen tay: `?page=37&pageSize=50`, bên trong là `Skip((page - 1) * 50).Take(50)`. Hai cái đau xuất hiện khi bảng lớn và có người ghi liên tục:
 
@@ -71,7 +83,14 @@ API danh sách payout viết kiểu quen tay: `?page=37&pageSize=50`, bên trong
 
 Hai cái đau có chung một gốc: hỏi DB theo **vị trí**. Mục 2 nói vì sao vị trí đắt, mục 3 đổi sang hỏi theo **giá trị**.
 
-## 2. OFFSET: đếm vị trí {#offset}
+::: details Câu hỏi thường gặp
+- Why do deep pages get slower with Skip and Take?
+- Vì sao `Skip/Take` trang càng sâu càng chậm?
+- Why do I see the same row on two pages?
+- Bấm trang sau lại thấy dòng vừa xem, vì sao?
+:::
+
+## 2. OFFSET pagination: đếm vị trí {#offset}
 
 **Index lưu giá trị đã sắp xếp, không lưu số thứ tự của dòng. Muốn tới dòng thứ 1.801 thì phải đi qua 1.800 dòng trước để đếm.** B-tree của SQL Server cho phép seek thẳng tới "dòng có `CreatedAt` = X" vì các page trung gian chứa khoảng giá trị, nhưng không page nào ghi "nhánh này có bao nhiêu dòng". Vì vậy:
 
@@ -94,7 +113,15 @@ public Task<List<PayoutRow>> GetPageAsync(int page, CancellationToken ct) =>
 
 EF Core dịch `Skip/Take` thành `OFFSET ... FETCH`. Thiếu `ThenByDescending(p => p.Id)` thì các dòng trùng `CreatedAt` có thể đổi chỗ giữa hai lần chạy, cùng một dòng hiện ở hai trang.
 
-### Khi nào OFFSET vẫn là lựa chọn đúng {#when-offset}
+::: details Câu hỏi thường gặp
+- Why is OFFSET slow on deep pages even with an index?
+- Vì sao OFFSET chậm ở trang sâu dù có index?
+- How does EF Core translate Skip and Take?
+- Vì sao `ORDER BY` phải có thêm `Id`?
+- `COUNT(*)` cho tổng số trang tốn gì?
+:::
+
+### Khi nào OFFSET pagination vẫn là lựa chọn đúng {#when-offset}
 
 **OFFSET không phải lỗi thiết kế: nó trả lời được câu "trang 37 có gì", điều keyset không làm được.** `OFFSET ... FETCH` có từ SQL Server 2012 và theo chuẩn SQL:2008; trước đó người ta tự viết bằng `ROW_NUMBER()`. Chi phí đọc rồi bỏ chỉ đau ở trang sâu, nên:
 
@@ -102,7 +129,14 @@ EF Core dịch `Skip/Take` thành `OFFSET ... FETCH`. Thiếu `ThenByDescending(
 - **Hợp keyset/cursor:** cuộn vô hạn, API cho hệ khác kéo hết dữ liệu, export theo lô, bảng lớn mà người dùng đi rất sâu.
 - Chọn theo **kiểu màn hình**, không chọn keyset cho mọi chỗ ngay từ đầu (nhận định): keyset cần thứ tự ổn định, index khớp cho từng kiểu sắp, và màn hình mất số trang.
 
-## 3. Keyset: neo theo giá trị của dòng cuối {#keyset}
+::: details Câu hỏi thường gặp
+- When should you still use offset pagination?
+- Khi nào vẫn nên dùng OFFSET?
+- Should every list use keyset pagination?
+- Màn hình quản trị có số trang thì chọn kiểu phân trang nào?
+:::
+
+## 3. Keyset pagination: neo theo giá trị của dòng cuối {#keyset}
 
 **Keyset pagination (seek method) nhớ giá trị sắp xếp của dòng cuối trang trước, rồi seek thẳng tới ngay sau nó. Seek tới một giá trị là việc index làm giỏi nhất, nên trang 2 hay trang 2.000 đều là một lần seek và đọc 50 dòng.** Hai giá trị đó do client giữ và gửi lại ở mỗi lần gọi trang sau:
 
@@ -142,7 +176,15 @@ public Task<List<PayoutRow>> GetNextPageAsync(DateTime lastCreatedAt, int lastId
 - `Id` có mặt vì `CreatedAt` có thể trùng: thiếu nó thì dòng trùng thời điểm ở ranh giới trang bị mất hoặc lặp. Index `(Status, CreatedAt)` đã mang sẵn `Id` ở cuối khoá (vì `Id` là khoá của clustered index), nên câu này vẫn là một lần seek. Hai lần `.Where()` được EF Core ghép bằng `AND`, tách ra cho dễ đọc không tốn gì.
 - Đổi lại: không nhảy thẳng tới "trang 37" được, không có "Trang 37 / 412". Chỉ có trang sau, trang trước (mục 5) và về đầu.
 
-## 4. Dòng mới chen vào giữa hai lần gọi {#new-rows}
+::: details Câu hỏi thường gặp
+- What is keyset pagination (seek method)?
+- Keyset pagination là gì?
+- Why include Id in the keyset condition?
+- Keyset có nhảy tới trang 37 được không?
+- Viết keyset pagination bằng EF Core thế nào?
+:::
+
+## 4. Dòng mới chen vào giữa hai lần gọi trang {#new-rows}
 
 **OFFSET đếm theo vị trí, keyset neo theo giá trị. Có dòng mới chen lên đầu thì vị trí của mọi dòng phía sau dịch đi, còn giá trị của P50 thì không đổi.** Trang 1 đã trả P1..P50, rồi payout N được tạo:
 
@@ -158,7 +200,14 @@ Keyset      sau P50                       → trang 2 bắt đầu bằng P51: k
 - Keyset vẫn **không phải ảnh chụp** dữ liệu. Dòng mới có giá trị sắp xếp nằm sau con trỏ thì vẫn hiện ở trang sau (vd sắp `ASC`, dòng mới vào cuối). Dòng đổi cột sắp xếp hoặc rời điều kiện lọc (payout được duyệt, hết `Pending`) thì biến khỏi các trang sau.
 - Cần ảnh chụp thật (export đối soát phải khớp một thời điểm) thì cố định mốc: thêm `CreatedAt <= @snapshotAt` vào mọi trang, hoặc chạy trong một transaction `SNAPSHOT`. Màn hình người xem thường không cần.
 
-### Quay lại trang 1, và khi trang được cache {#cache}
+::: details Câu hỏi thường gặp
+- What happens to pagination when new rows are inserted?
+- Có dòng mới chen vào thì OFFSET và keyset khác nhau thế nào?
+- Is keyset pagination a snapshot?
+- Export đối soát cần ảnh chụp dữ liệu thì làm sao?
+:::
+
+### Quay lại trang 1 và cache từng trang khi phân trang {#cache}
 
 **Cursor của trang sau phải lấy từ dòng cuối của trang đang hiển thị. Hai trang lấy ở hai thời điểm khác nhau thì ranh giới giữa chúng không còn khớp.** Người dùng đang ở trang 2 (lấy lúc 10:00, từ P51), bấm về trang 1:
 
@@ -179,6 +228,13 @@ WHERE
         OR (CreatedAt = @firstCreatedAt AND Id > @firstId)
     );
 ```
+
+::: details Câu hỏi thường gặp
+- Can you cache pages with cursor pagination?
+- Cache từng trang thì có bị sót dòng không?
+- How does infinite scroll show "3 new items"?
+- Tải lại trang 1 rồi dùng trang 2 trong cache thì mất dòng nào?
+:::
 
 ## 5. Cursor pagination trong API {#cursor}
 
@@ -264,6 +320,17 @@ public sealed class PayoutsController(PayoutQueries queries) : ControllerBase
 
 `PayoutQueries.GetPendingAsync` là method `GetNextPageAsync` ở [mục 3](#keyset), chỉ thêm nhánh `after is null` (trang đầu, bỏ điều kiện keyset) và nhận `take`. `Base64Url` có sẵn từ .NET 9.
 
+::: details Câu hỏi thường gặp
+- How do you implement cursor pagination in ASP.NET Core?
+- Cài cursor pagination trong API thế nào?
+- What is inside an opaque cursor?
+- Vì sao cursor nên là chuỗi mờ (opaque)?
+:::
+
+### Chi tiết cursor pagination: hết trang, trang trước, cursor hỏng {#cursor-details}
+
+**Mọi chi tiết hay bị hỏi của cursor pagination đều suy ra từ việc cursor chỉ chứa giá trị sắp xếp của một dòng (cộng kiểu sắp).**
+
 Chỗ hay bị hỏi khi đi vào chi tiết, mỗi ý suy ra từ việc cursor chỉ chứa **giá trị**:
 
 - **Hết trang:** lấy `PageSize + 1` dòng. Có dòng thừa thì còn trang sau, không cần `COUNT(*)`. Hết thì `nextCursor = null`.
@@ -271,24 +338,67 @@ Chỗ hay bị hỏi khi đi vào chi tiết, mỗi ý suy ra từ việc cursor
 - **Đổi kiểu sắp hoặc bộ lọc:** cursor của "mới nhất" mang giá trị `CreatedAt`, đem dùng cho "số tiền lớn nhất" là vô nghĩa. Vì vậy cursor ghi kèm kiểu sắp (`"S"`), lệch thì trả 400 và client quay về trang đầu. Mỗi kiểu sắp cần cột phá hoà `Id` và index riêng, vd `(Status, Amount, Id)`.
 - **Cursor bị sửa hoặc hỏng:** giải mã lỗi thì trả 400, không để thành 500. Sửa giá trị bên trong không gây SQL injection vì chúng đi vào query dưới dạng tham số, và không lộ dữ liệu người khác vì điều kiện phân quyền (vd `AffiliateId = @currentAffiliate`) vẫn nằm trong `WHERE`. Base64 không phải mã hoá: ai cũng đọc được, nên đừng nhét gì bí mật vào. Không muốn client tự chế cursor thì ký thêm <T>HMAC</T> (chữ ký bằng khoá bí mật của server), đa số API không cần.
 - **Dòng làm mốc bị xoá:** không sao, vì so theo giá trị, P50 không cần còn tồn tại. Kiểu chỉ gửi Id (như Stripe `starting_after=po_123`) thì server phải tra Id đó ra giá trị sắp xếp trước, thêm một lần seek (nhận định về cách cài đặt).
+
+::: details Câu hỏi thường gặp
+- How do you know there is a next page without COUNT?
+- Làm sao biết còn trang sau mà không cần `COUNT(*)`?
+- How do you implement "previous page" with a cursor?
+- Client sửa cursor thì có nguy hiểm không?
+- Đổi kiểu sắp thì cursor cũ còn dùng được không?
+:::
+
+### Cursor pagination ở các API lớn: Stripe, GraphQL, Microsoft {#cursor-big-apis}
+
+**Stripe, GraphQL Relay và Microsoft REST API Guidelines đều làm cùng một ý cursor pagination, chỉ khác tên tham số.**
+
 - **API lớn làm cùng một ý:** Stripe dùng `limit`, `starting_after`, `ending_before` và trả `has_more`. GraphQL theo Relay connection spec dùng `first`/`after`, `last`/`before` và `pageInfo { hasNextPage endCursor }`. Microsoft REST API Guidelines gọi là server-driven paging: response trả sẵn `@nextLink` là URL đầy đủ của trang sau, client chỉ việc gọi theo.
 
-### Cursor của SQL Server là thứ khác {#sql-server-cursor}
+::: details Câu hỏi thường gặp
+- How does Stripe paginate its API?
+- GraphQL Relay connection phân trang thế nào?
+- What is server-driven paging with nextLink?
+- `starting_after` và `has_more` của Stripe là gì?
+:::
+
+### Cursor của SQL Server khác cursor pagination {#sql-server-cursor}
 
 **`DECLARE c CURSOR ... FETCH NEXT` là duyệt từng dòng phía server và giữ tài nguyên giữa các lần fetch, nên không dùng cho phân trang web: mỗi trang là một HTTP request riêng, không giữ connection giữa các trang.** Nó hay bị hỏi theo kiểu "vì sao tránh cursor": xử lý từng dòng một chậm hơn nhiều so với một câu lệnh xử lý cả tập dòng (set-based). Trùng tên với cursor pagination là trùng hợp.
+
+::: details Câu hỏi thường gặp
+- Is cursor pagination the same as a SQL Server cursor?
+- Cursor pagination có phải `DECLARE CURSOR` không?
+- Why avoid SQL Server cursors?
+- Vì sao nên tránh cursor trong SQL Server?
+:::
 
 ## 6. Tối ưu một API OFFSET đang chậm {#speed-up-offset}
 
 **Client cũ đã gọi `?page=37`, không đổi API ngay được. Chi phí nằm ở ba chỗ: tìm đúng thứ tự, đọc rồi bỏ dòng, và đếm tổng. Mỗi nấc dưới chữa một chỗ, rẻ trước đắt sau.** Đo trước bằng logical reads ([cách đo](/data/sql-performance#statistics-io)) để biết chậm ở câu lấy dữ liệu hay ở `COUNT(*)`.
 
-### Nấc 1: index khớp WHERE, ORDER BY và Id {#offset-index}
+::: details Câu hỏi thường gặp
+- How do you optimize a slow offset-based API?
+- API `page=37` đang chậm thì tối ưu thế nào?
+- Where does the cost of OFFSET pagination come from?
+- Tối ưu OFFSET mà không đổi API được không?
+:::
+
+### Nấc 1 tối ưu OFFSET: index khớp WHERE, ORDER BY và Id {#offset-index}
 
 **Index có thứ tự đúng như `ORDER BY` thì DB đọc ra là đã sắp xong, không phải gom hết rồi Sort.** Với `WHERE Status = 'Pending' ORDER BY CreatedAt DESC, Id DESC`: index `(Status, CreatedAt)` là đủ, vì `Id` đã nằm cuối khoá và SQL Server đọc index ngược được.
 
 - Không tạo index cho mọi kiểu lọc. Index là bản sao phải ghi thêm ở mỗi INSERT/UPDATE; chiều đọc thì câu query chỉ dùng index nó chọn, nhưng index thừa vẫn chiếm RAM và làm ghi chậm. Chọn theo vài query nóng nhất, xoá index không ai đọc: [Giá của index](/data/sql-performance#index-cost).
 - Kiểm bằng plan: hết Sort, hết Scan. Xem [Bốn cờ đỏ](/data/sql-performance#red-flags).
 
-### Nấc 2: bỏ dòng trên index hẹp (deferred join) {#deferred-join}
+::: details Câu hỏi thường gặp
+- Which index makes an ORDER BY query avoid a Sort?
+- Index nào cho câu `WHERE Status ORDER BY CreatedAt DESC, Id DESC`?
+- Should I create an index for every filter?
+- Có nên tạo index cho mọi kiểu lọc không?
+:::
+
+### Nấc 2 tối ưu OFFSET: bỏ dòng trên index hẹp (deferred join) {#deferred-join}
+
+**Câu OFFSET thường phải Key Lookup sang bảng cho cả những dòng sắp bị bỏ, vì bước bỏ dòng đứng sau bước tra; deferred join bỏ dòng ngay trên index hẹp rồi mới tra đúng 50 `Id`.**
 
 **Index là một bảng nhỏ riêng mà SQL Server tự giữ cho đúng. Câu query không ghi tên index; optimizer tự chọn đọc ở đâu, dựa vào những cột câu đó cần.** Trang này dùng index:
 
@@ -356,6 +466,19 @@ Câu thường lấy thêm `AffiliateId`, `Amount`, mà `IX_Status_CreatedAt` kh
 <p class="fig-caption">Số page là minh hoạ, cỡ độ lớn. "Tra" = Key Lookup. Ôn lại: vì sao bên trái phải tra cả dòng sắp bị bỏ? Bên phải, bước 1 lấy cột gì mà không cần sang Payouts?</p>
 </div>
 
+Hình so sánh hai cách: câu thường cho cả 1.850 dòng trong `IX_Status_CreatedAt` sang `Payouts` tra cột rồi mới bỏ 1.800; deferred join bỏ 1.800 dòng ngay trong IX, chỉ 50 `Id` sang `Payouts` tra.
+
+::: details Câu hỏi thường gặp
+- What is a Key Lookup in SQL Server?
+- Key Lookup là gì, vì sao làm OFFSET chậm?
+- What is a deferred join?
+- Index và bảng là hai vùng dữ liệu riêng nghĩa là sao?
+:::
+
+### Viết deferred join bằng CTE và EF Core {#deferred-join-query}
+
+**Deferred join viết `Payouts` hai lần: bước 1 chỉ đòi `Id` nên chỉ đọc index, bước 2 mới lấy đủ cột cho đúng 50 `Id`.**
+
 **Vì sao viết `Payouts` hai lần?** SQL không có cú pháp "đọc từ index này", chỉ có tên bảng. Cách để optimizer bỏ 1.800 dòng chỉ trong IX là viết riêng một bước **chỉ đòi cột IX có sẵn** (`Id`): bước đó không cần tra lần nào. Bước sau đòi đủ cột nên mới sang `Payouts`, cho đúng 50 `Id`. Nhìn như một bảng JOIN với chính nó, thực chất bước 1 chỉ đọc vùng `IX_Status_CreatedAt`, bước 2 mới đọc vùng `Payouts`. Viết bằng CTE thì thấy rõ hai bước; kết quả giống hệt câu thường:
 
 ::: code-group
@@ -400,7 +523,14 @@ var rows = await db.Payouts
 - `IX_Status_CreatedAt` đã `INCLUDE (AffiliateId, Amount)` thì câu thường cũng không phải tra nữa, deferred join hết tác dụng. Nó có ích khi không muốn phình index: màn hình lấy nhiều cột, cột dài, hoặc nhiều màn hình lấy các bộ cột khác nhau.
 - Xem SQL EF sinh ra trong log ([EF log](/data/sql-performance#ef-log)) để chắc là một câu, không phải hai.
 
-### Nấc 3: tổng số trang {#total-count}
+::: details Câu hỏi thường gặp
+- How do you write a deferred join in SQL or EF Core?
+- Viết deferred join bằng EF Core thế nào?
+- When does a deferred join not help?
+- Index đã `INCLUDE` đủ cột thì deferred join còn tác dụng không?
+:::
+
+### Nấc 3 tối ưu OFFSET: tổng số trang {#total-count}
 
 **Response cần trả lời hai câu hỏi khác nhau: "trang này có gì" và "tổng cộng bao nhiêu". Gộp kiểu nào thì DB vẫn phải làm cả hai việc, gộp chỉ bớt được round trip (một lần đi về giữa API và DB, khoảng 1 ms trong cùng data center).** Ba cách đưa hai kết quả vào cùng một response:
 
@@ -416,6 +546,17 @@ var items = await query.Skip((page - 1) * 50).Take(50)        // lần 2: trang
 return new PagedResult<PayoutRow>(items, page, 50, total);   // { items, page, pageSize, totalCount }
 ```
 
+::: details Câu hỏi thường gặp
+- Should I return total count in the same query with COUNT(*) OVER()?
+- Lấy tổng số và dữ liệu trang trong một câu có nhanh hơn không?
+- Can EF Core run CountAsync and the page query in parallel?
+- Trả `totalCount` thế nào cho rẻ?
+:::
+
+### Đếm ít đi: cache, đếm tới ngưỡng, bỏ tổng số trang {#count-less}
+
+**Phần đáng tối ưu là câu `COUNT(*)`, không phải số lần gọi, nên cách chữa là đếm ít đi: chỉ đếm khi bộ lọc đổi, cache, đếm tới ngưỡng hoặc bỏ tổng.**
+
 Phần đáng tối ưu là câu đếm, không phải số lần gọi: `COUNT(*)` đi qua mọi dòng khớp điều kiện ở mỗi request. Có index `(Status, CreatedAt)` thì nó chỉ đọc index hẹp, nhưng 2 triệu dòng khớp vẫn là 2 triệu entry.
 
 Đếm ít đi, từ đơn giản tới mạnh:
@@ -425,11 +566,25 @@ Phần đáng tối ưu là câu đếm, không phải số lần gọi: `COUNT(
 - **Đếm tới ngưỡng**: `SELECT COUNT(*) FROM (SELECT TOP (10001) 1 AS x FROM Payouts WHERE ...) AS t`; ra 10.001 thì hiện "hơn 10.000". Câu này dừng sau 10.001 dòng.
 - **Bỏ tổng**, chỉ trả `hasMore` (lấy dư 1 dòng như [mục 5](#cursor)).
 
-### Nấc 4: giới hạn độ sâu {#max-depth}
+::: details Câu hỏi thường gặp
+- How do you make COUNT(*) cheaper for pagination?
+- Làm sao đỡ tốn `COUNT(*)` mỗi request?
+- How do you show "more than 10,000 results"?
+- Có cần trả tổng số trang không?
+:::
+
+### Nấc 4 tối ưu OFFSET: giới hạn độ sâu trang {#max-depth}
 
 **Trang càng sâu càng đắt, và người thật hiếm khi đi quá vài trang, nên chặn ở một ngưỡng là hợp lý.** Quá ngưỡng thì trả 400, gợi ý thêm bộ lọc hoặc dùng export. Elasticsearch làm đúng điều này với `index.max_result_window`, mặc định `from + size` không quá 10.000. Trước khi chặn, xem log ai gọi trang sâu: thường là job đồng bộ kéo hết dữ liệu, chính là đối tượng nên chuyển sang cursor ở nấc 5.
 
-### Nấc 5: thêm cursor bên cạnh page {#add-cursor}
+::: details Câu hỏi thường gặp
+- Should you limit how deep users can paginate?
+- Có nên chặn trang quá sâu không?
+- What is Elasticsearch max_result_window?
+- Ai hay gọi trang sâu?
+:::
+
+### Nấc 5 tối ưu OFFSET: thêm cursor bên cạnh page {#add-cursor}
 
 **Cùng một endpoint, cùng thứ tự sắp, hai cách chỉ chỗ bắt đầu: `page` (vị trí) hoặc `cursor` (giá trị). Vì thứ tự giống nhau, response nào cũng tính được `nextCursor` từ dòng cuối, nên client đang ở trang 37 chuyển sang cursor ngay từ trang 38.**
 
@@ -548,7 +703,14 @@ builder.Services.AddScoped<PayoutQueries>();
 
 `PayoutCursor` là class ở [mục 5](#cursor). Nếu endpoint có bộ lọc (vd `affiliateId`), ghi kèm bộ lọc vào cursor như kiểu sắp, lệch thì trả 400.
 
-## Câu hỏi phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- How do you migrate an offset API to cursor pagination without breaking clients?
+- Chuyển API `page` sang cursor mà không phá client cũ thế nào?
+- Can one endpoint support both page and cursor?
+- Có cần lên version API khi thêm `nextCursor` không?
+:::
+
+## Câu hỏi phỏng vấn về phân trang {#interview}
 
 ### OFFSET, keyset và cursor khác nhau thế nào? {#offset-keyset-cursor}
 
@@ -569,6 +731,13 @@ OFFSET đếm theo vị trí: nhảy được tới trang bất kỳ, nhưng tra
 **"Keyset có đảm bảo thấy đúng dữ liệu lúc trang đầu không?"** Không, nó không phải ảnh chụp. Dòng đổi cột sắp xếp hoặc rời điều kiện lọc có thể biến mất khỏi các trang sau. Xem [Dòng mới chen vào](#new-rows).
 
 **"Cache từng trang thì sao?"** Được, miễn là cursor trang sau lấy từ trang đang hiển thị. Xem [Cache](#cache).
+:::
+
+::: details Câu hỏi thường gặp
+- What is the difference between offset, keyset and cursor pagination?
+- OFFSET, keyset và cursor khác nhau thế nào?
+- Which pagination would you choose for an infinite scroll?
+- Chọn kiểu phân trang nào cho API?
 :::
 
 ### API có `page=37` đang chậm, tối ưu thế nào? {#slow-deep-page}
@@ -593,27 +762,46 @@ OFFSET đếm theo vị trí: nhảy được tới trang bất kỳ, nhưng tra
 **"Thêm index rồi mà trang sâu vẫn chậm?"** Index bỏ được Sort nhưng vẫn phải đi qua 1.800 dòng để đếm, vì index không lưu số thứ tự. Xem [OFFSET](#offset).
 :::
 
-## Tự kiểm tra {#self-check}
-
-::: details 1. Vì sao có index đúng mà OFFSET 100000 vẫn chậm, còn keyset ở cùng độ sâu thì nhanh?
-Index chỉ seek được tới một giá trị, không tới một vị trí, vì không page nào lưu "nhánh này có bao nhiêu dòng". OFFSET phải đi qua 100.000 dòng để đếm; keyset seek thẳng tới giá trị của dòng cuối.
+::: details Câu hỏi thường gặp
+- An API with page=37 is slow. How would you optimize it?
+- API phân trang trang sâu chậm, tối ưu thế nào?
+- How do you speed up deep pagination without changing the API?
+- Tối ưu `Skip/Take` trang sâu ra sao?
 :::
 
-::: details 2. Keyset sắp theo CreatedAt mà quên Id. Lỗi gì xảy ra, khi nào?
-Nhiều dòng trùng `CreatedAt` ở ranh giới trang: `CreatedAt < @last` bỏ sót các dòng trùng còn lại, `<=` thì lặp chúng. Thêm `Id` làm cột phá hoà.
-:::
+## Tự kiểm tra: phân trang offset và keyset {#self-check}
 
-::: details 3. Người dùng tải lại trang 1, rồi bấm "trang sau" và app dùng trang 2 trong cache. Dòng nào bị mất?
-Dòng cuối của trang 1 cũ (P50): nó bị dòng mới đẩy ra khỏi trang 1 mới, còn trang 2 cũ bắt đầu từ P51. Cursor trang sau phải tính từ trang 1 đang hiển thị.
-:::
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
-::: details 4. Client gửi một cursor đã sửa tay. Có nguy hiểm không, server nên làm gì?
-Không gây SQL injection vì giá trị đi vào tham số, không lộ dữ liệu vì điều kiện phân quyền vẫn trong `WHERE`. Giải mã hỏng hoặc kiểu sắp lệch thì trả 400. Cần chặn tự chế thì ký HMAC.
-:::
+1. Vì sao có index đúng mà OFFSET 100000 vẫn chậm, còn keyset ở cùng độ sâu thì nhanh?
 
-::: details 5. Deferred join giúp gì, và khi nào gần như không giúp?
-Giúp khi index không phủ cột: 1.800 dòng bị bỏ chỉ đọc trên index hẹp, chỉ 50 dòng phải tra sang bảng (Key Lookup). Không giúp mấy khi index đã `INCLUDE` đủ cột, vì khi đó phần bỏ vốn đã chỉ đọc trên index.
-:::
+   ::: details Đáp án
+   Index chỉ seek được tới một giá trị, không tới một vị trí, vì không page nào lưu "nhánh này có bao nhiêu dòng". OFFSET phải đi qua 100.000 dòng để đếm; keyset seek thẳng tới giá trị của dòng cuối. Xem [OFFSET pagination](#offset) và [Keyset pagination](#keyset).
+   :::
+
+2. Keyset sắp theo CreatedAt mà quên Id. Lỗi gì xảy ra, khi nào?
+
+   ::: details Đáp án
+   Nhiều dòng trùng `CreatedAt` ở ranh giới trang: `CreatedAt < @last` bỏ sót các dòng trùng còn lại, `<=` thì lặp chúng. Thêm `Id` làm cột phá hoà. Xem [Keyset pagination](#keyset).
+   :::
+
+3. Người dùng tải lại trang 1, rồi bấm "trang sau" và app dùng trang 2 trong cache. Dòng nào bị mất?
+
+   ::: details Đáp án
+   Dòng cuối của trang 1 cũ (P50): nó bị dòng mới đẩy ra khỏi trang 1 mới, còn trang 2 cũ bắt đầu từ P51. Cursor trang sau phải tính từ trang 1 đang hiển thị. Xem [Quay lại trang 1 và cache](#cache).
+   :::
+
+4. Client gửi một cursor đã sửa tay. Có nguy hiểm không, server nên làm gì?
+
+   ::: details Đáp án
+   Không gây SQL injection vì giá trị đi vào tham số, không lộ dữ liệu vì điều kiện phân quyền vẫn trong `WHERE`. Giải mã hỏng hoặc kiểu sắp lệch thì trả 400. Cần chặn tự chế thì ký HMAC. Xem [Chi tiết cursor pagination](#cursor-details).
+   :::
+
+5. Deferred join giúp gì, và khi nào gần như không giúp?
+
+   ::: details Đáp án
+   Giúp khi index không phủ cột: 1.800 dòng bị bỏ chỉ đọc trên index hẹp, chỉ 50 dòng phải tra sang bảng (Key Lookup). Không giúp mấy khi index đã `INCLUDE` đủ cột, vì khi đó phần bỏ vốn đã chỉ đọc trên index. Xem [Deferred join](#deferred-join).
+   :::
 
 ## Nguồn {#sources}
 

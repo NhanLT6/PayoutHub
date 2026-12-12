@@ -8,7 +8,7 @@ Gắn tên công cụ vào các khái niệm ở [Messaging](/architecture/messa
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="tInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="tOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="tBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker><marker id="tAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## 1. Hộp thư hay cuộn log {#kafka-vs-rabbitmq}
+## 1. Kafka và RabbitMQ: hộp thư hay cuộn log {#kafka-vs-rabbitmq}
 
 **RabbitMQ và Service Bus xoá message khi consumer xử lý xong. Kafka không xoá: message nằm lại tới hết hạn lưu, mỗi nhóm consumer chỉ giữ một dấu trang (offset) "đã đọc tới đâu".** Cả trang suy ra từ khác biệt này.
 
@@ -53,7 +53,17 @@ Bốn hệ quả, đều từ hình trên:
 
 Trên Azure: **Service Bus** là hộp thư, **Event Hubs** là cuộn log (nói được giao thức Kafka).
 
-## 2. Khi nào chọn cái nào {#when-kafka}
+::: details Câu hỏi thường gặp
+- What is the difference between Kafka and RabbitMQ?
+- Kafka khác RabbitMQ ở điểm cốt lõi nào?
+- Can Kafka replay messages that were already consumed?
+- Message lỗi trong Kafka và trong Service Bus được xử lý khác nhau thế nào?
+- Offset trong Kafka là gì?
+:::
+
+## 2. Khi nào chọn Kafka, khi nào chọn hộp thư {#when-kafka}
+
+**Chọn theo kiểu message: một việc cần làm thì chọn hộp thư (RabbitMQ, Service Bus), một sự kiện cần lưu cho nhiều bên đọc thì chọn Kafka; chỉ một app thì bảng hàng đợi trong DB, Hangfire hay BackgroundService là đủ.**
 
 ```mermaid
 flowchart TD
@@ -70,7 +80,17 @@ flowchart TD
 
 Hệ thống lớn hay dùng cả hai: hộp thư cho lệnh giữa các service, Kafka cho dòng sự kiện sang analytics.
 
+::: details Câu hỏi thường gặp
+- When should I choose Kafka over RabbitMQ or Service Bus?
+- Khi nào nên dùng Kafka, khi nào dùng hộp thư?
+- Do I need a message broker if I only have one app?
+- Gửi email nên đi qua queue hay Kafka?
+- Làm sao giữ thứ tự event theo từng đơn trong Kafka?
+:::
+
 ## 3. Thư viện messaging cho .NET {#dotnet-libraries}
+
+**MassTransit, NServiceBus và Wolverine bọc SDK gốc của broker, thêm retry, outbox, chống trùng, saga và cho đổi broker mà không sửa handler.**
 
 SDK gốc (`Azure.Messaging.ServiceBus`, `RabbitMQ.Client`, `Confluent.Kafka`) chỉ gửi và nhận. Thư viện bọc thêm những thứ trang [Messaging](/architecture/messaging) dạy viết tay, và cho đổi broker mà không sửa handler:
 
@@ -88,7 +108,17 @@ flowchart LR
 
 Broker và thư viện tính phí riêng: RabbitMQ, Kafka là mã nguồn mở (tự chạy chỉ tốn máy), Service Bus trả theo tier và số thao tác, SDK gốc đều miễn phí. Đổi broker qua thư viện vẫn phải test trên broker thật, vì session, giới hạn kích thước, filter không giống hệt nhau.
 
+::: details Câu hỏi thường gặp
+- What does MassTransit add on top of the raw broker SDK?
+- MassTransit, NServiceBus và Wolverine khác nhau thế nào?
+- Is MassTransit still free?
+- Đổi từ RabbitMQ sang Service Bus qua MassTransit có cần sửa handler không?
+- Dùng thư viện rồi có cần test trên broker thật không?
+:::
+
 ## 4. Chạy Service Bus ở máy dev {#service-bus-local}
+
+**Service Bus chạy local được bằng Service Bus emulator trong Docker: app bật `UseDevelopmentEmulator=true` trong connection string, emulator dùng một container SQL Server và đọc queue, topic từ `config.json`.**
 
 "Service Bus không chạy local được" là thông tin cũ: có **Service Bus emulator** chạy bằng Docker.
 
@@ -101,9 +131,18 @@ flowchart LR
 
 Code giữ nguyên, chỉ đổi connection string. Dùng .NET Aspire thì `AddAzureServiceBus(...).RunAsEmulator()`. Giới hạn: không có portal, restart là mất dữ liệu, không có partition, message tối đa 256 KB.
 
-## 5. Công cụ cho các vấn đề khác {#dotnet-tooling}
+::: details Câu hỏi thường gặp
+- Can I run Azure Service Bus locally?
+- Chạy Service Bus ở máy dev thế nào?
+- What are the limits of the Service Bus emulator?
+- Dùng .NET Aspire thì bật emulator Service Bus ra sao?
+:::
 
-Công cụ che bớt việc viết tay, không xoá khái niệm. Nhớ theo vấn đề:
+## 5. Công cụ .NET cho gateway, resilience, tracing và hạ tầng {#dotnet-tooling}
+
+**Công cụ che bớt việc viết tay, không xoá khái niệm, nên nhớ theo vấn đề nó giải quyết.**
+
+Bảng dưới ghép mỗi vấn đề (cửa vào, gọi service lỗi, tracing, chạy local, chạy production, API chung) với công cụ tương ứng:
 
 | Vấn đề | Công cụ |
 |---|---|
@@ -113,6 +152,14 @@ Công cụ che bớt việc viết tay, không xoá khái niệm. Nhớ theo v�
 | Chạy cả hệ thống ở máy dev | .NET Aspire, Docker Compose |
 | Chạy production | Kubernetes, Azure Container Apps |
 | Một API chung cho pub/sub, state, gọi service | Dapr (sidecar cạnh mỗi service) |
+
+::: details Câu hỏi thường gặp
+- Which .NET tools do you use for an API gateway?
+- Dùng gì để theo một request qua nhiều service?
+- What is .NET Aspire used for?
+- Dapr là gì?
+- Gọi service khác bị lỗi, chậm thì dùng thư viện gì?
+:::
 
 ## Câu hỏi phỏng vấn {#interview}
 
@@ -136,8 +183,31 @@ Nhanh hơn ở lưu lượng, nhưng mất retry và DLQ từng message, và m�
 Chỉ trong một partition. Muốn mọi event của một đơn đi đúng thứ tự thì dùng OrderId làm key để chúng vào cùng partition.
 :::
 
-## Tự kiểm tra {#self-check}
+::: details Câu hỏi thường gặp
+- Kafka vs RabbitMQ: which one would you pick and why?
+- Kafka và RabbitMQ khác nhau thế nào?
+- Does Kafka guarantee message ordering?
+- Kafka nhanh hơn thì có nên dùng cho mọi thứ không?
+:::
+
+## Tự kiểm tra: broker, thư viện, chạy local {#self-check}
+
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
 1. Một service mới cần đọc toàn bộ đơn hàng của 30 ngày qua. Broker nào cho làm việc đó, vì sao cái kia không?
+
+   ::: details Đáp án
+   Kafka (nếu thời hạn lưu đủ dài): message nằm lại sau khi đọc, nhóm consumer mới đọc lại từ offset 0. Hộp thư xoá message khi Complete nên không còn gì để đọc lại. Xem [Kafka và RabbitMQ](#kafka-vs-rabbitmq).
+   :::
+
 2. Gửi email xác nhận đơn: vì sao chọn hộp thư mà không chọn Kafka, dù Kafka chịu lưu lượng lớn hơn?
+
+   ::: details Đáp án
+   Đó là một việc cần làm, mỗi việc một nơi làm, cần retry và DLQ cho từng message. Hộp thư có sẵn; Kafka chỉ có offset nên một message lỗi chặn các message sau trừ khi tự dựng retry topic. Xem [Khi nào chọn](#when-kafka).
+   :::
+
 3. Dev local chạy RabbitMQ, production chạy Service Bus qua MassTransit. Cái gì có thể khác giữa hai môi trường?
+
+   ::: details Đáp án
+   Session, giới hạn kích thước message, filter không giống hệt nhau giữa các broker, nên vẫn phải test trên broker thật. Xem [Thư viện messaging](#dotnet-libraries).
+   :::

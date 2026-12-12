@@ -13,7 +13,9 @@ PayoutHub hiện **chưa có** authentication và authorization trong `Program.c
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="zInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="zOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="zBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker><marker id="zAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: authorization trong ASP.NET Core {#topic-map}
+
+**Authorization gồm bảy mảnh: luật quyền rải khắp action, bậc thang từ `if` tới policy, luồng một request qua authorization (401, 403 hay vào action), requirement và handler, resource-based khi luật cần chính object, deny by default bằng FallbackPolicy, và chuyển từ Web Forms sang Core.** Các bẫy hay bị hỏi: quên `if` ở một action là hở, 401 là chưa biết bạn còn 403 là không cho, một `Fail()` thắng mọi `Succeed`, hai `[Authorize]` là AND còn `Roles = "A,B"` là OR, attribute chạy trước khi có object, mặc định endpoint không tag là public, và Web Forms thiếu quyền thì về trang login chứ không 403.
 
 <div class="fig">
 <svg viewBox="0 0 720 560" role="img" aria-label="Bản đồ chủ đề authorization: bảy ô, mỗi ô một mục của trang">
@@ -93,7 +95,15 @@ PayoutHub hiện **chưa có** authentication và authorization trong `Program.c
 <p class="fig-caption">Mỗi ô một mục, bấm để tới. Chữ đỏ là bẫy hay bị hỏi. Ôn lại: nhìn ô "Requirement × handler" và tự giải thích vì sao hai <code>[Authorize]</code> là AND.</p>
 </div>
 
-## 1. Vấn đề: luật quyền rải khắp action {#problem}
+::: details Câu hỏi thường gặp
+- How does authorization work in ASP.NET Core?
+- Authorization trong ASP.NET Core gồm những gì?
+- What is the difference between role-based and policy-based authorization?
+- Làm sao chặn user sửa payout của công ty khác?
+- How do you make every endpoint require login by default?
+:::
+
+## 1. Luật quyền rải khắp action: vì sao không tự viết `if` {#problem}
 
 **Nếu mỗi action tự kiểm quyền, luật quyền nằm ở N chỗ và chỉ cần quên một chỗ là hở.** Đây là cách viết khi chưa có authorization của framework:
 
@@ -111,7 +121,14 @@ public async Task<IActionResult> Approve(int id, CancellationToken ct)
 - **Đổi luật sửa N chỗ**: "Finance hoặc Admin" nghĩa là đi tìm mọi chỗ có `"Finance"`.
 - **Chạy muộn**: action đã chạy model binding và validation rồi mới bị từ chối, và không middleware nào khác (rate limiter theo user, Swagger) biết endpoint này cần quyền gì.
 
-## 2. Bậc thang: từ `if` tới policy {#evolution}
+::: details Câu hỏi thường gặp
+- Why not check permissions with if statements inside each action?
+- Vì sao không nên viết `if (User.IsInRole...)` trong từng action?
+- What goes wrong when authorization logic is scattered?
+- Kiểm quyền trong action thì có vấn đề gì?
+:::
+
+## 2. Bậc thang authorization: từ `if` tới policy {#evolution}
 
 **Mỗi bậc chuyển luật quyền ra khỏi action thêm một chút, để framework đọc được và kiểm trước khi code của bạn chạy.** Mỗi mũi tên là cái đau của bậc dưới:
 
@@ -142,6 +159,13 @@ builder.Services.AddAuthorizationBuilder()
 
 Điểm mấu chốt: `[Authorize(Roles = "Finance")]` cũng chỉ là một policy không tên, chứa một requirement "có role Finance". **Role-based, claims-based hay policy-based đều chạy chung một cơ chế**: policy là danh sách requirement. Bậc 4, 5, 6 có mục riêng: [requirement + handler](#requirements), [resource-based](#resource-based), [FallbackPolicy](#deny-by-default).
 
+::: details Câu hỏi thường gặp
+- How did authorization evolve from if checks to policies in ASP.NET Core?
+- Từ `[Authorize(Roles)]` lên policy có tên thì được gì?
+- Is a role check also a policy?
+- Role-based, claims-based, policy-based có phải ba cơ chế khác nhau không?
+:::
+
 ## 3. Luồng một request qua authorization {#flow}
 
 **`UseAuthorization` không tự biết luật nào: nó đọc metadata của endpoint mà routing đã chọn, ghép thành một policy, nhờ `IAuthorizationService` chạy các handler, rồi đổi kết quả thành 401, 403 hoặc cho đi tiếp.** Bản đồ các thành phần:
@@ -159,23 +183,53 @@ flowchart TB
     S5 -->|"thắng"| S6["6 · Action: load payout<br/>AuthorizeAsync(User, payout)"]
 ```
 
+Sáu chặng trên sơ đồ: routing chọn endpoint kèm metadata `[Authorize]`, authentication dựng `User`, middleware ghép một policy (không có policy thì ai cũng vào), `IAuthorizationService` chạy handler, kết quả thành 401 (ẩn danh), 403 (đã xác thực) hoặc cho vào action, và trong action kiểm quyền trên chính payout.
+
+::: details Câu hỏi thường gặp
+- Walk through how a request goes through authorization in ASP.NET Core.
+- Một request đi qua authorization thế nào?
+- How does UseAuthorization know which policy to apply?
+- Middleware authorization chọn 401 hay 403 thế nào?
+- Thứ tự UseRouting, UseAuthentication, UseAuthorization ra sao?
+:::
+
 <FlowStep :n="1" title="Routing chọn endpoint, kèm metadata [Authorize]" layer="ASP.NET Core" icon="tag">
+
+### Bước 1. Routing chọn endpoint kèm metadata `[Authorize]` {#route-metadata}
 
 **Authorization chạy được trước action vì routing đã chọn endpoint từ trước, và endpoint mang theo các attribute của controller lẫn action dưới dạng metadata.** Nên `UseAuthorization` phải đứng **sau** `UseRouting`: đứng trước thì chưa có endpoint, không đọc được `[Authorize]` nào. Xem [Middleware: Routing](/aspnet-core/middleware#middleware).
 
 Ở đây endpoint `PayoutsController.Approve` mang `[Authorize(Policy = "CanApprovePayout")]`.
 
+::: details Câu hỏi thường gặp
+- Why must UseAuthorization come after UseRouting?
+- Vì sao UseAuthorization phải đứng sau UseRouting?
+- How does authorization run before the action executes?
+- Endpoint metadata là gì?
+:::
+
 </FlowStep>
 
 <FlowStep :n="2" title="Authentication đã dựng HttpContext.User" layer="ASP.NET Core" icon="principal">
+
+### Bước 2. Authorization đọc HttpContext.User do authentication dựng {#user-from-authn}
 
 **Authorization chỉ đọc `HttpContext.User`, không đọc token.** `UseAuthentication` đứng trước đã kiểm JWT và biến claim thành <T>ClaimsPrincipal</T>: `sub=42`, `role=Finance`, `tenant_id=A`. Token sai hoặc thiếu thì `User` **ẩn danh**, request vẫn đi tiếp tới đây. Chi tiết: [Authentication: mỗi request](/aspnet-core/authentication-jwt#per-request).
 
 Vì vậy `UseAuthentication` phải đứng trước `UseAuthorization`. Đảo ngược thì lúc kiểm quyền `User` còn rỗng, mọi endpoint có `[Authorize]` đều 401.
 
+::: details Câu hỏi thường gặp
+- Does authorization read the token?
+- Authorization có đọc token không?
+- What happens if UseAuthorization comes before UseAuthentication?
+- Đảo thứ tự UseAuthentication và UseAuthorization thì sao?
+:::
+
 </FlowStep>
 
 <FlowStep :n="3" title="Ghép mọi [Authorize] thành một policy" layer="ASP.NET Core" icon="combine">
+
+### Bước 3. Ghép mọi `[Authorize]` thành một policy {#combine-policy}
 
 **Middleware gom mọi `[Authorize]` của endpoint (cấp class và cấp action) thành một policy duy nhất chứa tất cả requirement.** Từ một quy tắc ghép đó suy ra:
 
@@ -184,17 +238,35 @@ Vì vậy `UseAuthentication` phải đứng trước `UseAuthorization`. Đảo
 - Endpoint có `[AllowAnonymous]` → bỏ qua bước kiểm, đi tiếp. Gắn ở action thì thắng `[Authorize]` ở class.
 - Endpoint **không có** gì → dùng `FallbackPolicy`. Mặc định FallbackPolicy là `null`, nên request **đi thẳng**: endpoint quên attribute là public. Sửa ở [deny by default](#deny-by-default).
 
+::: details Câu hỏi thường gặp
+- How are multiple `[Authorize]` attributes combined?
+- Nhiều `[Authorize]` ở class và action được ghép thế nào?
+- What does `[AllowAnonymous]` do?
+- Endpoint không có attribute nào thì sao?
+:::
+
 </FlowStep>
 
 <FlowStep :n="4" title="IAuthorizationService chạy handler cho từng requirement" layer="ASP.NET Core" icon="handlers">
+
+### Bước 4. IAuthorizationService chạy handler cho từng requirement {#run-handlers}
 
 **Policy chỉ là danh sách requirement; quyết định đúng sai nằm ở các handler.** `IAuthorizationService` gọi lần lượt mọi `IAuthorizationHandler` đã đăng ký trong DI, mỗi handler xem các requirement nó hiểu và gọi `context.Succeed(requirement)` hoặc `context.Fail()`.
 
 Policy `CanApprovePayout` của chị Lan có hai requirement: "role Finance" (requirement này tự xử lý, không cần handler riêng) và "chưa bị khoá" (do `NotSuspendedHandler` xử lý). Luật thắng thua ở [mục 4](#requirements).
 
+::: details Câu hỏi thường gặp
+- What does IAuthorizationService do?
+- Handler authorization được gọi thế nào?
+- Where is the actual decision made in a policy?
+- Requirement và handler liên quan nhau thế nào?
+:::
+
 </FlowStep>
 
 <FlowStep :n="5" title="Kết quả: 401, 403 hay đi tiếp" layer="ASP.NET Core" icon="verdict">
+
+### Bước 5. Kết quả authorization: 401, 403 hay đi tiếp {#authz-result}
 
 **Middleware không hỏi "vì sao thua", chỉ hỏi "User đã xác thực chưa" để chọn mã lỗi.**
 
@@ -204,11 +276,27 @@ Policy `CanApprovePayout` của chị Lan có hai requirement: "role Finance" (r
 
 Nên controller không tự viết `return Unauthorized()` hay `Forbid()` cho luật đã nằm trong policy. Bảng status code đầy đủ: [REST API: 401 và 403](/aspnet-core/rest-api#auth-codes).
 
+::: details Câu hỏi thường gặp
+- When does authorization return 401 vs 403?
+- Khi nào trả 401, khi nào trả 403?
+- Should controllers return Unauthorized() or Forbid() themselves?
+- Challenge và Forbid khác nhau thế nào?
+:::
+
 </FlowStep>
 
 <FlowStep :n="6" title="Trong action: kiểm quyền trên chính payout 42" layer="Your code" icon="idor">
 
+### Bước 6. Trong action: kiểm quyền trên chính payout 42 {#object-check}
+
 **Bước 1–5 chạy trước khi action load dữ liệu, nên chúng không biết payout 42 thuộc công ty nào hay ai tạo ra nó.** Luật cần object thì kiểm **trong** action, sau khi load: lọc query theo tenant, rồi gọi `IAuthorizationService.AuthorizeAsync(User, payout, requirement)`. Chi tiết ở [mục 5](#resource-based).
+
+::: details Câu hỏi thường gặp
+- Why can't the authorization middleware check the payout itself?
+- Vì sao luật cần object phải kiểm trong action?
+- Where do you check object-level permissions?
+- Kiểm quyền trên payout cụ thể ở đâu?
+:::
 
 </FlowStep>
 
@@ -235,6 +323,8 @@ Nên controller không tự viết `return Unauthorized()` hay `Forbid()` cho lu
 </svg>
 <p class="fig-caption">Tự hỏi: nếu quên đăng ký NotSuspendedHandler vào DI thì Lan nhận gì? Nếu có thêm handler thứ hai cũng xử lý R2 và gọi Succeed cho Hùng thì sao?</p>
 </div>
+
+Hình trên: Lan (Finance) qua vì cả hai requirement đều được `Succeed`; Minh (Ops) bị 403 vì requirement role không ai `Succeed` nên còn treo; Hùng (Finance, bị khoá) bị 403 vì `NotSuspendedHandler` gọi `Fail()`, phủ quyết dù role đúng.
 
 Từ luật đó suy ra ba điều:
 
@@ -288,6 +378,14 @@ builder.Services.AddScoped<IAuthorizationHandler, NotSuspendedHandler>();
 
 :::
 
+::: details Câu hỏi thường gặp
+- How do authorization requirements and handlers work?
+- Requirement và handler trong ASP.NET Core là gì?
+- What happens if I forget to register an authorization handler?
+- `Fail()` và `Succeed()` khác nhau thế nào?
+- How do you block suspended users even if their JWT is still valid?
+:::
+
 ### Nhiều `[Authorize]`: AND hay OR {#and-or}
 
 **Vì middleware ghép mọi attribute thành một policy và policy cần mọi requirement, nên nhiều `[Authorize]` là AND. Còn `Roles = "A,B"` là một requirement chấp nhận bất kỳ role nào trong danh sách, nên là OR.**
@@ -300,6 +398,13 @@ builder.Services.AddScoped<IAuthorizationHandler, NotSuspendedHandler>();
 ```
 
 Luật OR giữa hai policy khác nhau thì không ghép bằng attribute được: viết một policy mới với `RequireAssertion(ctx => ...)` hoặc một handler riêng.
+
+::: details Câu hỏi thường gặp
+- Are multiple `[Authorize]` attributes combined with AND or OR?
+- Hai `[Authorize]` trên một action là AND hay OR?
+- What does `Roles = "Finance,Admin"` mean?
+- Làm sao OR giữa hai policy?
+:::
 
 ## 5. Resource-based: khi luật cần chính object {#resource-based}
 
@@ -383,6 +488,14 @@ Giả sử entity `Payout` có `TenantId`, `CreatedBy` và method `Approve`. `re
 
 Lọc tenant bằng tay ở mỗi query vẫn là "quên một chỗ là hở". Cách chắc hơn là EF Core global query filter `HasQueryFilter(p => p.TenantId == currentTenant)`: mọi query trên `Payouts` tự có điều kiện tenant, và phải gọi `IgnoreQueryFilters()` mới thoát được.
 
+::: details Câu hỏi thường gặp
+- What is resource-based authorization?
+- Resource-based authorization là gì, khi nào cần?
+- How do you implement maker-checker in ASP.NET Core?
+- Payout của tenant khác nên trả 403 hay 404?
+- Function-level và object-level authorization khác nhau thế nào?
+:::
+
 ## 6. Deny by default: FallbackPolicy {#deny-by-default}
 
 **Mặc định, endpoint không có `[Authorize]` là public, vì FallbackPolicy bằng `null`. Đặt FallbackPolicy thì endpoint quên attribute bị chặn, còn endpoint public phải ghi rõ `[AllowAnonymous]`.** Đây là nguyên tắc **deny by default** (mặc định từ chối) của [Bảo mật API](/aspnet-core/api-security#blocklist-vs-allowlist): quên thì an toàn, không quên thì mới mở.
@@ -400,7 +513,15 @@ app.MapHealthChecks("/health/live").AllowAnonymous();   // public thì phải n�
 - FallbackPolicy chỉ bảo đảm "đã đăng nhập", không bảo đảm đúng role: endpoint vẫn cần policy riêng cho luật quyền thật.
 - Nó áp cho mọi endpoint đi qua `UseAuthorization`, kể cả health check: probe của Kubernetes không gửi token nên phải `AllowAnonymous()` hoặc tách port ([Health check](/aspnet-core/health-checks)).
 
-## 7. Tự làm lại bản mini {#mini}
+::: details Câu hỏi thường gặp
+- How do you make all endpoints require authentication by default?
+- FallbackPolicy là gì?
+- What is the difference between DefaultPolicy and FallbackPolicy?
+- Deny by default trong ASP.NET Core làm thế nào?
+- Health check có bị FallbackPolicy chặn không?
+:::
+
+## 7. Tự làm lại bản mini của authorization {#mini}
 
 **Toàn bộ luật ở [mục 4](#requirements) gói gọn trong một object context giữ "requirement còn treo" và "có ai Fail chưa".** Viết lại khoảng 30 dòng để thấy vì sao quên handler thì 403 và vì sao `Fail()` thắng:
 
@@ -452,7 +573,16 @@ public static class MiniAuthorizationService
 Bản thật khác ở chỗ: handler `async`, được lấy từ DI qua `IAuthorizationHandlerProvider`, và bước "requirement tự xử" do `PassThroughAuthorizationHandler` làm.
 :::
 
-## 8. Biến thể và trade-off {#trade-offs}
+::: details Câu hỏi thường gặp
+- How would you implement a minimal authorization service?
+- Tự viết lại cơ chế requirement, handler, context thế nào?
+- Why does a forgotten handler lead to 403?
+- Vì sao `Fail()` thắng mọi `Succeed`?
+:::
+
+## 8. Biến thể và trade-off khi thiết kế authorization {#trade-offs}
+
+**Role nằm trong token nên đổi quyền không có hiệu lực ngay, token chỉ nên mang role chứ không mang hàng trăm permission, và policy provider động hay tra cứu mỗi request chỉ đáng làm khi thật sự cần.**
 
 - **Role nằm trong token nên đổi quyền không có hiệu lực ngay.** Token không đổi tới `exp`, nên gỡ role Finance của ai đó thì họ vẫn duyệt được tới khi token hết hạn. Cần hiệu lực ngay thì tra cứu ở mỗi request như `NotSuspendedHandler`, đổi lại một lần đọc cache.
 - **Token chỉ nên mang role hoặc group, không mang hàng trăm permission**, vì mỗi request gửi lại cả token và header lớn thì gateway có thể từ chối. Cách thường gặp: map role sang permission trong app, hoặc `IClaimsTransformation` thêm claim từ DB sau khi authenticate. `IClaimsTransformation` có thể chạy **nhiều lần** trong một request, nên phải idempotent và có cache.
@@ -460,13 +590,28 @@ Bản thật khác ở chỗ: handler `async`, được lấy từ DI qua `IAuth
 - **Minimal API dùng cùng cơ chế**: `.RequireAuthorization("CanApprovePayout")` và `.AllowAnonymous()` cũng chỉ thêm metadata cho endpoint, cùng middleware đọc ([Câu hỏi khác: Minimal API](/aspnet-core/questions)).
 - **Khi không cần dựng gì thêm**: API nội bộ chỉ có service gọi service thì FallbackPolicy "đã xác thực" cộng một kiểm tra app role là đủ. Đừng dựng policy provider cho ba role.
 
+::: details Câu hỏi thường gặp
+- If I remove a user's role, does it take effect immediately?
+- Gỡ role của user thì có hiệu lực ngay không?
+- Should a JWT carry all permissions?
+- IClaimsTransformation dùng khi nào?
+- When do you need a custom IAuthorizationPolicyProvider?
+:::
+
 ## 9. Từ Web Forms sang ASP.NET Core {#webforms}
 
 **Web Forms và ASP.NET Core đều có ba chỗ dành cho phân quyền: chỗ dựng "bạn là ai" mỗi request, chỗ kiểm luật trước khi code của page chạy, và một chỗ chứa luật. App Web Forms bị `if (IsInRole…)` rải khắp nơi không phải vì Web Forms thiếu công cụ, mà vì luật được viết thẳng vào page thay vì vào ba chỗ đó.** Phần phân quyền thường được dựng từ đầu dự án, nên dev làm ticket chỉ thấy dòng `if`, không thấy pipeline phía sau. Mục này vẽ pipeline đó, chỉ cách làm đúng ở Web Forms, rồi map từng mảnh sang Core.
 
-### Hai pipeline đặt cạnh nhau {#webforms-pipeline}
+::: details Câu hỏi thường gặp
+- How does authorization in Web Forms compare to ASP.NET Core?
+- Phân quyền trong Web Forms và ASP.NET Core khác nhau thế nào?
+- Why do Web Forms apps end up with `if (IsInRole)` everywhere?
+- Web Forms có công cụ phân quyền nào?
+:::
 
-Web Forms chạy theo các **event của `HttpApplication`**: mỗi request đi qua một chuỗi event cố định, và các `IHttpModule` (vd `FormsAuthenticationModule`) đăng ký chạy ở event nào đó. Core thay chuỗi event bằng chuỗi **middleware** do bạn tự xếp trong `Program.cs`. Cùng một request `Payouts/Approve`:
+### Hai pipeline Web Forms và ASP.NET Core đặt cạnh nhau {#webforms-pipeline}
+
+**Web Forms chạy theo chuỗi event cố định của `HttpApplication`, còn Core thay bằng chuỗi middleware tự xếp; cùng một việc (dựng danh tính, nạp role, kiểm luật) nằm ở các chặng tương ứng của hai bên.** Web Forms chạy theo các **event của `HttpApplication`**: mỗi request đi qua một chuỗi event cố định, và các `IHttpModule` (vd `FormsAuthenticationModule`) đăng ký chạy ở event nào đó. Core thay chuỗi event bằng chuỗi **middleware** do bạn tự xếp trong `Program.cs`. Cùng một request `Payouts/Approve`:
 
 <div class="fig">
 <svg viewBox="0 0 720 408" role="img" aria-label="Hai pipeline cạnh nhau: Web Forms đi qua AuthenticateRequest, PostAuthenticateRequest, AuthorizeRequest (chỉ biết URL), MapRequestHandler, PreRequestHandlerExecute, click handler; Core đi qua UseRouting, UseAuthentication, IClaimsTransformation, UseAuthorization (biết endpoint), action">
@@ -491,19 +636,45 @@ Web Forms chạy theo các **event của `HttpApplication`**: mỗi request đi 
 <p class="fig-caption">Mỗi hàng là cùng một việc ở hai framework; bấm vào ô để tới code của bước đó. Ô viền xanh dương là chỗ đặt luật theo page/action. Tự hỏi: vì sao web.config chỉ phân quyền được theo folder, còn <code>[Authorize]</code> gắn được lên từng action?</p>
 </div>
 
-Từ thứ tự hai pipeline suy ra ba khác biệt:
+Hình trên, theo từng hàng: Web Forms đi qua `AuthenticateRequest` (cookie `.ASPXAUTH`), `PostAuthenticateRequest` (nạp role), `AuthorizeRequest` (chỉ biết URL, đọc web.config), `PreRequestHandlerExecute` (đã biết page, HttpModule tự viết đọc attribute), `btnApprove_Click` (`PermissionService.CanApprove`), thiếu quyền thì redirect về trang login. Core đi qua `UseAuthentication`, `IClaimsTransformation`, `UseRouting` (đã biết endpoint trước khi kiểm quyền), `UseAuthorization` (đọc `[Authorize(Policy)]` của action), action `Approve` (`AuthorizeAsync`), thiếu quyền thì Challenge 401 hoặc Forbid 403.
+
+::: details Câu hỏi thường gặp
+- What are the HttpApplication events used for authentication and authorization in Web Forms?
+- Pipeline Web Forms và pipeline middleware của Core tương ứng nhau thế nào?
+- Where do you load roles in Web Forms vs ASP.NET Core?
+- AuthorizeRequest trong Web Forms biết những gì?
+:::
+
+### Ba khác biệt suy ra từ thứ tự hai pipeline {#webforms-differences}
+
+**Vì Web Forms kiểm quyền trước khi biết page còn Core gọi routing trước, và Web Forms đổi mọi 401 thành redirect login, nên hai bên khác nhau ở độ mịn của luật và ở cách trả 401/403.** Từ thứ tự hai pipeline suy ra ba khác biệt:
 
 - **Vì `AuthorizeRequest` chạy trước `MapRequestHandler`, `UrlAuthorizationModule` chưa biết page nào sẽ chạy**, chỉ biết URL. Nên luật trong web.config là luật theo folder hoặc file. Core gọi routing trước nên `UseAuthorization` đọc được `[Authorize]` của chính action.
 - **Muốn gắn luật lên page ở Web Forms phải đợi tới `PreRequestHandlerExecute`**, lúc `Context.Handler` đã là object page. Framework không có sẵn bước này: phải tự viết một `IHttpModule` ([cách 3](#wf-module) bên dưới). Ở Core, bước này chính là `UseAuthorization`.
 - **Web Forms mặc định không phân biệt 401 và 403.** `UrlAuthorizationModule` từ chối thì trả 401, rồi `FormsAuthenticationModule` đổi **mọi** 401 thành redirect về `loginUrl`. Nên user Finance đã đăng nhập mà mở trang Admin cũng bị đá về trang login. Core tách hai đường: *challenge* (chưa đăng nhập: cookie auth redirect về `LoginPath`, JWT trả 401) và *forbid* (thiếu quyền: cookie auth redirect về `AccessDeniedPath`, JWT trả 403).
 
+::: details Câu hỏi thường gặp
+- Why can web.config only authorize by folder or file?
+- Vì sao web.config chỉ phân quyền theo folder?
+- Why does a logged-in user get redirected to the login page in Web Forms?
+- Web Forms có phân biệt 401 và 403 không?
+- Core xử lý thiếu quyền với cookie auth thế nào?
+:::
+
 ### Web Forms làm đúng: bốn chỗ đặt luật {#webforms-right}
 
 **Nguyên tắc giống hệt Core: luật nằm một chỗ, được kiểm trước khi code của page chạy, và mặc định là chặn.** Ví dụ là một app back-office có trang `Payouts/Approve.aspx` với nút Approve.
 
-#### 1. Danh tính và role: dựng một lần mỗi request {#wf-identity}
+::: details Câu hỏi thường gặp
+- How do you do authorization properly in Web Forms?
+- Làm phân quyền đúng cách trong Web Forms thế nào?
+- Where should permission rules live in a Web Forms app?
+- Bốn chỗ đặt luật trong Web Forms là gì?
+:::
 
-`FormsAuthenticationModule` giải mã cookie `.ASPXAUTH` ở `AuthenticateRequest` rồi gán `User`. Role nạp ở event ngay sau đó: bật `<roleManager>` với một `RoleProvider`, hoặc tự viết trong `Global.asax`. Từ đây mọi chỗ dùng `User.IsInRole` mà không tự đọc DB.
+### Web Forms cách 1: danh tính và role dựng một lần mỗi request {#wf-identity}
+
+**`FormsAuthenticationModule` dựng `User` từ cookie `.ASPXAUTH`, role nạp ngay ở event sau đó, nên mọi chỗ dùng `User.IsInRole` mà không tự đọc DB.** `FormsAuthenticationModule` giải mã cookie `.ASPXAUTH` ở `AuthenticateRequest` rồi gán `User`. Role nạp ở event ngay sau đó: bật `<roleManager>` với một `RoleProvider`, hoặc tự viết trong `Global.asax`. Từ đây mọi chỗ dùng `User.IsInRole` mà không tự đọc DB.
 
 ```csharp
 // Global.asax.cs (giả sử RoleCache đọc role từ DB và cache lại)
@@ -515,9 +686,16 @@ protected void Application_PostAuthenticateRequest(object sender, EventArgs e)
 }
 ```
 
-#### 2. Mặc định chặn, rồi mở theo folder: web.config {#wf-webconfig}
+::: details Câu hỏi thường gặp
+- Where do you load user roles in Web Forms?
+- Nạp role trong Web Forms ở đâu?
+- What is Application_PostAuthenticateRequest used for?
+- RoleProvider và roleManager dùng để làm gì?
+:::
 
-`UrlAuthorizationModule` đọc các luật từ trên xuống, **khớp luật đầu tiên là dừng**, nên `allow` phải đứng trước `deny users="*"`. `?` là người chưa đăng nhập, `*` là tất cả.
+### Web Forms cách 2: mặc định chặn, rồi mở theo folder bằng web.config {#wf-webconfig}
+
+**`UrlAuthorizationModule` đọc luật trong web.config từ trên xuống và dừng ở luật khớp đầu tiên, nên đặt `deny users="?"` ở gốc là mặc định chặn, rồi mở theo folder.** `UrlAuthorizationModule` đọc các luật từ trên xuống, **khớp luật đầu tiên là dừng**, nên `allow` phải đứng trước `deny users="*"`. `?` là người chưa đăng nhập, `*` là tất cả.
 
 ```xml
 <!-- web.config gốc: chưa đăng nhập thì không vào đâu (giống FallbackPolicy) -->
@@ -541,9 +719,16 @@ protected void Application_PostAuthenticateRequest(object sender, EventArgs e)
 </location>
 ```
 
-#### 3. Luật gắn lên từng page: attribute + `IHttpModule` {#wf-module}
+::: details Câu hỏi thường gặp
+- How does URL authorization in web.config work?
+- web.config authorization đọc luật theo thứ tự nào?
+- How do you deny anonymous users by default in Web Forms?
+- `?` và `*` trong web.config nghĩa là gì?
+:::
 
-Muốn luật nhỏ hơn folder (trang Approve cần quyền khác trang List cùng folder) thì gắn attribute lên class page và viết một module đọc nó ở `PreRequestHandlerExecute`. Đây chính là "endpoint metadata + middleware" của Core, tự làm bằng tay.
+### Web Forms cách 3: luật gắn lên từng page bằng attribute và IHttpModule {#wf-module}
+
+**Muốn luật nhỏ hơn folder thì gắn attribute lên class page và viết một `IHttpModule` đọc nó ở `PreRequestHandlerExecute`, tức là tự làm bằng tay "endpoint metadata + middleware" của Core.** Muốn luật nhỏ hơn folder (trang Approve cần quyền khác trang List cùng folder) thì gắn attribute lên class page và viết một module đọc nó ở `PreRequestHandlerExecute`. Đây chính là "endpoint metadata + middleware" của Core, tự làm bằng tay.
 
 ::: code-group
 
@@ -611,9 +796,16 @@ namespace BackOffice.Payouts
 
 :::
 
-#### 4. Luật trên nút và trên object: một `PermissionService` {#wf-service}
+::: details Câu hỏi thường gặp
+- How do you apply per-page authorization in Web Forms?
+- Gắn luật quyền lên từng page Web Forms thế nào?
+- How do you return a real 403 in Web Forms?
+- IHttpModule đọc attribute của page ở event nào?
+:::
 
-Chỉ service này biết role nào có permission nào (bảng role → permission trong DB). Page hỏi service để ẩn nút, và click handler hỏi **lại** trước khi làm, vì ẩn nút chỉ là giao diện: bảo mật nằm ở chỗ server kiểm khi nhận lệnh.
+### Web Forms cách 4: luật trên nút và trên object gom vào một PermissionService {#wf-service}
+
+**Một `PermissionService` là chỗ duy nhất biết role nào có permission nào; page hỏi nó để ẩn nút, và click handler hỏi lại trước khi làm vì ẩn nút chỉ là giao diện.** Chỉ service này biết role nào có permission nào (bảng role → permission trong DB). Page hỏi service để ẩn nút, và click handler hỏi **lại** trước khi làm, vì ẩn nút chỉ là giao diện: bảo mật nằm ở chỗ server kiểm khi nhận lệnh.
 
 ::: code-group
 
@@ -654,23 +846,37 @@ protected void btnApprove_Click(object sender, EventArgs e)
 
 :::
 
-### Map sang ASP.NET Core {#webforms-to-core}
+::: details Câu hỏi thường gặp
+- Is hiding a button enough for authorization?
+- Ẩn nút theo role có đủ bảo mật không?
+- How do you centralize permission checks in Web Forms?
+- Kiểm maker-checker trong Web Forms ở đâu?
+:::
+
+### Map phân quyền Web Forms sang ASP.NET Core {#webforms-to-core}
 
 **Mỗi mảnh ở trên có đúng một chỗ tương ứng trong Core; khác biệt chính là Core đã làm sẵn cách 3 (attribute + module) và tách sẵn 401/403.**
 
-| Việc | Web Forms | ASP.NET Core |
-|---|---|---|
-| Dựng danh tính | `FormsAuthenticationModule`, cookie `.ASPXAUTH` | `UseAuthentication`: Cookie hoặc [JwtBearer](/aspnet-core/authentication-jwt#per-request) |
-| Nạp role, permission | `Application_PostAuthenticateRequest`, `RoleProvider` | `IClaimsTransformation` ([trade-off](#trade-offs)) |
-| Mặc định chặn | `<deny users="?" />` ở web.config gốc | [FallbackPolicy](#deny-by-default) |
-| Trang public | `<location path="Login.aspx">` + `allow users="*"` | `[AllowAnonymous]` |
-| Luật theo page/action | `<location>` theo folder; attribute + `IHttpModule` tự viết | `[Authorize(Policy)]` + `UseAuthorization` ([luồng](#flow)) |
-| Nơi chứa luật | `PermissionService` | policy + [AuthorizationHandler](#requirements) |
-| Luật trên object | `CanApprove(User, payout)` trong click handler | [`AuthorizeAsync(User, payout, requirement)`](#resource-based) |
-| Ẩn nút | `btn.Visible = Can(...)` | UI hỏi quyền để ẩn; API vẫn kiểm |
-| Thiếu quyền | 401 → redirect login | 403 (forbid) |
+- **Dựng danh tính**: Web Forms dùng `FormsAuthenticationModule`, cookie `.ASPXAUTH`. Core dùng `UseAuthentication`: Cookie hoặc [JwtBearer](/aspnet-core/authentication-jwt#per-request).
+- **Nạp role, permission**: Web Forms dùng `Application_PostAuthenticateRequest`, `RoleProvider`. Core dùng `IClaimsTransformation` ([trade-off](#trade-offs)).
+- **Mặc định chặn**: Web Forms dùng `<deny users="?" />` ở web.config gốc. Core dùng [FallbackPolicy](#deny-by-default).
+- **Trang public**: Web Forms dùng `<location path="Login.aspx">` + `allow users="*"`. Core dùng `[AllowAnonymous]`.
+- **Luật theo page/action**: Web Forms dùng `<location>` theo folder; attribute + `IHttpModule` tự viết. Core dùng `[Authorize(Policy)]` + `UseAuthorization` ([luồng](#flow)).
+- **Nơi chứa luật**: Web Forms dùng `PermissionService`. Core dùng policy + [AuthorizationHandler](#requirements).
+- **Luật trên object**: Web Forms dùng `CanApprove(User, payout)` trong click handler. Core dùng [`AuthorizeAsync(User, payout, requirement)`](#resource-based).
+- **Ẩn nút**: Web Forms dùng `btn.Visible = Can(...)`. Core: UI hỏi quyền để ẩn; API vẫn kiểm.
+- **Thiếu quyền**: Web Forms trả 401 → redirect login. Core trả 403 (forbid).
 
-Nếu đã gom luật vào `PermissionService` (cách 4), sang Core không phải viết lại luật: một handler chung gọi chính service đó. Chỉ cần đổi `static` thành interface để inject được, và nhận `IPrincipal` hoặc `ClaimsPrincipal`, kiểu có ở cả .NET Framework lẫn .NET (từ .NET Framework 4.5, `GenericPrincipal` kế thừa `ClaimsPrincipal`).
+::: details Câu hỏi thường gặp
+- How do Web Forms authorization pieces map to ASP.NET Core?
+- FallbackPolicy tương ứng với gì trong Web Forms?
+- What replaces Application_PostAuthenticateRequest in ASP.NET Core?
+- `[AllowAnonymous]` tương ứng với gì trong web.config?
+:::
+
+### Tái dùng PermissionService cũ bằng một AuthorizationHandler {#reuse-permission-service}
+
+**Nếu đã gom luật vào `PermissionService`, sang Core không phải viết lại luật: một handler chung gọi chính service đó.** Nếu đã gom luật vào `PermissionService` (cách 4), sang Core không phải viết lại luật: một handler chung gọi chính service đó. Chỉ cần đổi `static` thành interface để inject được, và nhận `IPrincipal` hoặc `ClaimsPrincipal`, kiểu có ở cả .NET Framework lẫn .NET (từ .NET Framework 4.5, `GenericPrincipal` kế thừa `ClaimsPrincipal`).
 
 ::: code-group
 
@@ -713,7 +919,14 @@ builder.Services.AddScoped<IAuthorizationHandler, PermissionHandler>();
 
 Nhiều permission thì không đăng ký từng policy bằng tay mà dùng `IAuthorizationPolicyProvider` dựng policy từ tên ([trade-off](#trade-offs)).
 
-### Các bước migrate {#webforms-migration-steps}
+::: details Câu hỏi thường gặp
+- Can you reuse an existing permission service in ASP.NET Core authorization?
+- Dùng lại PermissionService của Web Forms trong Core thế nào?
+- How do you write a permission-based authorization handler?
+- Có nhiều permission thì đăng ký policy thế nào?
+:::
+
+### Các bước migrate phân quyền từ Web Forms sang Core {#webforms-migration-steps}
 
 **Đổi chỗ đặt luật trước, đổi framework sau.** Nếu luật còn nằm trong `if` của từng page thì migrate nghĩa là chép N cái `if` sang N action, và quên một cái là hở ở bản mới; gom lại trước thì bước migrate chỉ còn là nối dây.
 
@@ -732,7 +945,14 @@ flowchart LR
 **Hai app chạy song song phải đọc chung một nguồn luật.** Chép bảng quyền sang app mới thì sau vài tháng hai bên lệch nhau: cùng một user, trang cũ cho, trang mới chặn (hoặc ngược lại).
 :::
 
-## Câu hỏi phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- What are the steps to migrate authorization from Web Forms to ASP.NET Core?
+- Migrate phân quyền từ Web Forms sang Core theo thứ tự nào?
+- How do you run the old and new apps side by side during migration?
+- Vì sao phải gom luật trước rồi mới đổi framework?
+:::
+
+## Câu hỏi phỏng vấn về authorization {#interview}
 
 ### Authentication và authorization khác nhau thế nào? <Badge type="warning" text="hay bị hỏi" /> {#authn-vs-authz}
 
@@ -756,6 +976,13 @@ Authentication = **bạn là ai**: kiểm token, dựng `HttpContext.User`, khô
 **"Payout của công ty khác thì trả 403 hay 404?"** 404: 403 xác nhận id có tồn tại.
 :::
 
+::: details Câu hỏi thường gặp
+- What is the difference between authentication and authorization?
+- Authentication và authorization khác nhau thế nào?
+- When do you get 401 vs 403?
+- Token hết hạn thì 401 hay 403?
+:::
+
 ### Role-based, claims-based và policy-based authorization khác nhau thế nào? {#role-vs-policy}
 
 ::: tip Trả lời nhanh
@@ -776,10 +1003,24 @@ Cùng một cơ chế: `[Authorize(Roles = "Finance")]` là một policy không 
 **"Role có trong token mà vẫn 403?"** Thường là claim type sau khi tắt `MapInboundClaims`. Xem [Authentication: claim thành User](/aspnet-core/authentication-jwt#step-2).
 :::
 
+::: details Câu hỏi thường gặp
+- Role-based vs claims-based vs policy-based authorization?
+- Role-based, claims-based, policy-based khác nhau thế nào?
+- What is a policy in ASP.NET Core authorization?
+- Khi nào dùng policy có tên?
+:::
+
 ### Hai `[Authorize]` trên một action là AND hay OR? {#multiple-authorize}
 
 ::: tip Trả lời nhanh
 AND: middleware ghép mọi attribute (class + action) thành một policy, policy cần mọi requirement. `Roles = "Finance,Admin"` là OR vì là một requirement chấp nhận bất kỳ role nào. Muốn OR giữa hai policy thì viết policy mới với `RequireAssertion` hoặc handler. Xem [AND hay OR](#and-or).
+:::
+
+::: details Câu hỏi thường gặp
+- Two `[Authorize]` attributes on one action: AND or OR?
+- Hai `[Authorize]` trên một action là AND hay OR?
+- How do you express OR between two policies?
+- `Roles = "A,B"` là AND hay OR?
 :::
 
 ### Làm sao chặn "chỉ duyệt payout của công ty mình, không tự duyệt payout mình tạo"? <Badge type="warning" text="câu senior" /> {#resource-based-question}
@@ -795,6 +1036,13 @@ Attribute chạy trước khi có object, nên kiểm trong action sau khi load.
 - Test it: integration test calling another tenant's id.
 :::
 
+::: details Câu hỏi thường gặp
+- How do you prevent users from approving their own payouts or other tenants' payouts?
+- Làm sao chặn duyệt payout của công ty khác?
+- How do you implement maker-checker with resource-based authorization?
+- Tenant khác thì trả 403 hay 404?
+:::
+
 ### Làm sao bảo đảm không endpoint nào quên `[Authorize]`? {#deny-by-default-question}
 
 ::: tip Trả lời nhanh
@@ -803,6 +1051,13 @@ Mặc định endpoint không attribute là public vì FallbackPolicy = `null`. 
 
 ::: warning Bẫy & follow-up
 **"DefaultPolicy với FallbackPolicy khác gì?"** Default cho `[Authorize]` không tham số; Fallback cho endpoint không có attribute nào.
+:::
+
+::: details Câu hỏi thường gặp
+- How do you ensure no endpoint forgets `[Authorize]`?
+- Làm sao bảo đảm không endpoint nào quên `[Authorize]`?
+- What is FallbackPolicy?
+- DefaultPolicy và FallbackPolicy khác gì?
 :::
 
 ### App Web Forms phân quyền bằng `if` rải khắp page. Bạn migrate sang .NET Core thế nào? <Badge type="warning" text="câu migration" /> {#webforms-authz-migration}
@@ -825,24 +1080,43 @@ Gom luật trước, đổi framework sau. Kiểm kê page × permission; trong 
 **"Web Forms trả 403 thế nào?"** Mặc định không: UrlAuthorization trả 401 và Forms auth đổi thành redirect login. Muốn 403 thật thì tự set trong module, như [cách 3](#wf-module).
 :::
 
-## Tự kiểm tra {#self-check}
-
-::: details 1. Đổi `app.UseAuthorization()` lên trước `app.UseAuthentication()`. Chuyện gì xảy ra, vì sao?
-Lúc kiểm quyền `User` chưa được dựng nên ẩn danh: mọi endpoint có `[Authorize]` trả 401, kể cả khi token đúng. Endpoint không có attribute vẫn chạy. Xem [bước 2](#step-2).
+::: details Câu hỏi thường gặp
+- How would you migrate a Web Forms app with scattered role checks to ASP.NET Core?
+- Migrate phân quyền Web Forms sang .NET Core thế nào?
+- How do you run Web Forms and ASP.NET Core side by side?
+- Ẩn nút theo role có đủ không?
 :::
 
-::: details 2. Class có `[Authorize(Roles = "Finance")]`, action có `[Authorize(Roles = "Admin")]`. User chỉ có role Finance gọi action đó nhận gì?
-403: hai attribute ghép thành một policy có hai requirement, cả hai phải thoả. Xem [AND hay OR](#and-or).
-:::
+## Tự kiểm tra: authorization trong ASP.NET Core {#self-check}
 
-::: details 3. Vì sao không kiểm maker-checker bằng một policy trên attribute?
-Vì policy trên attribute được đánh giá trước khi action load payout, nên không biết `CreatedBy`. Phải gọi `AuthorizeAsync(User, payout, ...)` sau khi load. Xem [resource-based](#resource-based).
-:::
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
-::: details 4. Thêm handler mới nhưng quên `AddScoped<IAuthorizationHandler, ...>`. Lỗi gì hiện ra?
-Không có exception: requirement không ai xử lý nên còn treo, policy thua, user đã đăng nhập nhận 403. Xem [mục 4](#requirements).
-:::
+1. Đổi `app.UseAuthorization()` lên trước `app.UseAuthentication()`. Chuyện gì xảy ra, vì sao?
 
-::: details 5. User Finance đã đăng nhập mở trang Admin trong Web Forms và bị đưa về trang login. Vì sao? Core khác gì?
-`UrlAuthorizationModule` từ chối bằng 401, `FormsAuthenticationModule` đổi mọi 401 thành redirect về `loginUrl`, không phân biệt chưa đăng nhập với thiếu quyền. Core tách challenge (chưa đăng nhập) và forbid (thiếu quyền → `AccessDeniedPath` với cookie, 403 với JWT). Xem [hai pipeline](#webforms-pipeline).
-:::
+   ::: details Đáp án
+   Lúc kiểm quyền `User` chưa được dựng nên ẩn danh: mọi endpoint có `[Authorize]` trả 401, kể cả khi token đúng. Endpoint không có attribute vẫn chạy. Xem [bước 2](#step-2).
+   :::
+
+2. Class có `[Authorize(Roles = "Finance")]`, action có `[Authorize(Roles = "Admin")]`. User chỉ có role Finance gọi action đó nhận gì?
+
+   ::: details Đáp án
+   403: hai attribute ghép thành một policy có hai requirement, cả hai phải thoả. Xem [AND hay OR](#and-or).
+   :::
+
+3. Vì sao không kiểm maker-checker bằng một policy trên attribute?
+
+   ::: details Đáp án
+   Vì policy trên attribute được đánh giá trước khi action load payout, nên không biết `CreatedBy`. Phải gọi `AuthorizeAsync(User, payout, ...)` sau khi load. Xem [resource-based](#resource-based).
+   :::
+
+4. Thêm handler mới nhưng quên `AddScoped<IAuthorizationHandler, ...>`. Lỗi gì hiện ra?
+
+   ::: details Đáp án
+   Không có exception: requirement không ai xử lý nên còn treo, policy thua, user đã đăng nhập nhận 403. Xem [mục 4](#requirements).
+   :::
+
+5. User Finance đã đăng nhập mở trang Admin trong Web Forms và bị đưa về trang login. Vì sao? Core khác gì?
+
+   ::: details Đáp án
+   `UrlAuthorizationModule` từ chối bằng 401, `FormsAuthenticationModule` đổi mọi 401 thành redirect về `loginUrl`, không phân biệt chưa đăng nhập với thiếu quyền. Core tách challenge (chưa đăng nhập) và forbid (thiếu quyền → `AccessDeniedPath` với cookie, 403 với JWT). Xem [hai pipeline](#webforms-pipeline).
+   :::

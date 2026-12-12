@@ -19,7 +19,19 @@ Chữ "thread" xuất hiện ở 3 tầng, mỗi tầng một nghĩa:
 3. **.NET**: <T>thread pool</T> là một nhóm OS thread **bên trong từng process .NET**, do <T>CLR</T> tạo và dùng lại. Code ASP.NET Core của bạn chạy trên các thread này.
 :::
 
-**Bản đồ: request 42 đi qua máy chủ.** Cùng kịch bản với [Async từ nút bấm tới database](/runtime/async-flow#scenario): user bấm Approve payout 42. Lần này nhìn từ trên cao xuống: mỗi vùng là một nơi trong máy chủ, ghi rõ **ai quản lý**. Đường liền là chiều đi, đường nét đứt là chiều về. Mỗi số là một trạm.
+::: details Câu hỏi thường gặp
+- What is the difference between a CPU thread, an OS thread and a thread pool thread?
+- "8 core 16 thread" của CPU khác thread của app thế nào?
+- How does the .NET thread pool relate to OS threads?
+- Thread pool nằm ở đâu, ai quản lý?
+- OS scheduler xếp thread lên CPU thế nào?
+:::
+
+### Bản đồ: request 42 đi qua CPU, OS và thread pool {#request-42-map}
+
+**Một request đi qua máy chủ chờ ở 3 kiểu chỗ khác nhau: hàng đợi của thread pool (chờ một thread), hàng Ready của OS (chờ một chỗ trên CPU) và socket chờ SQL trả lời (không chiếm thread nào).**
+
+Bản đồ: request 42 đi qua máy chủ. Cùng kịch bản với [Async từ nút bấm tới database](/runtime/async-flow#scenario): user bấm Approve payout 42. Lần này nhìn từ trên cao xuống: mỗi vùng là một nơi trong máy chủ, ghi rõ **ai quản lý**. Đường liền là chiều đi, đường nét đứt là chiều về. Mỗi số là một trạm.
 
 <ThreadMap />
 
@@ -101,13 +113,21 @@ W5 chạy `payout.Approve()`, `SaveChangesAsync` (lại một vòng giống bư�
 
 **Cả hành trình gói lại:** request 42 chờ ở **3 kiểu chỗ** khác nhau.
 
-| Chờ ở đâu | Chờ cái gì | Ai quản lý | Bước |
-|---|---|---|---|
-| Hàng đợi của thread pool | Một **thread** rảnh | CLR, trong process | 2, 8 |
-| Hàng Ready của OS | Một **chỗ trên CPU** | OS scheduler | 3, 4 |
-| Socket, chờ SQL trả lời | Không chờ ai: **0 thread** | OS + SQL Server | 6, 7 |
+- **Hàng đợi của thread pool**: chờ một **thread** rảnh. Ai quản lý: CLR, trong process. Bước 2, 8.
+- **Hàng Ready của OS**: chờ một **chỗ trên CPU**. Ai quản lý: OS scheduler. Bước 3, 4.
+- **Socket, chờ SQL trả lời**: không chờ ai, **0 thread**. Ai quản lý: OS + SQL Server. Bước 6, 7.
+
+::: details Câu hỏi thường gặp
+- What happens to the thread while an async request waits for the database?
+- Request đang chờ DB thì có chiếm thread nào không?
+- Walk me through a request from the network card to the response.
+- Request đi qua kernel, thread pool và CPU thế nào?
+- Vì sao continuation sau await có thể chạy trên thread khác?
+:::
 
 ### Phần cứng: core và logical processor {#hardware-threads}
+
+**Logical processor là chỗ cố định trong CPU để chạy lệnh, còn thread là việc phần mềm có thể lên tới hàng nghìn; OS và .NET chỉ thấy logical processor.**
 
 - **Core**: một bộ xử lý hoàn chỉnh trong con chip, tự chạy được một dòng lệnh.
 - <T>Hyper-Threading</T>: một core giả làm **2** logical processor. Hai bên dùng chung bộ tính toán của core, nên lợi thêm một phần chứ **không** bằng 2 core thật.
@@ -124,7 +144,16 @@ W5 chạy `payout.Approve()`, `SaveChangesAsync` (lại một vòng giống bư�
 Máy 16 logical processor vẫn chạy được 3.000 thread; chỉ là **cùng một tích tắc** thì tối đa 16 thread đang chạy.
 :::
 
+::: details Câu hỏi thường gặp
+- What is a logical processor?
+- Hyper-Threading có bằng 2 core thật không?
+- Does a CPU with 16 threads limit my app to 16 threads?
+- Environment.ProcessorCount trả về gì?
+:::
+
 ### OS: process, thread và scheduler {#os-scheduler}
+
+**Process không tự chạy: thread mới là thứ được OS scheduler xếp lên CPU, và mỗi thread luôn ở một trong 3 trạng thái Running, Ready hoặc Waiting.**
 
 <T>Process</T> là một app đang chạy (Chrome, Rider, PayoutHub.Api): có vùng nhớ riêng và ít nhất một thread. Process không tự chạy; **thread mới là thứ được xếp lên CPU**.
 
@@ -153,7 +182,16 @@ stateDiagram-v2
 **Đúng:** OS lên lịch theo **thread**. App nào có nhiều thread Ready hơn thì nhận nhiều lượt hơn (khi cùng priority). OS không biết "request" hay "Task" là gì; nó chỉ thấy thread.
 :::
 
+::: details Câu hỏi thường gặp
+- What are the thread states Running, Ready and Waiting?
+- Context switch là gì?
+- Why can a server have 3,000 threads but only 5% CPU?
+- OS có chia CPU cho từng app không?
+:::
+
 ### .NET: ThreadPool sống trong từng process {#thread-pool}
+
+**Mỗi process .NET có một thread pool riêng do CLR quản lý: các OS thread bình thường được giữ lại để dùng lại, lấy việc ra từ một hàng đợi work item.**
 
 - Mỗi process .NET có **một** <T>thread pool</T> riêng, do <T>CLR</T> quản lý. Hai app .NET chạy cạnh nhau có hai pool riêng, không biết nhau.
 - Thread của pool là **OS thread bình thường**. Điểm khác duy nhất: pool **giữ lại để dùng lại**, không tạo mới cho mỗi việc, vì tạo thread đắt.
@@ -163,10 +201,8 @@ stateDiagram-v2
 Trong process PayoutHub.Api, ngoài pool còn vài thread khác: **main thread** (chạy `app.Run()` rồi chờ tới lúc tắt app), thread của <T>GC</T>, thread nhận thông báo I/O từ OS (<T>IOCP</T> trên Windows, <T>epoll</T> trên Linux).
 
 ::: info Dễ nhầm: có 2 hàng chờ khác nhau
-| Hàng chờ | Ai quản lý | Ai đứng chờ | Đầy khi |
-|---|---|---|---|
-| Hàng đợi việc của thread pool | **CLR**, trong process | Request, continuation chờ **một thread** | Thread của pool đều bận hoặc bị chặn: <T>thread pool starvation</T> |
-| Hàng Ready của OS | **OS scheduler** | Thread chờ **một logical processor** | CPU chạy kín 100% |
+- **Hàng đợi việc của thread pool**: ai quản lý: **CLR**, trong process. Ai đứng chờ: request, continuation chờ **một thread**. Đầy khi: thread của pool đều bận hoặc bị chặn, tức <T>thread pool starvation</T>.
+- **Hàng Ready của OS**: ai quản lý: **OS scheduler**. Ai đứng chờ: thread chờ **một logical processor**. Đầy khi: CPU chạy kín 100%.
 
 Starvation thường xảy ra khi CPU **thấp**: request kẹt ở hàng thứ nhất vì thread đang Waiting (bị `.Result` chặn), trong khi CPU còn trống.
 :::
@@ -191,6 +227,14 @@ Không. Async làm **ít thread bị Waiting vô ích** hơn, nên cùng số th
 Không. Mỗi process một pool. Chúng chỉ dùng chung CPU, qua OS scheduler.
 :::
 
+::: details Câu hỏi thường gặp
+- How does the .NET thread pool decide how many threads to create?
+- Thread pool starvation là gì, nhận biết thế nào?
+- Do two .NET apps on the same machine share a thread pool?
+- ThreadPool.SetMinThreads có nên dùng không?
+- Async có làm app dùng nhiều core hơn không?
+:::
+
 ## Async/await giải quyết vấn đề gì? {#why-async}
 
 ::: tip Trả lời nhanh
@@ -198,6 +242,8 @@ Giải phóng thread trong lúc chờ I/O (DB, HTTP, file), để thread đó ph
 :::
 
 ::: info Bản chất
+Việc I/O-bound tốn thời gian chờ thiết bị hay mạng nên dùng `async`/`await`; việc CPU-bound tốn thời gian tính nên dùng `Parallel`, PLINQ.
+
 |  | <T k="io-bound">I/O-bound</T> | <T k="cpu-bound">CPU-bound</T> |
 |---|---|---|
 | Ví dụ | Query DB, gọi API, đọc file | Tính toán, nén, resize ảnh, parse lớn |
@@ -226,6 +272,14 @@ Mỗi request **không** nhanh hơn (vẫn 5 đơn vị chờ DB). Cái lợi l�
 
 ::: details Ở dự án thật
 Một page Web Forms đồng bộ gọi API bên ngoài mất 3 giây giữ nguyên một thread của IIS trong 3 giây. Lúc đông người, request phải xếp hàng dù CPU gần như rảnh. Đây là triệu chứng điển hình nên dùng async.
+:::
+
+::: details Câu hỏi thường gặp
+- What problem does async/await solve?
+- Async có làm request nhanh hơn không?
+- When does async not help?
+- I/O-bound và CPU-bound khác nhau thế nào?
+- Vì sao server async chịu được nhiều request hơn?
 :::
 
 ## `await` thực sự chạy thế nào? <Badge type="warning" text="câu &quot;under the hood&quot;" /> {#how-await-works}
@@ -274,6 +328,14 @@ Compiler cảnh báo CS1998, method chạy đồng bộ hoàn toàn mà vẫn t�
 Được và nhẹ hơn, nhưng nguy hiểm khi đang trong `using` hoặc `try/catch`: object bị dispose trước khi task xong, và exception không được catch ở đó. Mặc định cứ `await`; chỉ bỏ ở method một dòng chuyển tiếp đơn giản.
 :::
 
+::: details Câu hỏi thường gặp
+- How does await work under the hood?
+- State machine của async method là gì?
+- Does an async method always run on a different thread?
+- Return thẳng Task thay vì return await được không?
+- Có async mà không có await thì sao?
+:::
+
 ## Task vs Thread. Khi nào dùng `Task.Run`? {#task-vs-thread}
 
 ::: tip Trả lời nhanh
@@ -306,6 +368,14 @@ public class PayoutWorker(Channel<int> queue, IServiceScopeFactory scopes) : Bac
     }
 }
 ```
+:::
+
+::: details Câu hỏi thường gặp
+- What is the difference between a Task and a Thread?
+- Khi nào nên dùng Task.Run?
+- Should I use Task.Run in ASP.NET Core?
+- Fire-and-forget trong controller làm thế nào cho đúng?
+- 10.000 Task cùng chờ có tốn 10.000 thread không?
 :::
 
 ## Concurrency vs parallelism {#concurrency-vs-parallelism}
@@ -346,6 +416,14 @@ Sai công cụ: nó dành cho việc CPU, và với code async bên trong sẽ t
 Lỗi "A second operation was started on this context". <T>DbContext</T> không thread-safe. Mỗi task phải có context riêng (qua `IDbContextFactory`), hoặc chạy tuần tự.
 :::
 
+::: details Câu hỏi thường gặp
+- What is the difference between concurrency and parallelism?
+- Concurrency và parallelism khác nhau thế nào?
+- How do I run several independent async calls at the same time?
+- Dùng Parallel.ForEach gọi 100 API được không?
+- Chạy song song nhiều query trên một DbContext được không?
+:::
+
 ## SynchronizationContext và `ConfigureAwait(false)` {#configureawait}
 
 ::: tip Trả lời nhanh
@@ -353,12 +431,10 @@ Lỗi "A second operation was started on this context". <T>DbContext</T> không 
 :::
 
 ::: info Bản chất
-| Môi trường | Có context? | Có cần `ConfigureAwait(false)`? |
-|---|---|---|
-| WinForms / WPF / MAUI | Có: UI thread | Trong library: có. Code UI: không, vì cần quay về UI thread để cập nhật control |
-| ASP.NET Framework (Web Forms, MVC 5) | Có: `AspNetSynchronizationContext`, giữ `HttpContext.Current`, culture | Trong library: có. Nhưng sau nó thì `HttpContext.Current` là null |
-| ASP.NET Core | Không | Code app: không cần. Library: vẫn nên dùng, vì không biết ai sẽ gọi nó |
-| Console | Không | Không ảnh hưởng |
+- **WinForms / WPF / MAUI**: có context (UI thread). Cần `ConfigureAwait(false)`: trong library có; code UI không, vì cần quay về UI thread để cập nhật control.
+- **ASP.NET Framework (Web Forms, MVC 5)**: có context (`AspNetSynchronizationContext`, giữ `HttpContext.Current`, culture). Cần `ConfigureAwait(false)`: trong library có, nhưng sau nó thì `HttpContext.Current` là null.
+- **ASP.NET Core**: không có context. Code app không cần; library vẫn nên dùng, vì không biết ai sẽ gọi nó.
+- **Console**: không có context, không ảnh hưởng.
 :::
 
 ```mermaid
@@ -382,11 +458,31 @@ Không. Nếu task đó đã xong sẵn, code chạy tiếp đồng bộ và v�
 .NET 8 có `ConfigureAwait(ConfigureAwaitOptions)`, ví dụ `SuppressThrowing` để chờ một task mà không ném exception, `ForceYielding` để luôn chạy tiếp bất đồng bộ.
 :::
 
+::: details Câu hỏi thường gặp
+- What does ConfigureAwait(false) do?
+- Có cần ConfigureAwait(false) trong ASP.NET Core không?
+- What is a SynchronizationContext?
+- Vì sao HttpContext.Current bị null sau await?
+- Đặt ConfigureAwait(false) ở await đầu tiên có đủ không?
+:::
+
 ## Deadlock xảy ra khi nào? <Badge type="warning" text="câu kinh điển" /> {#deadlock}
 
 ::: tip Trả lời nhanh
 Chỉ cần hỏi **ai đang giữ thread, ai đang cần nó**. `.Result` / `.Wait()` giữ thread hiện tại đứng chờ Task; Task chỉ xong khi phần code sau `await` (continuation) có thread để chạy. Nếu chỗ continuation cần chính là chỗ `.Result` đang giữ thì treo (ASP.NET Framework); nếu chỉ là cùng một pool có hạn thì nghẽn dần (ASP.NET Core).
 :::
+
+::: details Câu hỏi thường gặp
+- When does an async deadlock happen?
+- Vì sao .Result trong Web Forms làm treo request?
+- Can ASP.NET Core deadlock with .Result?
+- Deadlock async sửa thế nào?
+- .GetAwaiter().GetResult() khác .Result chỗ nào?
+:::
+
+### Vì sao Framework treo còn Core cạn thread {#deadlock-mechanism}
+
+**Framework treo vì request context chỉ cho một thread và continuation cần đúng chỗ `.Result` đang giữ; Core không treo nhưng `.Result` giữ pool thread nên dưới tải thành thread pool starvation.**
 
 <div class="fig">
 <svg viewBox="0 0 720 300" role="img" aria-label="Bên trái: ASP.NET Framework, thread ở .Result giữ request context, continuation cần vào context nên chờ nhau mãi. Bên phải: ASP.NET Core, mọi thread của pool bị .Result chặn, continuation và request mới xếp hàng.">
@@ -467,6 +563,13 @@ Không treo, vì continuation không cần quay về thread nào cả. Nhưng đ
 Cùng giữ thread nên cùng deadlock, cùng starvation. Khác duy nhất: nó ném exception gốc như `await`, còn `.Result` ném `AggregateException` (lý do ở [Exception trong async](/runtime/async#async-exceptions)).
 :::
 
+::: details Câu hỏi thường gặp
+- Why does ASP.NET Framework hang but ASP.NET Core only slows down?
+- Thread pool starvation biểu hiện thế nào trên dotnet-counters?
+- How do you make a Web Forms page async properly?
+- Chỉ thêm ConfigureAwait(false) có sửa được gốc không?
+:::
+
 ## `async void` có vấn đề gì? {#async-void}
 
 ::: tip Trả lời nhanh
@@ -483,11 +586,30 @@ Web Forms cho phép `protected async void Page_Load` khi page có `Async="true"`
 Nó thành `async void` ngầm. Ví dụ `list.ForEach(async x => await SaveAsync(x))`: vòng lặp xong ngay, các lần save chạy lung tung, lỗi bị mất. Dùng `foreach` + `await`.
 :::
 
+::: details Câu hỏi thường gặp
+- What is wrong with async void?
+- Khi nào được dùng async void?
+- Why does list.ForEach with an async lambda lose errors?
+- Exception trong async void đi đâu?
+:::
+
 ## Exception trong async và `Task.WhenAll` {#async-exceptions}
 
 ::: tip Trả lời nhanh
 Mục tiêu của `await` là **code async chạy như code sync**. Code sync mỗi lúc chỉ ném một exception, nên `await` mở "hộp lỗi" của Task và ném **một** cái: cái đầu tiên. Nhưng bản thân Task phải lưu **mọi** lỗi, và nó lưu dưới dạng `AggregateException` (`task.Exception`). `.Result` / `.Wait()` là API block có từ trước khi có `await`, nên đưa thẳng cả hộp đó cho bạn.
 :::
+
+::: details Câu hỏi thường gặp
+- How are exceptions handled with Task.WhenAll?
+- Task.WhenAll lỗi nhiều task thì await bắt được lỗi nào?
+- Why does .Result throw AggregateException?
+- Làm sao log hết mọi lỗi của Task.WhenAll?
+- What happens to exceptions in fire-and-forget tasks?
+:::
+
+### Một hộp lỗi, ba cách lấy ra {#aggregate-exception}
+
+**Task lưu mọi lỗi trong một `AggregateException`: `await` ném lỗi đầu tiên, `.Result` ném cả hộp, còn `task.Exception.InnerExceptions` cho đọc hết.**
 
 <div class="fig">
 <svg viewBox="0 0 720 210" role="img" aria-label="Task.WhenAll giữ một AggregateException chứa hai lỗi. await ném lỗi đầu tiên, .Result ném cả AggregateException, task.Exception.InnerExceptions cho đọc hết.">
@@ -545,6 +667,13 @@ foreach (var t in tasks) await t;
 Không `Task.WhenAll` nhiều query trên **cùng một `DbContext`**: DbContext không thread-safe, EF ném *"A second operation was started on this context"*.
 :::
 
+::: details Câu hỏi thường gặp
+- Which exception is first in Task.WhenAll?
+- Task.WhenAll khác Promise.all thế nào?
+- Are Tasks hot or cold?
+- Tạo task trước rồi await từng cái thì lỗi xử lý ra sao?
+:::
+
 ## `CancellationToken` {#cancellation}
 
 ::: tip Trả lời nhanh
@@ -579,6 +708,14 @@ catch (OperationCanceledException) when (requestToken.IsCancellationRequested)
 Có thể để lại dữ liệu ghi dở. Với bước commit cuối hoặc thao tác không được dừng giữa chừng (đã trừ tiền, đã gọi provider), đừng truyền token của request; hoặc bọc trong transaction để hủy thì rollback. Đây là câu hỏi về nghiệp vụ hơn là kỹ thuật.
 :::
 
+::: details Câu hỏi thường gặp
+- How does CancellationToken work in ASP.NET Core?
+- CancellationToken truyền qua các tầng thế nào?
+- How do you add a timeout but still cancel with the request?
+- Hủy giữa chừng thao tác ghi dữ liệu thì sao?
+- Có nên log OperationCanceledException là Error không?
+:::
+
 ## `ValueTask` vs `Task` {#valuetask}
 
 ::: tip Trả lời nhanh
@@ -589,6 +726,13 @@ Có thể để lại dữ liệu ghi dở. Với bước commit cuối hoặc t
 **"Có gì phải cẩn thận?"**
 
 Chỉ được await **một lần**; không await từ hai nơi cùng lúc; không gọi `.Result` khi chưa xong. Cần dùng nhiều lần thì gọi `.AsTask()`.
+:::
+
+::: details Câu hỏi thường gặp
+- When should I use ValueTask instead of Task?
+- ValueTask khác Task thế nào?
+- What are the rules for consuming a ValueTask?
+- ValueTask có nên dùng mặc định không?
 :::
 
 ## Thread safety: race condition và các công cụ đồng bộ {#thread-safety}
@@ -611,14 +755,12 @@ var v = _cache.GetOrAdd(key, k => Load(k));
 var v2 = _lazyCache.GetOrAdd(key, k => new Lazy<Data>(() => Load(k))).Value;
 ```
 
-| Công cụ | Dùng khi | Lưu ý |
-|---|---|---|
-| `lock` | Đoạn code đồng bộ ngắn | Không được `await` bên trong (lỗi compile). .NET 9 có kiểu `System.Threading.Lock` riêng |
-| `SemaphoreSlim(1,1)` | Cần "lock" quanh code async | `await WaitAsync()`, luôn `Release()` trong `finally` |
-| `Interlocked` | Tăng giảm, đổi giá trị một biến | Nhanh nhất, không lock |
-| `ConcurrentDictionary`, `ConcurrentQueue` | Collection dùng chung | Từng thao tác an toàn, nhưng ghép nhiều thao tác thì không |
-| `Channel<T>` | Producer/consumer | Thay cho `BlockingCollection` trong code async |
-| Immutable collection, record | Dữ liệu chia sẻ chỉ đọc | Không cần lock nếu không ai sửa |
+- **`lock`**: dùng khi đoạn code đồng bộ ngắn. Lưu ý: không được `await` bên trong (lỗi compile). .NET 9 có kiểu `System.Threading.Lock` riêng.
+- **`SemaphoreSlim(1,1)`**: dùng khi cần "lock" quanh code async. Lưu ý: `await WaitAsync()`, luôn `Release()` trong `finally`.
+- **`Interlocked`**: dùng khi tăng giảm, đổi giá trị một biến. Lưu ý: nhanh nhất, không lock.
+- **`ConcurrentDictionary`, `ConcurrentQueue`**: dùng cho collection dùng chung. Lưu ý: từng thao tác an toàn, nhưng ghép nhiều thao tác thì không.
+- **`Channel<T>`**: dùng cho producer/consumer. Lưu ý: thay cho `BlockingCollection` trong code async.
+- **Immutable collection, record**: dùng cho dữ liệu chia sẻ chỉ đọc. Lưu ý: không cần lock nếu không ai sửa.
 :::
 
 ::: details Ở dự án thật
@@ -631,6 +773,14 @@ Hai người cùng bấm duyệt một payout. `lock` trong code không giải q
 Không. `volatile` chỉ đảm bảo đọc giá trị mới nhất và chặn sắp xếp lại lệnh; nó không làm `count++` thành thao tác **atomic** (đọc, cộng, ghi trong một bước không bị thread khác chen vào). Cần thì dùng `Interlocked.Increment`. Hiếm khi cần trong code business.
 :::
 
+::: details Câu hỏi thường gặp
+- What is a race condition?
+- Race condition check-then-act là gì?
+- Which synchronization primitive should I use with async code?
+- Lock trong memory có đủ khi chạy nhiều instance không?
+- volatile có thay được lock không?
+:::
+
 ## `Task.Yield()` dùng để làm gì? {#task-yield}
 
 ::: tip Trả lời nhanh
@@ -641,4 +791,11 @@ Buộc phần code sau nó luôn chạy như một continuation bất đồng b�
 **"Có giúp tăng hiệu năng hay chống thread pool starvation không?"**
 
 Không. Trên ASP.NET Core nó chỉ đưa phần còn lại vào hàng đợi của thread pool. Nguyên nhân thật của starvation là block đồng bộ, cách sửa là bỏ block.
+:::
+
+::: details Câu hỏi thường gặp
+- What does Task.Yield do?
+- Khi nào dùng Task.Yield?
+- Does Task.Yield fix thread pool starvation?
+- Task.Yield có tăng hiệu năng không?
 :::

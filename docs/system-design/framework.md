@@ -8,7 +8,9 @@ Bài system design bắt đầu bằng một câu mơ hồ ("thiết kế hệ t
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="sdInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="sdAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: sáu bước làm bài system design {#topic-map}
+
+**Một bài system design đi qua sáu bước có thứ tự: hỏi và chốt phạm vi, ước lượng tải, API và data model, sơ đồ tổng quan rồi đào sâu, trade-off theo năm trụ Well-Architected, ghi quyết định bằng ADR; dưới cùng là nguyên tắc đơn giản có chủ ý.** Câu trả lời của bước trước là đầu vào của bước sau, và các ô đỏ trên hình là bẫy hay bị bắt. R S C O P ở bước 5 là năm trụ: Reliability, Security, Cost Optimization, Operational Excellence, Performance Efficiency.
 
 <div class="fig">
 <svg viewBox="0 0 720 452" role="img" aria-label="Sáu bước làm bài system design: hỏi và chốt phạm vi, ước lượng tải, API và data model, sơ đồ và đào sâu, trade-off theo năm trụ, ghi quyết định ADR; dưới cùng là nguyên tắc đơn giản có chủ ý">
@@ -86,13 +88,28 @@ Bài system design bắt đầu bằng một câu mơ hồ ("thiết kế hệ t
 <p class="fig-caption">Sáu bước có thứ tự thật: câu trả lời của bước trước là đầu vào của bước sau. Ô đỏ là bẫy hay bị bắt. R S C O P ở bước 5 là năm trụ Well-Architected: Reliability, Security, Cost Optimization, Operational Excellence, Performance Efficiency.</p>
 </div>
 
-## Đề bài và cái bẫy đầu tiên {#problem}
+::: details Câu hỏi thường gặp
+- How do you approach a system design interview?
+- Làm bài system design theo những bước nào?
+- What is a framework for answering system design questions?
+- Khung sáu bước system design gồm gì?
+- Bẫy hay gặp trong bài system design là gì?
+:::
+
+## Đề bài payout và cái bẫy đầu tiên của system design {#problem}
 
 **Người phỏng vấn chấm cách bạn đi từ yêu cầu tới quyết định, không chấm số hộp trên bảng.** Đề nhận được chỉ có một câu:
 
 > Thiết kế hệ thống tính commission và trả tiền cho affiliate.
 
 Cách trả lời hay trượt: vẽ ngay Kafka, Redis, năm microservice. Mỗi hộp sau đó bị hỏi "vì sao cần?" và không có số nào để dựa vào, vì chưa ai hỏi có bao nhiêu affiliate hay tiền phải tới trong bao lâu. Sáu bước dưới đây biến câu mơ hồ thành các con số và ràng buộc, rồi mới chọn hộp. (Khung sáu bước là cách làm phổ biến trong tài liệu luyện phỏng vấn system design, không phải chuẩn của Microsoft; xem [Nguồn](#sources).)
+
+::: details Câu hỏi thường gặp
+- What is the most common mistake at the start of a system design interview?
+- Sai lầm hay gặp khi bắt đầu bài system design là gì?
+- What does the interviewer evaluate in system design?
+- Vì sao không nên vẽ Kafka, Redis ngay từ đầu?
+:::
 
 ## 1. Hỏi yêu cầu, chốt phạm vi {#requirements}
 
@@ -101,16 +118,24 @@ Cách trả lời hay trượt: vẽ ngay Kafka, Redis, năm microservice. Mỗi
 - **Functional** (hệ thống làm gì): merchant gửi conversion, hệ thống tính commission, affiliate xem số dư, finance duyệt, mỗi tháng chạy một đợt payout, bank báo kết quả qua webhook. Chốt luôn cái **không làm**: chống gian lận, đa tiền tệ, app mobile.
 - **Non-functional** (làm tốt tới mức nào): tải, độ trễ, độ nhất quán, thời gian một đợt payout. Đây là phần quyết định kiến trúc, nên hỏi kỹ nhất.
 
-| Câu hỏi | Trả lời (giả định cho bài này) | Thiết kế đổi thế nào |
-|---|---|---|
-| Trả trùng một lần có chấp nhận được không? | Không bao giờ | Mọi bước ghi tiền phải idempotent, có ràng buộc trong DB ([bước 3](#api-data)) |
-| Đợt payout phải xong trong bao lâu? | Trong một ngày làm việc | Chạy nền theo lô là đủ, không cần realtime |
-| Số dư trên dashboard chậm vài phút được không? | Được | Không cần cập nhật số dư trong cùng transaction với conversion |
-| Bank cho gọi bao nhiêu lệnh mỗi giây? | Giới hạn theo hợp đồng | Worker phải tự giới hạn tốc độ ([bước 2](#estimation)) |
-| Đọc nhiều hay ghi nhiều? | Ghi conversion liên tục, đọc theo giờ hành chính | Chưa cần cache; xem số ở bước 2 |
+Các câu hỏi đáng hỏi cho đề này, kèm câu trả lời giả định và thiết kế đổi thế nào:
+
+- **Trả trùng một lần có chấp nhận được không?** Trả lời: không bao giờ. Thiết kế: mọi bước ghi tiền phải idempotent, có ràng buộc trong DB ([bước 3](#api-data)).
+- **Đợt payout phải xong trong bao lâu?** Trả lời: trong một ngày làm việc. Thiết kế: chạy nền theo lô là đủ, không cần realtime.
+- **Số dư trên dashboard chậm vài phút được không?** Trả lời: được. Thiết kế: không cần cập nhật số dư trong cùng transaction với conversion.
+- **Bank cho gọi bao nhiêu lệnh mỗi giây?** Trả lời: giới hạn theo hợp đồng. Thiết kế: worker phải tự giới hạn tốc độ ([bước 2](#estimation)).
+- **Đọc nhiều hay ghi nhiều?** Trả lời: ghi conversion liên tục, đọc theo giờ hành chính. Thiết kế: chưa cần cache; xem số ở bước 2.
 
 ::: tip Tiền thì hỏi về nhất quán trước
 Với hệ thống tiền, "nhanh" thường thương lượng được, "trả hai lần" thì không. Câu hỏi về consistency đáng hỏi trước câu hỏi về tải.
+:::
+
+::: details Câu hỏi thường gặp
+- What questions should you ask to clarify requirements in system design?
+- Nên hỏi gì để chốt yêu cầu trong bài system design?
+- Functional vs non-functional requirements: what's the difference?
+- Yêu cầu functional và non-functional khác nhau thế nào?
+- Với hệ thống tiền thì nên hỏi gì trước?
 :::
 
 ## 2. Ước lượng tải (back-of-the-envelope) {#estimation}
@@ -153,6 +178,14 @@ RUN   100.000 lệnh × 0,5 s         = 50.000 s ≈ 14 giờ nếu gọi tuần
 - **Vì đọc ít và mỗi affiliate chỉ xem dữ liệu của mình**, cache chưa có việc để làm.
 - **Vì đợt payout bị chặn bởi bank chứ không phải DB**, mọi công sức thiết kế dồn vào chặng gọi bank. Dòng cuối là định luật Little (số việc đang chạy = tốc độ × thời gian mỗi việc): nó cho biết cần bao nhiêu lệnh song song, không hơn.
 
+::: details Câu hỏi thường gặp
+- How do you do a back-of-the-envelope estimation?
+- Ước lượng tải back-of-the-envelope làm thế nào?
+- How do you find the bottleneck from capacity estimates?
+- Khi nào cần sharding?
+- Định luật Little dùng để tính gì?
+:::
+
 ## 3. API và data model {#api-data}
 
 **Mỗi luật "không được trùng" phải có một chỗ trong DB thực thi nó, vì code "kiểm tra rồi mới ghi" luôn có khe hở giữa hai bước.** API vì thế xoay quanh vài endpoint, và mỗi endpoint ghi tiền đều có cách nhận ra lần gửi lại:
@@ -178,7 +211,15 @@ BankEvents  (BankEventId PK, PayoutId, Type, ReceivedAt)   -- webhook tới hai 
 - **`UNIQUE (AffiliateId, Period)` là lưới cuối**: dù key bị mất hay code có lỗi, DB vẫn từ chối payout thứ hai cho cùng kỳ.
 - `Status` đi theo một đường: `Pending → Approved → Sending → Paid | Failed`. Chuyển trạng thái bằng câu `UPDATE` có điều kiện, dùng ở [bước 4](#double-payout).
 
-## 4. Sơ đồ tổng quan, rồi đào sâu {#drill-down}
+::: details Câu hỏi thường gặp
+- How do you design the API and data model for a payout system?
+- Thiết kế API và bảng cho hệ thống payout thế nào?
+- Where should uniqueness rules be enforced?
+- Vì sao luật không được trùng phải nằm trong DB?
+- Idempotency key dùng cho endpoint nào?
+:::
+
+## 4. Sơ đồ tổng quan, rồi đào sâu điểm nghẽn {#drill-down}
 
 **Sơ đồ đầu tiên chỉ cần đủ để chỉ tay vào điểm nghẽn; chiều sâu dành cho chỗ bước 2 và bước 1 đã đánh dấu đỏ, không rải đều mọi hộp.**
 
@@ -198,7 +239,14 @@ flowchart LR
 
 Ba chỗ đỏ là ba hướng đào sâu. Mỗi hướng kết thúc ở một trang đã có trên site; trong phỏng vấn, đào tới đâu là tuỳ người hỏi kéo.
 
-### Đợt payout và bank API chậm {#payout-run}
+::: details Câu hỏi thường gặp
+- How detailed should the high-level diagram be?
+- Sơ đồ tổng quan nên chi tiết tới mức nào?
+- Where should you go deep in a system design interview?
+- Chọn chỗ đào sâu dựa vào đâu?
+:::
+
+### Đào sâu: đợt payout và bank API chậm {#payout-run}
 
 **Việc chậm hơn một request thì tách khỏi request: ghi việc vào hàng đợi, worker rút ra với tốc độ mà bên nhận chịu được.** Azure gọi đây là Queue-Based Load Leveling; kiến trúc web + hàng đợi + worker là style Web-Queue-Worker.
 
@@ -206,7 +254,15 @@ Ba chỗ đỏ là ba hướng đào sâu. Mỗi hướng kết thúc ở một 
 - **Bank chậm hay sập thì worker không được kéo cả hệ thống theo**: timeout, retry có backoff, <T>circuit breaker</T>. Xem [Cascading failure](/architecture/microservices#cascading-failure).
 - **Nếu sau này dùng broker**, đổi trạng thái payout và gửi message phải nằm trong cùng một transaction, nếu không sẽ có payout `Sending` mà không có message nào. Xem [Outbox](/architecture/messaging#outbox).
 
-### Trả tiền hai lần {#double-payout}
+::: details Câu hỏi thường gặp
+- How do you handle a slow external bank API in a batch payout?
+- Bank API chậm thì thiết kế đợt payout thế nào?
+- Do you need a message broker for a payout queue?
+- Dùng bảng làm hàng đợi được không?
+- What is the Web-Queue-Worker style?
+:::
+
+### Đào sâu: chống trả tiền hai lần {#double-payout}
 
 **Trả trùng có bốn cửa vào, và mỗi cửa cần một chốt riêng; chốt ở cửa này không che cửa kia.**
 
@@ -230,7 +286,14 @@ sequenceDiagram
 - **Timeout khi gọi bank**: không biết tiền đã đi chưa, nên gửi lại với **cùng** key để bank tự khử trùng. Điều này giả định bank hỗ trợ key; không có thì hỏi trạng thái theo mã tham chiếu trước khi gửi lại (nhận định). Xem [gửi idempotency key ra ngoài](/architecture/messaging#external-idempotency).
 - **Client gửi lại POST và webhook tới hai lần**: [Idempotency](/aspnet-core/rest-api#idempotency) phía API, [idempotent consumer](/architecture/messaging#idempotent-consumer) phía webhook.
 
-### Báo cáo làm chậm màn hình duyệt {#reporting}
+::: details Câu hỏi thường gặp
+- What are the ways a payout can be sent twice?
+- Trả tiền trùng có thể xảy ra ở những chỗ nào?
+- What do you do when the bank call times out?
+- Gọi bank bị timeout thì gửi lại thế nào cho an toàn?
+:::
+
+### Đào sâu: báo cáo làm chậm màn hình duyệt {#reporting}
 
 **Báo cáo quét nhiều dòng và màn hình duyệt cùng đọc một DB, nên báo cáo nặng sẽ tranh I/O với thao tác của finance.** Chữa theo thứ tự rẻ trước:
 
@@ -242,9 +305,24 @@ sequenceDiagram
 "Flash sale, kho còn 1, 10.000 người cùng bấm" đào sâu vào một điểm khác: nhiều writer tranh một dòng. Trang riêng: [Flash sale](/system-design/flash-sale).
 :::
 
+::: details Câu hỏi thường gặp
+- Heavy reports slow down the main screens. What do you do?
+- Báo cáo nặng làm chậm màn hình chính thì xử lý sao?
+- When should you add a read replica?
+- Materialized view hay read replica trước?
+:::
+
 ## 5. Trade-off theo năm trụ Well-Architected {#trade-offs}
 
 **Mỗi mảnh thêm vào đều mua một thứ bằng một thứ khác; chấm nó qua năm trụ để chắc không bỏ sót phần phải trả.** Quyết định đem ra chấm: thay bảng `Payouts` làm hàng đợi bằng một message broker (vd Azure Service Bus) cho đợt payout.
+
+Chấm theo năm trụ, hình dưới cho thấy:
+
+- **Reliability**: mất là thêm một thành phần có thể hỏng, DB và queue không chung transaction; được là lệnh lỗi tự retry, hỏng hẳn vào DLQ, nhiều worker không giẫm chân nhau.
+- **Security**: mất là thêm một nơi chứa dữ liệu tiền (phân quyền, mã hoá, quản lý khoá); gần như không được thêm gì.
+- **Cost Optimization**: mất là tiền dịch vụ broker, thêm giờ công học và vận hành; với 100.000 lệnh mỗi tháng thì bảng làm hàng đợi đã đủ, tiết kiệm gần bằng 0.
+- **Operational Excellence**: mất là thêm thứ phải theo dõi (độ dài queue, DLQ, message trùng); được là DLQ, retry, độ dài queue có sẵn, không phải tự viết.
+- **Performance Efficiency**: mất là thêm một chặng mạng mỗi lệnh (nhỏ so với 0,5 s của bank); được là scale worker độc lập với API, nhưng trần vẫn là 20 lệnh/s của bank.
 
 <div class="fig">
 <svg viewBox="0 0 720 330" role="img" aria-label="Thêm message broker cho đợt payout, chấm theo năm trụ: bên trái cái mất, bên phải cái được">
@@ -274,7 +352,15 @@ sequenceDiagram
 - **Vì broker giao ít nhất một lần (<T>at-least-once</T>)**, consumer phải idempotent; chốt ở [Trả tiền hai lần](#double-payout) vẫn cần nguyên vẹn.
 - Kết luận cho đề này: **chưa thêm**. Quyết định và tín hiệu để đổi được ghi ở bước 6.
 
-## 6. Ghi quyết định: ADR {#adr}
+::: details Câu hỏi thường gặp
+- How do you evaluate trade-offs in system design?
+- Đánh giá trade-off trong system design thế nào?
+- What are the five pillars of the Azure Well-Architected Framework?
+- Năm trụ Well-Architected là gì?
+- Thêm message broker có làm đợt payout nhanh hơn không?
+:::
+
+## 6. Ghi quyết định kiến trúc bằng ADR {#adr}
 
 **Một quyết định chỉ bảo vệ được về sau nếu lý do và điều kiện để xem lại được ghi ngay lúc quyết, vì sáu tháng sau không ai nhớ con số 20 lệnh/s từ đâu ra.** ADR (Architecture Decision Record) là một ghi chú ngắn cho mỗi quyết định; Microsoft khuyên giữ nó **append-only**: quyết định đổi thì viết bản mới thay thế và link hai bản, không sửa bản cũ.
 
@@ -303,7 +389,14 @@ vượt 4 giờ, HOẶC có hệ thống khác cần nghe sự kiện "payout đ
 - Các mục trên theo trang ADR của Azure Well-Architected: bối cảnh, lựa chọn đã cân nhắc, quyết định kèm trade-off, độ tự tin, trạng thái. Dạng ngắn "Context, Decision, Consequences" của Michael Nygard cũng phổ biến.
 - **"Xem lại khi" là tín hiệu đo được**, không phải "khi cần scale". Nó nối thẳng sang mục dưới.
 
-## Đơn giản có chủ ý {#simple-by-design}
+::: details Câu hỏi thường gặp
+- What is an Architecture Decision Record (ADR)?
+- ADR là gì, gồm những mục nào?
+- Why should ADRs be append-only?
+- Vì sao ADR nên ghi tín hiệu đo được để xem lại?
+:::
+
+## Đơn giản có chủ ý: khi nào thêm mảnh tiếp theo {#simple-by-design}
 
 **Bắt đầu đơn giản là một thiết kế hợp lệ khi bạn gọi tên được tín hiệu sẽ khiến mình thêm mảnh tiếp theo và cái giá của mảnh đó.** Hai nguyên tắc thiết kế của Azure Architecture Center nói đúng điều này: *Build for the needs of business* (quyết định dựa trên yêu cầu nghiệp vụ, có kế hoạch cho tăng trưởng) và *Design for evolution* (ứng dụng thành công nào cũng thay đổi, nên giữ coupling lỏng để đổi từng phần).
 
@@ -320,7 +413,15 @@ flowchart TB
 - **Vì mỗi nấc thêm một thứ phải vận hành**, nhảy thẳng tới v3 là trả trước chi phí cho tải chưa có. Đây là nhận định, cùng tinh thần với [khi nào không nên tách microservices](/architecture/microservices#when-not).
 - Câu chốt khi bị hỏi "sao không dùng X?": "chưa cần vì số Y; sẽ thêm khi thấy tín hiệu Z, và cái giá là W."
 
-## Câu hỏi phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- Is starting with a simple design acceptable in an interview?
+- Bắt đầu với thiết kế đơn giản có ổn không khi phỏng vấn?
+- How do you justify not using microservices or Kafka?
+- Trả lời câu "sao không dùng X?" thế nào?
+- Design for evolution nghĩa là gì?
+:::
+
+## Câu hỏi phỏng vấn về khung system design {#interview}
 
 ### "Thiết kế hệ thống X": bạn bắt đầu thế nào? <Badge type="warning" text="gần như chắc chắn bị hỏi" /> {#how-to-start}
 
@@ -343,6 +444,13 @@ Không vẽ ngay. Hỏi để chốt functional, non-functional và cái không 
 **Bẫy:** hỏi cả chục câu không đổi thiết kế (màu giao diện, ngôn ngữ lập trình). Mỗi câu hỏi phải gắn được với một cột "thiết kế đổi thế nào".
 :::
 
+::: details Câu hỏi thường gặp
+- "Design system X": how do you start?
+- Được giao "thiết kế hệ thống X" thì bắt đầu thế nào?
+- Walk me through your approach to system design.
+- Phân bổ thời gian cho từng bước system design ra sao?
+:::
+
 ### Vì sao phải ước lượng tải, khi số chắc chắn không chính xác? {#why-estimate}
 
 ::: tip Trả lời nhanh
@@ -361,6 +469,13 @@ Không vẽ ngay. Hỏi để chốt functional, non-functional và cái không 
 **"Số 500.000 conversion mỗi ngày lấy ở đâu?"** Đó là giả định, nói rõ là giả định và hỏi lại. Bịa ra một "thống kê thật" là mất điểm ngay khi bị hỏi nguồn.
 
 **"Nếu tải gấp 100 lần?"** Ghi đỉnh ~6.000/s: lúc đó mới đáng đo giới hạn DB và bàn tới partition. Đợt payout vẫn bị chặn bởi bank, trừ khi đàm phán trần cao hơn.
+:::
+
+::: details Câu hỏi thường gặp
+- Why estimate load when the numbers will be wrong anyway?
+- Vì sao phải ước lượng tải khi số không chính xác?
+- What do capacity estimates tell you?
+- Nếu tải gấp 100 lần thì sao?
 :::
 
 ### Làm sao bảo đảm không trả tiền hai lần? <Badge type="warning" text="câu senior" /> {#no-double-payout}
@@ -383,6 +498,13 @@ Có bốn cửa vào, mỗi cửa một chốt: client gửi lại POST (Idempot
 **"Bank không hỗ trợ idempotency key thì sao?"** Trước khi gửi lại, hỏi bank trạng thái theo mã tham chiếu của mình; chưa rõ thì để lệnh ở trạng thái chờ đối soát thay vì gửi lại (nhận định).
 :::
 
+::: details Câu hỏi thường gặp
+- How do you guarantee a payout is never sent twice?
+- Làm sao bảo đảm không trả tiền hai lần?
+- How do you make payments idempotent?
+- Bank không hỗ trợ idempotency key thì sao?
+:::
+
 ### Sao không dùng microservices, Kafka ngay từ đầu cho chắc? {#why-not-start-complex}
 
 ::: tip Trả lời nhanh
@@ -402,31 +524,52 @@ Vì số ở bước 2 không đòi hỏi, và mỗi mảnh thêm vào có giá 
 **"Khi chuyển sang broker thì vấn đề mới là gì?"** Dual write giữa DB và broker (cần Outbox) và giao trùng (cần idempotent consumer). Xem [Outbox](/architecture/messaging#outbox).
 :::
 
-## Tự kiểm tra {#self-check}
-
-::: details 1. Tại sao câu "trả trùng có chấp nhận được không" nên hỏi trước câu "bao nhiêu request mỗi giây"?
-Vì nó quyết định cả data model (unique constraint, idempotency key) và cách gọi bank, bất kể tải. Tải chỉ quyết định có cần thêm thành phần hay không.
+::: details Câu hỏi thường gặp
+- Why not start with microservices and Kafka to be safe?
+- Sao không dùng microservices, Kafka ngay từ đầu?
+- When would you switch from a table queue to a message broker?
+- Chuyển sang broker thì phát sinh vấn đề gì?
 :::
 
-::: details 2. Nếu bank nâng trần lên 200 lệnh/s mà vẫn 0,5 s mỗi lệnh, cần bao nhiêu lệnh song song? Đợt payout mất bao lâu?
-200 × 0,5 = 100 lệnh song song; 100.000 / 200 = 500 s, khoảng 8 phút. Lúc đó đáng kiểm tra lại DB (100 worker cùng `UPDATE` một bảng) chứ không còn là bank.
-:::
+## Tự kiểm tra: khung làm bài system design {#self-check}
 
-::: details 3. Tại sao thêm message broker không làm đợt payout nhanh hơn trong đề này?
-Vì cổ chai là trần 20 lệnh/s của bank. Broker chỉ đổi chỗ chứa việc chờ, không mở rộng ống.
-:::
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
-::: details 4. Worker gọi bank bị timeout. Nếu gửi lại với key mới thì sao?
-Bank coi là lệnh mới; nếu lần đầu thực ra đã thành công thì affiliate nhận hai lần. Key phải gắn với payout (`payout-42`), không sinh mới mỗi lần thử.
-:::
+1. Tại sao câu "trả trùng có chấp nhận được không" nên hỏi trước câu "bao nhiêu request mỗi giây"?
 
-::: details 5. Tại sao ADR ghi "xem lại khi đợt payout vượt 4 giờ" tốt hơn "xem lại khi cần scale"?
-Vì tín hiệu đo được thì ai cũng kiểm tra được và biết lúc nào phải hành động. "Khi cần scale" không chỉ ra con số nào, nên không bao giờ kích hoạt hoặc kích hoạt theo cảm tính.
-:::
+   ::: details Đáp án
+   Vì nó quyết định cả data model (unique constraint, idempotency key) và cách gọi bank, bất kể tải. Tải chỉ quyết định có cần thêm thành phần hay không. Xem [Hỏi yêu cầu](#requirements).
+   :::
 
-::: details 6. Báo cáo tháng làm chậm màn hình duyệt. Tại sao không thêm read replica ngay?
-Vì replica tốn một máy chủ và thêm độ trễ đồng bộ, trong khi nguyên nhân thường là query thiếu index. Đo và sửa query trước, rồi bảng tổng hợp, replica sau cùng.
-:::
+2. Nếu bank nâng trần lên 200 lệnh/s mà vẫn 0,5 s mỗi lệnh, cần bao nhiêu lệnh song song? Đợt payout mất bao lâu?
+
+   ::: details Đáp án
+   200 × 0,5 = 100 lệnh song song; 100.000 / 200 = 500 s, khoảng 8 phút. Lúc đó đáng kiểm tra lại DB (100 worker cùng `UPDATE` một bảng) chứ không còn là bank. Xem [Ước lượng tải](#estimation).
+   :::
+
+3. Tại sao thêm message broker không làm đợt payout nhanh hơn trong đề này?
+
+   ::: details Đáp án
+   Vì cổ chai là trần 20 lệnh/s của bank. Broker chỉ đổi chỗ chứa việc chờ, không mở rộng ống. Xem [Ước lượng tải](#estimation) và [Trade-off](#trade-offs).
+   :::
+
+4. Worker gọi bank bị timeout. Nếu gửi lại với key mới thì sao?
+
+   ::: details Đáp án
+   Bank coi là lệnh mới; nếu lần đầu thực ra đã thành công thì affiliate nhận hai lần. Key phải gắn với payout (`payout-42`), không sinh mới mỗi lần thử. Xem [Chống trả tiền hai lần](#double-payout).
+   :::
+
+5. Tại sao ADR ghi "xem lại khi đợt payout vượt 4 giờ" tốt hơn "xem lại khi cần scale"?
+
+   ::: details Đáp án
+   Vì tín hiệu đo được thì ai cũng kiểm tra được và biết lúc nào phải hành động. "Khi cần scale" không chỉ ra con số nào, nên không bao giờ kích hoạt hoặc kích hoạt theo cảm tính. Xem [ADR](#adr).
+   :::
+
+6. Báo cáo tháng làm chậm màn hình duyệt. Tại sao không thêm read replica ngay?
+
+   ::: details Đáp án
+   Vì replica tốn một máy chủ và thêm độ trễ đồng bộ, trong khi nguyên nhân thường là query thiếu index. Đo và sửa query trước, rồi bảng tổng hợp, replica sau cùng. Xem [Báo cáo làm chậm màn hình duyệt](#reporting).
+   :::
 
 ## Nguồn {#sources}
 

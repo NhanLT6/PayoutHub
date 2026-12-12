@@ -8,14 +8,25 @@ title: "EF Core: query, tracking, concurrency"
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="eAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker><marker id="eInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="eOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="eBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: EF Core query, tracking và concurrency {#topic-map}
+
+**Trang đi qua ba việc trên cùng một màn hình finance: trang list 50 payout (N+1 và cách chữa bằng `Include`, `Select` sang DTO, `AsSplitQuery`, đếm query trong log), nút Approve (snapshot và `DetectChanges`, `AsNoTracking` khi chỉ đọc), và hai người cùng duyệt (`RowVersion` trong `WHERE`, version đi qua client, trả 409/412 hoặc `ExecuteUpdate` có điều kiện).** Các bẫy hay bị hỏi: N+1 thành 51 query, `AsNoTracking` rồi `Update()` ghi đè mọi cột và xoá mất Note người khác vừa ghi, hai object cùng Id trong một context ném `InvalidOperationException`, và version không đi qua client thì check rỗng. Tracking chỉ cứu khi hai người sửa cột khác nhau; cùng một cột (Status) thì cần optimistic concurrency.
 
 <div class="fig">
 <svg viewBox="0 0 720 500" role="img" aria-label="Bản đồ chủ đề EF Core: trang list và N+1, nút Approve và change tracking, hai người cùng duyệt và optimistic concurrency"><rect class="box dash" x="10" y="8" width="226" height="480" rx="10"/><text x="22" y="28" font-size="12.5" font-weight="600" class="muted">Trang list · 50 payout Pending</text><a href="#n-plus-one" style="text-decoration:none"><rect class="boxBad" x="10" y="48" width="226" height="74" rx="8"/><circle cx="30" cy="70" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="30" cy="70" r="12"/><text x="30" y="75" font-size="13" text-anchor="middle" font-weight="700" class="accT">1</text><text x="50" y="75" font-size="13" font-weight="600" class="badT">N+1: 51 query</text><text x="24" y="98" font-size="11.5">lazy loading bật, hoặc</text><text x="24" y="114" font-size="11.5">query nằm trong vòng lặp</text></a><line class="ln" x1="123" y1="122" x2="123" y2="134" marker-end="url(#eInk)"/><a href="#include" style="text-decoration:none"><rect class="boxOk" x="10" y="136" width="226" height="74" rx="8"/><circle cx="30" cy="158" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="30" cy="158" r="12"/><text x="30" y="163" font-size="13" text-anchor="middle" font-weight="700" class="accT">2</text><text x="50" y="163" font-size="13" font-weight="600" class="okT">Include = eager loading</text><text x="24" y="186" font-size="11.5">1 query JOIN: là thuốc chữa N+1,</text><text x="24" y="202" font-size="11.5">không phải nguyên nhân</text></a><line class="ln" x1="123" y1="210" x2="123" y2="222" marker-end="url(#eInk)"/><a href="#projection" style="text-decoration:none"><rect class="boxOk" x="10" y="224" width="226" height="74" rx="8"/><circle cx="30" cy="246" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="30" cy="246" r="12"/><text x="30" y="251" font-size="13" text-anchor="middle" font-weight="700" class="accT">3</text><text x="50" y="251" font-size="13" font-weight="600" class="okT">Select sang DTO</text><text x="24" y="274" font-size="11.5">1 query, chỉ các cột cần,</text><text x="24" y="290" font-size="11.5">không track: tốt nhất cho list</text></a><line class="ln" x1="123" y1="298" x2="123" y2="310" marker-end="url(#eInk)"/><a href="#split-query" style="text-decoration:none"><rect class="box" x="10" y="312" width="226" height="74" rx="8"/><circle cx="30" cy="334" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="30" cy="334" r="12"/><text x="30" y="339" font-size="13" text-anchor="middle" font-weight="700" class="accT">4</text><text x="50" y="339" font-size="13" font-weight="600">AsSplitQuery</text><text x="24" y="362" font-size="11.5">Include collection nhân số dòng</text><text x="24" y="378" font-size="11.5">→ tách thành vài query</text></a><line class="ln" x1="123" y1="386" x2="123" y2="398" marker-end="url(#eInk)"/><a href="#detect-n-plus-one" style="text-decoration:none"><rect class="box" x="10" y="400" width="226" height="74" rx="8"/><circle cx="30" cy="422" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="30" cy="422" r="12"/><text x="30" y="427" font-size="13" text-anchor="middle" font-weight="700" class="accT">5</text><text x="50" y="427" font-size="13" font-weight="600">Đếm query trong log</text><text x="24" y="450" font-size="11.5">"Executed DbCommand"</text><text x="24" y="466" font-size="11.5">mỗi request bao nhiêu dòng?</text></a><rect class="boxAcc dash" x="247" y="8" width="226" height="480" rx="10"/><text x="259" y="28" font-size="12.5" font-weight="600" class="muted">Nút Approve · payout 42</text><a href="#change-tracking" style="text-decoration:none"><rect class="boxAcc" x="247" y="48" width="226" height="74" rx="8"/><circle cx="267" cy="70" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="267" cy="70" r="12"/><text x="267" y="75" font-size="13" text-anchor="middle" font-weight="700" class="accT">6</text><text x="287" y="75" font-size="13" font-weight="600" class="accT">Snapshot + DetectChanges</text><text x="261" y="98" font-size="11.5">so object với bản chụp lúc load</text><text x="261" y="114" font-size="11.5">→ UPDATE chỉ cột đã đổi</text></a><line class="ln" x1="360" y1="122" x2="360" y2="134" marker-end="url(#eInk)"/><a href="#tracking-cost" style="text-decoration:none"><rect class="boxOk" x="247" y="136" width="226" height="74" rx="8"/><circle cx="267" cy="158" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="267" cy="158" r="12"/><text x="267" y="163" font-size="13" text-anchor="middle" font-weight="700" class="accT">7</text><text x="287" y="163" font-size="13" font-weight="600" class="okT">AsNoTracking khi chỉ đọc</text><text x="261" y="186" font-size="11.5">không snapshot: bớt RAM, CPU</text><text x="261" y="202" font-size="11.5">đổi lại: SaveChanges không thấy</text></a><line class="ln" x1="360" y1="210" x2="360" y2="222" marker-end="url(#eInk)"/><a href="#no-tracking-trap" style="text-decoration:none"><rect class="boxBad" x="247" y="224" width="226" height="74" rx="8"/><circle cx="267" cy="246" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="267" cy="246" r="12"/><text x="267" y="251" font-size="13" text-anchor="middle" font-weight="700" class="accT">8</text><text x="287" y="251" font-size="13" font-weight="600" class="badT">NoTracking + Update()</text><text x="261" y="274" font-size="11.5">không có snapshot → SET mọi cột</text><text x="261" y="290" font-size="11.5">→ xoá mất Note người khác vừa ghi</text></a><line class="ln" x1="360" y1="298" x2="360" y2="310" marker-end="url(#eInk)"/><a href="#same-key" style="text-decoration:none"><rect class="boxBad" x="247" y="312" width="226" height="74" rx="8"/><circle cx="267" cy="334" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="267" cy="334" r="12"/><text x="267" y="339" font-size="13" text-anchor="middle" font-weight="700" class="accT">9</text><text x="287" y="339" font-size="13" font-weight="600" class="badT">Hai object cùng Id 42</text><text x="261" y="362" font-size="11.5">một context giữ 1 object/khoá</text><text x="261" y="378" font-size="11.5">→ InvalidOperationException</text></a><rect class="box dash" x="484" y="8" width="226" height="480" rx="10"/><text x="496" y="28" font-size="12.5" font-weight="600" class="muted">Hai finance cùng duyệt</text><a href="#rowversion" style="text-decoration:none"><rect class="boxAcc" x="484" y="48" width="226" height="74" rx="8"/><circle cx="504" cy="70" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="504" cy="70" r="12"/><text x="504" y="75" font-size="13" text-anchor="middle" font-weight="700" class="accT">10</text><text x="524" y="75" font-size="13" font-weight="600" class="accT">WHERE RowVersion = gốc</text><text x="498" y="98" font-size="11.5">0 dòng bị UPDATE →</text><text x="498" y="114" font-size="11.5">DbUpdateConcurrencyException</text></a><line class="ln" x1="597" y1="122" x2="597" y2="134" marker-end="url(#eInk)"/><a href="#version-round-trip" style="text-decoration:none"><rect class="boxBad" x="484" y="136" width="226" height="74" rx="8"/><circle cx="504" cy="158" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="504" cy="158" r="12"/><text x="504" y="163" font-size="13" text-anchor="middle" font-weight="700" class="accT">11</text><text x="524" y="163" font-size="13" font-weight="600" class="badT">Version đi qua client</text><text x="498" y="186" font-size="11.5">load lại trong POST = check rỗng;</text><text x="498" y="202" font-size="11.5">ETag → If-Match → OriginalValue</text></a><line class="ln" x1="597" y1="210" x2="597" y2="222" marker-end="url(#eInk)"/><a href="#conditional-update" style="text-decoration:none"><rect class="boxOk" x="484" y="224" width="226" height="74" rx="8"/><circle cx="504" cy="246" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="504" cy="246" r="12"/><text x="504" y="251" font-size="13" text-anchor="middle" font-weight="700" class="accT">12</text><text x="524" y="251" font-size="13" font-weight="600" class="okT">409 / 412, hoặc</text><text x="498" y="274" font-size="11.5">ExecuteUpdate WHERE Status =</text><text x="498" y="290" font-size="11.5">Pending, kiểm số dòng bị đổi</text></a><text x="597" y="342" font-size="11.5" text-anchor="middle" class="muted">Tracking chỉ cứu cột khác nhau.</text><text x="597" y="360" font-size="11.5" text-anchor="middle" class="muted">Hai người sửa cùng một cột</text><text x="597" y="376" font-size="11.5" text-anchor="middle" class="muted">(Status) thì cần cột 3.</text></svg>
 <p class="fig-caption">Ba cột là ba việc trên cùng một màn hình. Đỏ là cái đau, xanh lá là cách chữa. Ôn lại: nhìn từng ô và tự giải thích vì sao; ô nào không nói được thì bấm vào.</p>
 </div>
 
-## 1. Một màn hình, ba cái đau {#problem}
+::: details Câu hỏi thường gặp
+- What are the most common EF Core performance and data bugs?
+- EF Core hay gặp những lỗi nào khi làm backend?
+- How do N+1, change tracking and concurrency relate in EF Core?
+- N+1, change tracking và optimistic concurrency liên quan gì nhau?
+:::
+
+## 1. Ba lỗi EF Core trên một màn hình finance {#problem}
+
+**Một màn hình finance của PayoutHub gặp đủ ba lỗi EF Core hay gặp: N+1 ở trang list, mất dữ liệu ở nút Approve, và duyệt nhầm số tiền khi hai người cùng mở một payout.**
 
 Entity dùng xuyên suốt trang (rút gọn, cấu hình EF đặt ở Infrastructure bằng Fluent API):
 
@@ -52,6 +63,13 @@ Màn hình finance có ba việc, mỗi việc một cái đau:
 
 Ba mục tiếp theo chữa lần lượt từng cái.
 
+::: details Câu hỏi thường gặp
+- Why is my EF Core page slow with many SQL queries?
+- Vì sao dùng AsNoTracking rồi bấm Approve không lưu gì?
+- What is a lost update?
+- Hai người cùng sửa một payout thì chuyện gì xảy ra?
+:::
+
 ## 2. N+1: 50 payout thành 51 query {#n-plus-one}
 
 **Dữ liệu mà query đầu tiên không mang về thì chỉ có hai số phận: có ai đó đi lấy sau, hoặc không ai lấy.** Navigation `p.Affiliate` là loại đó: EF chỉ đụng tới bảng `Affiliates` khi query yêu cầu. Từ câu này suy ra cả mục:
@@ -60,9 +78,16 @@ Ba mục tiếp theo chữa lần lượt từng cái.
 - **Không ai đi lấy** → navigation là `null`, dòng dưới ném `NullReferenceException`. Không có N+1, chỉ có lỗi.
 - **Chữa** luôn là bỏ chữ "sau": bảo query đầu mang về luôn, hoặc lấy hết phần thiếu trong **một** chuyến. Xem [cách chữa](#n-plus-one-fixes).
 
+::: details Câu hỏi thường gặp
+- What is the N+1 query problem?
+- N+1 query là gì?
+- Why does a navigation property end up null in EF Core?
+- Vì sao navigation là null mà không có N+1?
+:::
+
 ### Hai cách gây ra N+1 {#n-plus-one-causes}
 
-Hai "người đi lấy sau" hay gặp:
+**Có hai "người đi lấy sau" hay gặp: lazy-loading proxy chạy query khi đọc navigation, và chính code của bạn `await` query trong vòng lặp.**
 
 **Cách 1: lazy-loading proxy.** Proxy chặn lần đọc `p.Affiliate` và chạy một `SELECT` ngay lúc đó; đọc nằm trong vòng lặp nên mỗi vòng một chuyến. Proxy **không có mặc định** trong EF Core; phải tự bật đủ ba thứ: package `Microsoft.EntityFrameworkCore.Proxies`, `UseLazyLoadingProxies()`, navigation `virtual`. Không bật thì không có ai đi lấy: `null`. (<T>EF6</T> trên .NET Framework bật lazy loading mặc định, nên code cũ hay dính N+1 mà không ai viết query trong vòng lặp.)
 
@@ -108,6 +133,14 @@ Mỗi query riêng lẻ đều nhanh (1–2 ms), nên chạy thử với 5 dòng
 Không bật lazy loading mà `p.Affiliate` lúc có lúc không: đó là **relationship fix-up**. Nếu affiliate đó đã được load trước trong cùng `DbContext`, EF tự gắn nó vào navigation. Code chạy đúng trong test (đã load sẵn) và null trên production. Đừng dựa vào nó; hỏi rõ dữ liệu cần bằng `Include` hoặc `Select`.
 :::
 
+::: details Câu hỏi thường gặp
+- Does EF Core enable lazy loading by default?
+- EF Core có bật lazy loading mặc định không?
+- Why do I see N+1 only in production, not in tests?
+- Relationship fix-up là gì, vì sao lúc chạy được lúc null?
+- Query trong vòng lặp foreach có gây N+1 không?
+:::
+
 ### Chữa: từ 51 query về 1 {#n-plus-one-fixes}
 
 **Bỏ chữ "sau": hoặc nói cho query đầu biết phải mang gì về (`Include`, `Select`, gộp thành một câu SQL có JOIN), hoặc lấy hết phần thiếu trong một chuyến.** Cách thứ hai dùng khi phần thiếu không đi qua navigation (vd gọi sang service khác, hoặc bảng không có quan hệ khai báo):
@@ -118,6 +151,8 @@ var names = await db.Affiliates
     .Where(a => ids.Contains(a.Id))                     // 1 chuyến: WHERE Id IN (...)
     .ToDictionaryAsync(a => a.Id, a => a.Name, ct);     // rồi tra trong RAM: names[p.AffiliateId]
 ```
+
+Hình dưới xếp các cách chữa thành nấc: lazy loading hoặc query trong vòng lặp là 51 query; `Include` còn 1 query JOIN nhưng lấy mọi cột và track mọi object; `Select` sang DTO còn 1 query, chỉ cột cần, không track. Nhánh riêng: `Include` hai collection thì dùng `AsSplitQuery`.
 
 <div class="fig">
 <svg viewBox="0 0 720 344" role="img" aria-label="Ba nấc chữa N+1: lazy loading 51 query, Include 1 query JOIN, Select sang DTO 1 query 3 cột, nhánh collection dùng AsSplitQuery">
@@ -149,7 +184,16 @@ var names = await db.Affiliates
 <p class="fig-caption">Đọc từ trên xuống: mỗi nấc chữa phần "còn" của nấc trên. Eager loading (Include) nằm ở nấc chữa, không phải ở nấc gây bệnh. Nhánh dưới là trường hợp riêng khi load collection.</p>
 </div>
 
+::: details Câu hỏi thường gặp
+- How do you fix N+1 in EF Core?
+- Chữa N+1 trong EF Core thế nào?
+- How do you load related data in one round-trip without a navigation?
+- Lấy dữ liệu liên quan trong một chuyến bằng WHERE IN thế nào?
+:::
+
 ### Include: eager loading là thuốc, không phải bệnh {#include}
+
+**`Include` là eager loading: nó JOIN dữ liệu liên quan ngay trong query đầu, nên là cách chữa N+1 chứ không phải nguyên nhân.**
 
 **Eager loading** nghĩa là "load trước, ngay trong query chính": `Include` thêm JOIN vào câu SQL đầu tiên, nên khi vòng lặp đọc `p.Affiliate` thì dữ liệu đã nằm sẵn trong RAM, không còn gì để query thêm. Ngược với lazy loading ("load lúc cần, từng cái một"), chính là thứ gây N+1.
 
@@ -173,7 +217,17 @@ ORDER BY p.CreatedAt;
 
 Phần "còn" của nấc này: `Include` lấy **cả entity**, mọi cột của cả hai bảng, kể cả `Note` dài và `BankAccount` mà trang list không hiện; và mọi object đều bị [change tracking](#change-tracking) giữ snapshot. Hợp lý khi bạn load để **sửa** (trang chi tiết, nút Approve); thừa khi chỉ để **hiển thị**.
 
+::: details Câu hỏi thường gặp
+- Does eager loading cause N+1?
+- Eager loading có gây N+1 không?
+- What does Include do in EF Core?
+- Include khác lazy loading thế nào?
+- Khi nào nên dùng Include?
+:::
+
 ### Select sang DTO: tốt nhất cho trang list {#projection}
+
+**Trang chỉ hiển thị thì `Select` sang DTO: một query, chỉ các cột được nhắc tới, và EF không track kết quả.**
 
 **Projection**: `Select` sang một class chỉ chứa thứ màn hình cần. EF đọc biểu thức `Select`, thấy `p.Affiliate.Name` thì tự thêm JOIN, và chỉ đưa vào `SELECT` những cột được nhắc tới. Không cần `Include`: `Include` chỉ có nghĩa khi trả về entity, có `Select` thì EF bỏ qua nó.
 
@@ -198,6 +252,13 @@ ORDER BY p.CreatedAt;
 
 Vì `PayoutRow` không phải entity nên EF **không track** nó: không snapshot, không cần `AsNoTracking`. Ít cột còn mở đường cho SQL Server trả lời bằng index mà không phải quay lại bảng, xem [INCLUDE và covering index](/data/sql-performance#covering).
 
+::: details Câu hỏi thường gặp
+- What is projection in EF Core?
+- Select sang DTO có cần AsNoTracking không?
+- Include rồi Select thì Include có tác dụng không?
+- Why is projection better for read-only lists?
+:::
+
 ### Include collection: AsSplitQuery {#split-query}
 
 **JOIN trả về một bảng phẳng: mỗi dòng con lặp lại toàn bộ cột của dòng cha.** Với navigation một-một (`p.Affiliate`) thì không sao. Với collection thì số dòng nhân lên: trang chi tiết affiliate `Include(a => a.Payouts)` (50 payout) thì cột affiliate bị lặp 50 lần; thêm `.Include(a => a.Conversions)` (200 conversion) ngang hàng thì SQL trả **50 × 200 = 10.000 dòng** cho một affiliate. Đó là <T>cartesian explosion</T>.
@@ -211,6 +272,13 @@ var affiliate = await db.Affiliates
 ```
 
 `AsSplitQuery` tách mỗi collection thành một query riêng, tổng 1 + 50 + 200 dòng. Đổi lại: nhiều round-trip hơn, và các query chạy ở những thời điểm khác nhau nên **không cùng một snapshot dữ liệu** nếu không bọc transaction. Khi một query `Include` từ hai collection trở lên mà không chọn chế độ, EF Core ghi một warning vào log gợi ý chuyện này. Muốn đổi mặc định cho cả context: `UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)` trong `UseSqlServer(...)`.
+
+::: details Câu hỏi thường gặp
+- What is cartesian explosion in EF Core?
+- AsSplitQuery dùng khi nào?
+- Include nhiều collection có vấn đề gì?
+- What are the downsides of split queries?
+:::
 
 ### Phát hiện: đếm query trong log {#detect-n-plus-one}
 
@@ -232,6 +300,13 @@ info: Microsoft.EntityFrameworkCore.Database.Command[20101]
 ```
 
 Thấy cùng một câu SQL lặp lại 50 lần chỉ khác tham số là N+1. Trong integration test có thể khoá lại bằng một `DbCommandInterceptor` đếm số lệnh và assert "trang list ≤ 2 query".
+
+::: details Câu hỏi thường gặp
+- How do you detect N+1 queries in EF Core?
+- Làm sao biết một request chạy bao nhiêu query?
+- How do you log SQL generated by EF Core?
+- Test được số query của một trang không?
+:::
 
 ## 3. Change tracking: EF biết cột nào đã đổi bằng cách nào {#change-tracking}
 
@@ -288,7 +363,17 @@ Thấy cùng một câu SQL lặp lại 50 lần chỉ khác tham số là N+1. 
 4. **`SaveChanges` gọi `DetectChanges`**: so từng property của từng entity đang được track với snapshot. `Status` khác, nên property đó thành Modified và entity thành `Modified`.
 5. **Sinh SQL**: `UPDATE Payouts SET Status = @p0 WHERE Id = @p1`. `Note`, `Amount` không có mặt vì không đổi. Xong thì snapshot được cập nhật theo giá trị mới.
 
+::: details Câu hỏi thường gặp
+- How does EF Core change tracking work?
+- Change tracking của EF Core hoạt động thế nào?
+- How does EF know which columns changed?
+- Identity map là gì?
+- DetectChanges làm gì khi SaveChanges?
+:::
+
 ### Tự viết một change tracker mini {#mini-tracker}
+
+**Một change tracker mini chỉ cần một dictionary giữ object kèm snapshot, và một hàm so từng property với snapshot để sinh `UPDATE` cho cột khác.**
 
 Bỏ hết tối ưu đi thì cơ chế chỉ còn chừng này:
 
@@ -321,6 +406,12 @@ public sealed class MiniTracker
 
 Đọc code là thấy luôn hai hệ quả của mục tiếp theo: `_entries` lớn theo **số entity được track** (RAM), và `BuildUpdates` duyệt **mọi property của mọi entity** mỗi lần save (CPU). Entity không nằm trong `_entries` thì không bao giờ được ghi.
 
+::: details Câu hỏi thường gặp
+- Can you implement a simple change tracker?
+- Tự viết change tracker mini thế nào?
+- Why does tracking cost memory and CPU?
+:::
+
 ### Cái giá: snapshot và DetectChanges {#tracking-cost}
 
 **Tracking tốn RAM cho snapshot và CPU cho `DetectChanges`, cả hai tăng theo số entity đang được track.** Trang list 50 dòng thì không đáng kể; job đọc 100.000 conversion để tổng hợp thì gấp đôi bộ nhớ và mỗi `SaveChanges` phải duyệt cả 100.000. Vì vậy query **chỉ để đọc** thì tắt tracking:
@@ -337,9 +428,16 @@ var payouts = await db.Payouts
 - **`Select` sang DTO**: không track sẵn, vì DTO không phải entity. Đây là lý do [projection](#projection) thường là lựa chọn mặc định cho đọc.
 - Cả context mặc định không track: `UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking)`, rồi chỗ nào cần sửa thì gọi `AsTracking()`.
 
+::: details Câu hỏi thường gặp
+- When should you use AsNoTracking?
+- AsNoTracking khác AsNoTrackingWithIdentityResolution thế nào?
+- What is the cost of change tracking?
+- Tắt tracking cho cả DbContext thế nào?
+:::
+
 ### Bẫy: đọc AsNoTracking rồi sửa {#no-tracking-trap}
 
-Cùng nguyên lý, đặt sai chỗ: **entity không có trong ChangeTracker thì `SaveChanges` không biết nó tồn tại.**
+**Entity không có trong ChangeTracker thì `SaveChanges` không biết nó tồn tại.** Cùng nguyên lý tracking, đặt sai chỗ.
 
 **Bước 1: lưu không được, và không báo lỗi.**
 
@@ -409,6 +507,14 @@ Kết luận thực hành: **load để sửa thì load có tracking, rồi gọ
 
 Tracking chỉ cứu khi hai người sửa **hai cột khác nhau**. Nếu cả hai cùng sửa `Status` (A duyệt, B từ chối cùng lúc), hoặc A quyết định dựa trên `Amount` cũ, thì vẫn mất dữ liệu: đó là việc của [optimistic concurrency](#concurrency).
 
+::: details Câu hỏi thường gặp
+- Why does SaveChanges return 0 after AsNoTracking?
+- Đọc AsNoTracking rồi sửa thì sao?
+- Why does db.Update() overwrite other users' changes?
+- Vì sao Update() ghi đè mọi cột?
+- When should you use Update() in EF Core?
+:::
+
 ### Hai object cùng khoá: InvalidOperationException {#same-key}
 
 **Một `DbContext` chỉ giữ tối đa một object cho mỗi khoá** (identity map ở bước 2 của [hình trên](#change-tracking)). Gắn object thứ hai cùng khoá vào thì EF không biết bản nào là thật, nên từ chối:
@@ -423,13 +529,28 @@ db.Update(stale);
 
 Hay gặp khi một request vừa load entity để kiểm tra, vừa nhận một object cùng Id từ body rồi `Update`/`Attach` nó. Sửa: chỉ giữ một object, chép giá trị cần đổi vào object đang được track (gọi method nghiệp vụ), không gắn object thứ hai. Cũng là lý do `DbContext` sống lâu (singleton, hoặc dùng lại qua nhiều job) hay nổ lỗi này: context tích luỹ object qua thời gian. Mỗi request một context, xem [Lifetime](/aspnet-core/dependency-injection#lifetime-cache).
 
+::: details Câu hỏi thường gặp
+- Why does EF Core throw 'another instance with the same key is already being tracked'?
+- Lỗi InvalidOperationException cùng khoá đang được track là gì?
+- Vì sao DbContext sống lâu hay gặp lỗi này?
+:::
+
 ## 4. Optimistic concurrency: hai người cùng duyệt {#concurrency}
 
 **Câu `UPDATE` phải tự chứng minh dòng vẫn là thứ người dùng đã thấy: version người dùng đã thấy nằm trong `WHERE`.** Có người sửa trước thì không dòng nào khớp, 0 dòng bị đổi; EF mong 1 mà nhận 0 nên biết có xung đột và ném `DbUpdateConcurrencyException` (Update + Concurrency: tên kể đúng chuyện). Không khoá gì lúc đọc, chỉ kiểm lúc ghi, nên gọi là "optimistic": giả định xung đột hiếm.
 
 Không có nó thì người ghi sau thắng (last write wins): A duyệt, B từ chối cùng lúc, kết quả là của ai `SaveChanges` sau, người kia không biết. Đó là <T>lost update</T>.
 
+::: details Câu hỏi thường gặp
+- What is optimistic concurrency?
+- Optimistic concurrency là gì?
+- How do you prevent lost updates?
+- Chặn lost update khi hai người cùng sửa thế nào?
+:::
+
 ### Cơ chế: version nằm trong WHERE {#rowversion}
+
+**EF đưa version gốc vào `WHERE` của mọi `UPDATE`, nên người ghi sau khớp 0 dòng và nhận `DbUpdateConcurrencyException`.**
 
 Trên SQL Server, cột <T>rowversion</T> do DB tự tăng mỗi lần dòng bị `UPDATE`, bất kể cột nào đổi. Khai báo trong cấu hình EF:
 
@@ -458,6 +579,8 @@ OUTPUT INSERTED.RowVersion            -- lấy version mới về object
 WHERE Id = @p1 AND RowVersion = @p2;  -- @p2 = version GỐC trong snapshot
 ```
 
+Ví dụ trong hình: A và B cùng đọc `RowVersion = 0x07D1`; B ghi trước, khớp 1 dòng và DB tăng version thành `0x07D2`; A ghi sau vẫn mang `0x07D1` nên khớp 0 dòng và EF ném `DbUpdateConcurrencyException`.
+
 <div class="fig">
 <svg viewBox="0 0 720 230" role="img" aria-label="B và A cùng đọc version 07D1. B ghi trước: khớp 1 dòng, version thành 07D2. A ghi sau với 07D1: 0 dòng, DbUpdateConcurrencyException">
 <rect class="box" x="20" y="14" width="200" height="56" rx="8"/>
@@ -479,6 +602,13 @@ WHERE Id = @p1 AND RowVersion = @p2;  -- @p2 = version GỐC trong snapshot
 </div>
 
 Vì version đổi khi **bất kỳ cột nào** đổi, nên A bị chặn kể cả khi B chỉ sửa `Note`. Đó thường là điều finance muốn ("duyệt đúng cái tôi đã xem"). Nếu quá chặt, đánh dấu riêng vài cột bằng `[ConcurrencyCheck]` / `.IsConcurrencyToken()` (vd `Amount`, `Status`): EF đưa giá trị gốc của chính các cột đó vào `WHERE`.
+
+::: details Câu hỏi thường gặp
+- How does rowversion work in EF Core?
+- RowVersion trong EF Core hoạt động thế nào?
+- How do you configure a concurrency token on PostgreSQL?
+- IsConcurrencyToken khác IsRowVersion thế nào?
+:::
 
 ### Bẫy lớn nhất trong Web API: version phải đi qua client {#version-round-trip}
 
@@ -573,9 +703,27 @@ public class PayoutsController(PayoutDbContext db) : ControllerBase
 
 Dòng quan trọng là `OriginalValue = ...`: EF lấy giá trị gốc từ snapshot để đặt vào `WHERE`, nên ghi đè giá trị gốc chính là "đổi version mà `WHERE` sẽ so". Gán vào `payout.RowVersion` (giá trị hiện tại) thì không có tác dụng, vì `WHERE` không dùng giá trị hiện tại.
 
+::: details Câu hỏi thường gặp
+- Why doesn't the concurrency check work in my Web API?
+- Vì sao có RowVersion mà check concurrency không bao giờ nổ?
+- How do you pass the version through the client with ETag and If-Match?
+- Gán version của client vào OriginalValue thế nào?
+:::
+
+### Trả status code nào khi gặp DbUpdateConcurrencyException {#concurrency-status-code}
+
+**Xung đột concurrency trả 4xx (409, hoặc 412 khi version đi bằng `If-Match`), không trả 5xx, và không tự động thử lại với version mới.**
+
 **Status code suy ra từ câu "ai phải làm gì tiếp":** server không hỏng gì, nó vừa làm đúng việc phát hiện dữ liệu người dùng thấy đã cũ. Bước tiếp theo là của người dùng: **tải lại payout, xem bản mới, quyết định lại**. Việc của client nên là 4xx (409, hoặc 412 khi version đi bằng `If-Match`); 5xx (500, 503) nói "server có lỗi, thử lại sau", sai cả người lẫn việc, xem [409 và 412](/aspnet-core/rest-api#conflict).
 
 Cũng vì vậy không tự động thử lại với version mới: version vừa đọc lại luôn khớp, nên thử lại chính là bỏ qua check. Exception có `ex.Entries` để đọc giá trị hiện tại trong DB nếu muốn trả kèm bản mới trong body.
+
+::: details Câu hỏi thường gặp
+- What status code should a concurrency conflict return?
+- Xung đột concurrency nên trả 409 hay 412?
+- Should you retry automatically after DbUpdateConcurrencyException?
+- Vì sao không trả 500 khi gặp xung đột?
+:::
 
 ### Chuyển trạng thái đơn giản: ExecuteUpdate có điều kiện {#conditional-update}
 
@@ -595,9 +743,23 @@ return rows == 1 ? NoContent() : Conflict();   // 0 dòng: không tồn tại, h
 - Nó chặn được **duyệt trùng**, nhưng không chặn được **"duyệt số tiền tôi chưa thấy"**: B đổi `Amount` thì `Status` vẫn là `Pending`. Muốn chặn cả cái đó thì thêm `&& p.RowVersion == clientVersion` vào `Where`, tức là quay lại version.
 - Object nào đang được track trong context không biết về thay đổi này.
 
+::: details Câu hỏi thường gặp
+- How do you approve a payout atomically without a version?
+- ExecuteUpdate có điều kiện chặn được gì?
+- What are the downsides of ExecuteUpdate?
+- Duyệt trùng có chặn bằng WHERE Status = Pending được không?
+:::
+
 ### Pessimistic locking: ít khi cần {#pessimistic}
 
 **Pessimistic locking khoá dòng ngay lúc đọc, người khác phải chờ tới khi transaction kết thúc.** SQL Server: `SELECT ... WITH (UPDLOCK, ROWLOCK)` trong một transaction (viết bằng `FromSql`); PostgreSQL: `SELECT ... FOR UPDATE`. Vì khoá chỉ sống trong một transaction, nó **không trải qua được hai HTTP request** (lúc A đang nhìn màn hình thì không có transaction nào mở), và giữ khoá lâu thì sinh blocking, deadlock. Dùng khi xung đột thường xuyên và làm lại rất đắt, vd nhiều worker cùng nhận việc từ một bảng hàng đợi (`READPAST` / `FOR UPDATE SKIP LOCKED`). Với màn hình duyệt payout, optimistic là đủ.
+
+::: details Câu hỏi thường gặp
+- Optimistic vs pessimistic locking?
+- Khi nào cần pessimistic locking?
+- Why can't a database lock span two HTTP requests?
+- SELECT FOR UPDATE SKIP LOCKED dùng khi nào?
+:::
 
 ## 5. Entity giàu hành vi với EF Core {#rich-entity}
 
@@ -695,7 +857,16 @@ Ba điểm suy ra từ cơ chế trên:
 
 Khi nào không cần: màn hình CRUD thuần, không có luật nào ngoài "không được trống" thì entity setter public cộng validation ở request vẫn ổn; thêm method chỉ là nghi lễ. Luật bắt đầu có trạng thái (chỉ Pending mới được duyệt) là lúc nên chuyển. Khái niệm này ở mức một nhóm entity là [aggregate](/architecture/ddd#aggregate).
 
-## 6. Biến thể và trade-off {#trade-offs}
+::: details Câu hỏi thường gặp
+- Can EF Core entities have private setters?
+- Entity EF Core có cần setter public không?
+- How do you map value objects in EF Core?
+- Có nên map DTO thẳng vào entity không?
+:::
+
+## 6. Trade-off khi dùng EF Core: loading, tracking, concurrency {#trade-offs}
+
+**Mỗi lựa chọn EF Core trên trang có giá suy ra từ cơ chế của nó: `Include` lấy cả entity và track, lazy loading chạy query ở chỗ không thấy, `AsNoTracking` bỏ snapshot, rowversion chặn khi bất kỳ cột nào đổi.**
 
 - **Vì `Include` lấy cả entity và track nó**, dùng `Include` khi load để sửa; trang chỉ hiển thị thì `Select` sang DTO.
 - **Vì lazy loading chạy query ở chỗ không nhìn thấy** (một dòng đọc property), không bật nó trong web API. Trong app desktop nhỏ, ít dữ liệu, nó tiện và chấp nhận được.
@@ -704,7 +875,14 @@ Khi nào không cần: màn hình CRUD thuần, không có luật nào ngoài "k
 - **Vì rowversion tăng khi bất kỳ cột nào đổi**, nó chặt hơn mức nhiều màn hình cần; khi đó dùng `IsConcurrencyToken()` trên các cột quan trọng. Bảng chỉ insert (log, audit) hoặc chỉ một writer (một job duy nhất) thì không cần concurrency token.
 - **Vì DB kiểm điều kiện trong một câu `UPDATE` là nguyên tử**, chuyển trạng thái đơn giản có thể dùng `ExecuteUpdate` có điều kiện thay cho version; cần chặn "quyết định trên dữ liệu cũ" thì vẫn cần version đi qua client.
 
-## Câu hỏi phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- When should you use Include versus projection?
+- Khi nào không cần concurrency token?
+- Có nên bật lazy loading trong web API không?
+- What are the trade-offs of AsSplitQuery?
+:::
+
+## Câu hỏi phỏng vấn về EF Core {#interview}
 
 ### Trang list có 50 dòng mà chạy 51 query. Vì sao, sửa thế nào? <Badge type="warning" text="gần như chắc chắn bị hỏi" /> {#n-plus-one-51-queries}
 
@@ -728,6 +906,13 @@ Ngược lại. N+1 là "lấy sau, từng cái"; eager loading (`Include`) là 
 **"Include nhiều collection có vấn đề gì?"**
 
 JOIN nhân số dòng (cartesian explosion): 50 payout × 200 conversion = 10.000 dòng cho một affiliate. Dùng `AsSplitQuery`, chấp nhận nhiều round-trip và không cùng snapshot dữ liệu. Xem [AsSplitQuery](#split-query).
+:::
+
+::: details Câu hỏi thường gặp
+- Explain the N+1 problem and how to fix it in EF Core.
+- Trang list 50 dòng chạy 51 query, vì sao?
+- How would you find and fix N+1 queries?
+- Giải thích N+1 và cách chữa.
 :::
 
 ### Tracking và AsNoTracking khác nhau thế nào? Dùng sai chỗ thì hỏng gì? {#tracking-vs-no-tracking}
@@ -758,6 +943,13 @@ Không track, nhưng các dòng cùng khoá trong kết quả dùng chung một 
 Chỉ khi họ sửa **cột khác nhau**. Cùng một cột thì người ghi sau vẫn thắng; cần [optimistic concurrency](#concurrency).
 :::
 
+::: details Câu hỏi thường gặp
+- What is the difference between tracking and no-tracking queries?
+- Tracking và AsNoTracking khác nhau thế nào?
+- What goes wrong if you use AsNoTracking for updates?
+- Dùng AsNoTracking sai chỗ thì hỏng gì?
+:::
+
 ### Hai user cùng sửa một payout qua API. Chặn lost update thế nào? <Badge type="warning" text="câu senior" /> {#lost-update-api}
 
 ::: tip Trả lời nhanh
@@ -786,6 +978,13 @@ Không có tác dụng: `WHERE` dùng **giá trị gốc** trong snapshot. Phả
 Không. 5xx nói "server hỏng, thử lại sau": client retry y nguyên và hỏng y nguyên, alert 5xx bắn nhầm. Ai phải làm tiếp? Người dùng, nên 4xx. Xem [409 và 412](/aspnet-core/rest-api#conflict).
 :::
 
+::: details Câu hỏi thường gặp
+- How do you handle concurrent updates in a Web API with EF Core?
+- Hai user cùng sửa một bản ghi qua API, chặn lost update thế nào?
+- How do ETag and If-Match work with optimistic concurrency?
+- Is a transaction enough to prevent lost updates?
+:::
+
 ### Dùng EF Core thì entity có giữ được encapsulation không, hay phải là POCO setter public? {#ef-core-encapsulation}
 
 ::: tip Trả lời nhanh
@@ -802,9 +1001,20 @@ EF Core doesn't need public setters. It can bind constructor parameters, and it 
 Làm vậy là đi vòng qua method, luật lại rải ra ngoài. Request vào thì load entity rồi gọi method; chỉ map entity ra DTO khi đọc.
 :::
 
-## Hỏi đáp
+::: details Câu hỏi thường gặp
+- Can EF Core entities keep encapsulation?
+- Entity EF Core có giữ được encapsulation không?
+- Do EF Core entities need public setters?
+- Có dùng AutoMapper map request vào entity được không?
+:::
+
+## Hỏi đáp: transaction và EF Core {#qa}
+
+**Mục này đào sâu một câu hay bị hỏi kèm concurrency: transaction có thay được optimistic concurrency không, và `SaveChanges` có transaction không.**
 
 ### Transaction và concurrency {#transaction-vs-concurrency}
+
+**Transaction không tự chặn lost update, và transaction của `SaveChanges` không bao gồm câu `SELECT` lúc load, nên vẫn cần concurrency check.**
 
 ::: details "Sao không dùng transaction cho xong?"
 Transaction đảm bảo **nhóm câu lệnh** cùng thành công hoặc cùng huỷ; nó không tự chặn lost update. Ở READ COMMITTED (mặc định của SQL Server), khoá đọc nhả ngay sau khi đọc xong, nên A và B cùng đọc `Pending`, cùng `UPDATE`; B chờ khoá ghi của A rồi ghi đè. Nâng lên REPEATABLE READ thì cả hai giữ khoá đọc rồi cùng xin khoá ghi: deadlock, một bên bị huỷ. Có "chặn" nhưng bằng lỗi deadlock và blocking. Lý do lớn hơn: khoảng thời gian cần bảo vệ là lúc người dùng nhìn màn hình, trải qua hai HTTP request, và không transaction nào nên mở lâu như vậy. Version đi qua client giải quyết đúng khoảng đó mà không giữ khoá.
@@ -814,28 +1024,49 @@ Transaction đảm bảo **nhóm câu lệnh** cùng thành công hoặc cùng h
 Có: mỗi lần `SaveChanges` gói mọi `INSERT/UPDATE/DELETE` của lần đó trong một transaction (nếu chưa có transaction bên ngoài). Đó là lý do một request dùng chung một `DbContext` scoped thì `SaveChanges` một lần là ghi hết hoặc không ghi gì. Nhưng nó không bao gồm câu `SELECT` lúc load, nên không thay được concurrency check.
 :::
 
-## Tự kiểm tra {#self-check}
-
-::: details 1. Không bật lazy loading, không có Include, đọc p.Affiliate.Name trong vòng lặp. Chuyện gì xảy ra?
-`p.Affiliate` là `null`, ném `NullReferenceException`, không có N+1. Trừ khi affiliate đó đã được load trước trong cùng context: relationship fix-up gắn nó vào, nên có dòng chạy được có dòng không.
+::: details Câu hỏi thường gặp
+- Does a transaction prevent lost updates?
+- Sao không dùng transaction cho xong?
+- Does SaveChanges use a transaction?
+- SaveChanges của EF có transaction không?
 :::
 
-::: details 2. Vì sao Select sang DTO không cần AsNoTracking?
-Change tracker chỉ track entity. DTO không phải entity, nên không có gì để chụp snapshot.
-:::
+## Tự kiểm tra: EF Core query, tracking, concurrency {#self-check}
 
-::: details 3. Load AsNoTracking, gọi Approve(), SaveChanges. DB đổi gì? Có lỗi không?
-Không đổi gì, không lỗi, `SaveChanges` trả 0: entity không có trong ChangeTracker nên `DetectChanges` không thấy nó.
-:::
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
-::: details 4. Vì sao db.Update(payout) lại ghi đè Note của người khác, còn load có tracking thì không?
-`Update` không có snapshot để so, nên đánh dấu mọi cột Modified và `UPDATE` ghi lại cả `Note` cũ trong object. Load có tracking thì snapshot chứa `Note` mới nhất, `DetectChanges` chỉ thấy `Status` khác, `UPDATE` chỉ có `SET Status`.
-:::
+1. Không bật lazy loading, không có Include, đọc p.Affiliate.Name trong vòng lặp. Chuyện gì xảy ra?
 
-::: details 5. Đã có RowVersion, request approve load lại payout rồi SaveChanges. Vì sao check vô dụng?
-Request mới có DbContext mới, snapshot chứa version **mới nhất** vừa load, nên `WHERE RowVersion = @mới` luôn khớp. Phải lấy version client đã thấy (If-Match hoặc DTO) và gán vào `OriginalValue`.
-:::
+   ::: details Đáp án
+   `p.Affiliate` là `null`, ném `NullReferenceException`, không có N+1. Trừ khi affiliate đó đã được load trước trong cùng context: relationship fix-up gắn nó vào, nên có dòng chạy được có dòng không. Xem [Hai cách gây ra N+1](#n-plus-one-causes).
+   :::
 
-::: details 6. ExecuteUpdate WHERE Status = Pending chặn được gì, không chặn được gì?
-Chặn duyệt trùng (chỉ một request khớp `Pending`). Không chặn "duyệt số tiền đã bị người khác sửa", vì `Status` vẫn là `Pending`; cần thêm version vào điều kiện.
-:::
+2. Vì sao Select sang DTO không cần AsNoTracking?
+
+   ::: details Đáp án
+   Change tracker chỉ track entity. DTO không phải entity, nên không có gì để chụp snapshot. Xem [Select sang DTO](#projection).
+   :::
+
+3. Load AsNoTracking, gọi Approve(), SaveChanges. DB đổi gì? Có lỗi không?
+
+   ::: details Đáp án
+   Không đổi gì, không lỗi, `SaveChanges` trả 0: entity không có trong ChangeTracker nên `DetectChanges` không thấy nó. Xem [Bẫy: đọc AsNoTracking rồi sửa](#no-tracking-trap).
+   :::
+
+4. Vì sao db.Update(payout) lại ghi đè Note của người khác, còn load có tracking thì không?
+
+   ::: details Đáp án
+   `Update` không có snapshot để so, nên đánh dấu mọi cột Modified và `UPDATE` ghi lại cả `Note` cũ trong object. Load có tracking thì snapshot chứa `Note` mới nhất, `DetectChanges` chỉ thấy `Status` khác, `UPDATE` chỉ có `SET Status`. Xem [Bẫy: đọc AsNoTracking rồi sửa](#no-tracking-trap).
+   :::
+
+5. Đã có RowVersion, request approve load lại payout rồi SaveChanges. Vì sao check vô dụng?
+
+   ::: details Đáp án
+   Request mới có DbContext mới, snapshot chứa version **mới nhất** vừa load, nên `WHERE RowVersion = @mới` luôn khớp. Phải lấy version client đã thấy (If-Match hoặc DTO) và gán vào `OriginalValue`. Xem [Version phải đi qua client](#version-round-trip).
+   :::
+
+6. ExecuteUpdate WHERE Status = Pending chặn được gì, không chặn được gì?
+
+   ::: details Đáp án
+   Chặn duyệt trùng (chỉ một request khớp `Pending`). Không chặn "duyệt số tiền đã bị người khác sửa", vì `Status` vẫn là `Pending`; cần thêm version vào điều kiện. Xem [ExecuteUpdate có điều kiện](#conditional-update).
+   :::

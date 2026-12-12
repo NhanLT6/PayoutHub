@@ -8,7 +8,9 @@ Message broker (Azure Service Bus, RabbitMQ) là hộp thư nằm giữa các se
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="msInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="msOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="msBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker><marker id="msAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: đường đi của một message OrderPlaced {#topic-map}
+
+**Một message `OrderPlaced` đi qua bảy chặng: Order ghi đơn cùng một dòng outbox trong một transaction, worker publish vào topic, topic chép một bản vào mỗi subscription, consumer nhận thì message chỉ bị khoá, consumer ghi việc nghiệp vụ cùng `ProcessedMessages` trong một transaction, gọi `Complete()` thì message mới bị xoá; lỗi thì message quay lại subscription, quá 10 lần thì sang dead-letter queue.** Các câu cần tự hỏi: vì sao nhận chỉ khoá mà chưa xoá, chết ngay trước `Complete()` thì sao, và vì sao outbox phải chung transaction với đơn hàng.
 
 <div class="fig">
 <svg viewBox="0 0 800 610" role="img" aria-label="Bản đồ chủ đề messaging: Order service ghi Order và Outbox chung một transaction, worker publish OrderPlaced vào topic order-placed trong message broker; topic chép một bản vào mỗi subscription; Inventory consumer nhận message bị khoá, ghi Reservation và ProcessedMessages chung transaction, gọi Complete thì message bị xoá; lỗi thì message quay lại subscription, DeliveryCount tăng, quá 10 lần thì sang dead-letter queue trong broker">
@@ -36,7 +38,16 @@ Message broker (Azure Service Bus, RabbitMQ) là hộp thư nằm giữa các se
 
 Các chủ đề khác ở mục riêng: [saga và compensation](#saga), [choreography hay orchestration](#choreography-vs-orchestration), [Kafka hay RabbitMQ, thư viện .NET, chạy Service Bus ở local](/architecture/tooling).
 
-## 1. Vấn đề: đọc là mất việc {#problem}
+::: details Câu hỏi thường gặp
+- How does a message flow from producer to consumer in a broker?
+- Message đi từ Order tới consumer qua những bước nào?
+- What delivery guarantee does Azure Service Bus give?
+- Vì sao consumer phải idempotent khi dùng message broker?
+:::
+
+## 1. Vấn đề của receive thường: đọc là mất việc {#problem}
+
+**Vì `Receive()` không có transaction lấy message ra khỏi queue trước khi xử lý, nên mọi thất bại sau dòng đó đều làm mất việc.**
 
 Worker gửi email xác nhận đơn hàng, viết theo kiểu quen thuộc với MSMQ:
 
@@ -56,7 +67,7 @@ while (!stopping)
 }
 ```
 
-**Vì `Receive()` không có transaction lấy message ra khỏi queue trước khi xử lý, nên mọi thất bại sau dòng đó đều làm mất việc.** Hai kiểu mất:
+Hai kiểu mất:
 
 - **Exception** (SMTP sập 2 phút): message đã biến mất, chỉ còn email lỗi. Người trực phải tra đơn nào, gửi lại tay.
 - **Process chết** (deploy, restart máy, out of memory) giữa `Receive` và `SendConfirmation`: không có cả email lỗi. Khách không nhận được gì và không ai biết.
@@ -65,7 +76,14 @@ MSMQ có transactional queue: receive trong một `MessageQueueTransaction`, l�
 
 Một hệ thống thật gặp đúng lỗi này (MSMQ express + receive rồi mới xử lý) và cách gia cố từng bước khi chưa đổi được broker: [Hàng đợi không bền](/architecture/legacy-system#queue).
 
-## 2. Một luật: chỉ xoá khi consumer nói Complete {#peek-lock}
+::: details Câu hỏi thường gặp
+- Why can a plain queue receive lose messages?
+- Vì sao receive thường của MSMQ làm mất message?
+- What happens if the process crashes after receiving a message?
+- Process chết giữa lúc nhận và xử lý message thì sao?
+:::
+
+## 2. PeekLock: chỉ xoá message khi consumer nói Complete {#peek-lock}
 
 **Ở chế độ PeekLock, Service Bus giao message cho consumer nhưng chỉ khoá nó, không xoá; message chỉ bị xoá khi consumer gọi `Complete`.** PeekLock là receive mode mặc định của SDK .NET (`Azure.Messaging.ServiceBus`). Chế độ còn lại, `ReceiveAndDelete`, xoá ngay khi giao, tức là giống receive thường của MSMQ.
 
@@ -103,7 +121,15 @@ await processor.StartProcessingAsync();
 
 Hai chi tiết dễ hỏi: exception trong handler làm processor **Abandon** ngay (message giao lại liền, không chờ 1 phút); lock chỉ hết hạn khi consumer chết hoặc mất kết nối. Việc chạy lâu hơn lock duration không bị giao lại giữa chừng vì processor tự gia hạn lock, tối đa `MaxAutoLockRenewalDuration` (mặc định 5 phút).
 
-## 3. Hệ quả 1: không mất việc, message hỏng vào dead-letter {#dead-letter}
+::: details Câu hỏi thường gặp
+- What is PeekLock mode in Azure Service Bus?
+- PeekLock khác ReceiveAndDelete thế nào?
+- When is a Service Bus message actually deleted?
+- Handler throw exception thì message quay lại ngay hay chờ hết lock?
+- AutoCompleteMessages là gì?
+:::
+
+## 3. Hệ quả 1 của PeekLock: không mất việc, message hỏng vào dead-letter queue {#dead-letter}
 
 **Vì message chưa bị xoá khi đang xử lý, nên exception hay crash chỉ làm nó quay lại queue; SMTP sập 2 phút thì lần giao sau gửi được, không ai phải làm tay.** Nhưng message hỏng vĩnh viễn (JSON sai, địa chỉ email không hợp lệ) sẽ quay vòng mãi. Gọi nó là **poison message**. Bộ đếm `DeliveryCount` chặn việc đó: quá MaxDeliveryCount, broker chuyển message sang **dead-letter queue** (DLQ), một sub-queue có sẵn của mỗi queue, đường dẫn `order-confirmation/$deadletterqueue`.
 
@@ -115,7 +141,15 @@ DLQ chính là "người vận hành xử lý ngoại lệ" của worker MSMQ c�
 
 Consumer biết chắc thử lại vô ích (validation sai) thì đừng đốt 10 lượt: gọi `DeadLetterMessageAsync(msg, "InvalidEmail", ...)` để chuyển thẳng sang DLQ kèm lý do.
 
-## 4. Hệ quả 2: có thể trùng, at-least-once {#at-least-once}
+::: details Câu hỏi thường gặp
+- What is a dead-letter queue?
+- Dead-letter queue dùng để làm gì?
+- What is a poison message and how is it handled?
+- Message lỗi mãi thì Service Bus xử lý thế nào?
+- Làm sao gửi thẳng một message sang DLQ?
+:::
+
+## 4. Hệ quả 2 của PeekLock: có thể trùng, at-least-once {#at-least-once}
 
 **Vì "làm việc" (ghi DB, gửi email) và "`Complete()`" là hai bước ở hai hệ thống khác nhau, không có transaction chung nên không thể xảy ra cùng lúc; crash giữa hai bước thì broker không biết việc đã xong, message quay lại và việc chạy lần hai.** Không mất việc ([mục 3](#dead-letter)) và có thể trùng là hai mặt của cùng một luật "chỉ xoá khi `Complete`".
 
@@ -141,11 +175,28 @@ sequenceDiagram
 - **Đoán nguyên nhân từ hướng lệch**: số dựng từ event **cao hơn** nguồn thì là **trùng** (giao lại); **thấp hơn** thì là **mất hoặc chưa tới** (message nằm DLQ, consumer đang chậm). Timeout hay request lỗi chỉ làm số thấp đi, không bao giờ làm cao lên.
 - **Không có exactly-once delivery qua mạng**, vì luôn có khoảnh khắc "đã làm xong nhưng chưa kịp báo". Broker chỉ hứa <T>at-least-once</T> (giao ít nhất một lần); thứ làm được là **đúng một lần về kết quả** = at-least-once + [idempotent consumer](#idempotent-consumer). **Duplicate detection** của Service Bus (phải bật lúc tạo queue, lọc theo `MessageId`) chỉ chặn bên gửi **gửi trùng**, không chặn ca ở hình trên, vì đây là cùng một message được **giao lại**.
 
-## 5. Idempotent consumer {#idempotent-consumer}
+::: details Câu hỏi thường gặp
+- What does at-least-once delivery mean?
+- At-least-once delivery nghĩa là gì?
+- Is exactly-once delivery possible?
+- Có exactly-once delivery qua mạng không?
+- Report dựng từ event cao hơn nguồn thì do đâu?
+:::
+
+## 5. Idempotent consumer: xử lý hai lần vẫn như một lần {#idempotent-consumer}
 
 **Vì một message có thể tới hai lần, nên xử lý nó hai lần phải cho cùng kết quả như một lần (<T>idempotent</T>).** Ví dụ ở đây là Inventory nhận `OrderPlaced` và giữ hàng: giữ hai lần là trừ kho hai lần, giống report cộng counter hai lần ở [mục 4](#at-least-once).
 
-### Cách 1: bảng ProcessedMessages, chung transaction với việc nghiệp vụ {#processed-messages}
+::: details Câu hỏi thường gặp
+- What is an idempotent consumer?
+- Idempotent consumer là gì?
+- Why must message consumers be idempotent?
+- Vì sao consumer phải chịu được message tới hai lần?
+:::
+
+### Idempotent consumer cách 1: bảng ProcessedMessages, chung transaction với việc nghiệp vụ {#processed-messages}
+
+**Bảng `ProcessedMessages` chống trùng chỉ đúng khi INSERT `MessageId` nằm chung một transaction với việc nghiệp vụ: hoặc cả hai cùng có, hoặc cả hai cùng không.**
 
 Lưu `MessageId` đã xử lý vào bảng có khoá chính là `MessageId`. Câu hỏi quyết định đúng sai là **lưu id lúc nào so với việc nghiệp vụ**:
 
@@ -173,17 +224,39 @@ Report đếm dư ở [mục 4](#at-least-once) chữa y hệt: INSERT `MessageI
 
 Hai điều kiện để cách này đúng: `MessageId` phải **ổn định** (bên gửi đặt, vd id dòng outbox ở [mục 7](#outbox-table), không để mỗi lần gửi một id mới), và chống trùng dựa vào **khoá chính/UNIQUE**, không đọc trước rồi mới ghi, vì hai instance có thể cùng đọc thấy "chưa có". Lý do chi tiết: [UNIQUE, không check-then-insert](/aspnet-core/rest-api#unique-constraint).
 
-### Cách 2: idempotent tự nhiên theo trạng thái nghiệp vụ {#natural-idempotency}
+::: details Câu hỏi thường gặp
+- How do you deduplicate messages with a processed-messages table?
+- Bảng ProcessedMessages chống trùng thế nào?
+- Should I save the message id before or after the business change?
+- Lưu MessageId trước hay sau khi xử lý nghiệp vụ?
+- Vì sao không check-then-insert mà phải dựa vào khoá chính?
+:::
+
+### Idempotent consumer cách 2: idempotent tự nhiên theo trạng thái nghiệp vụ {#natural-idempotency}
 
 **Nếu chính dữ liệu nghiệp vụ đã cho biết việc đã làm chưa, thì không cần bảng phụ.** `Reservation` có UNIQUE trên `OrderId`: lần giao thứ hai vi phạm UNIQUE, bỏ qua. "Đặt `Status = Shipped`" vốn idempotent; "`Quantity -= 1`" thì không. Chuyển trạng thái có điều kiện (`UPDATE ... WHERE Status = 'Pending'`, kiểm số dòng bị đổi) cũng là một dạng: xem [ExecuteUpdate có điều kiện](/data/ef-core#conditional-update).
 
-### Cách 3: gọi API bên ngoài: gửi idempotency key {#external-idempotency}
+::: details Câu hỏi thường gặp
+- What is natural idempotency?
+- Idempotent tự nhiên theo trạng thái nghiệp vụ là gì?
+- Can a UNIQUE constraint make a consumer idempotent?
+- Vì sao `Status = Shipped` idempotent còn `Quantity -= 1` thì không?
+:::
+
+### Idempotent consumer cách 3: gọi API bên ngoài kèm idempotency key {#external-idempotency}
 
 **Cổng thanh toán và hãng vận chuyển không tham gia transaction DB của bạn được, nên Cách 1 không bọc được lời gọi tới họ.** Payment consumer trừ tiền, cổng thanh toán đã trừ, rồi consumer chết trước khi ghi DB: lần giao sau trừ tiền lần hai. Cách chữa: gửi kèm <T>idempotency key</T> sinh từ dữ liệu ổn định (vd `charge-order-123`), nếu API hỗ trợ. Bên kia gặp lại key thì trả lại kết quả cũ thay vì trừ tiếp; đây chính là [Idempotency-Key](/aspnet-core/rest-api#idempotency-key) nhìn từ phía người gọi.
 
 API không hỗ trợ key thì còn hai cách: hỏi trạng thái trước khi làm ("đơn 123 đã có giao dịch chưa?"), hoặc chấp nhận và đối soát sau. Email cũng thuộc loại này: nhà cung cấp email thường không có key, nên ghi "đã gửi" ngay sau khi gửi và chấp nhận một email trùng hiếm hoi; với email, trùng rẻ hơn mất.
 
-## 6. Queue và topic/subscription {#queue-vs-topic}
+::: details Câu hỏi thường gặp
+- How do you make a consumer idempotent when it calls an external API?
+- Consumer gọi cổng thanh toán thì chống trừ tiền hai lần thế nào?
+- What if the external API does not support an idempotency key?
+- Gửi email trong consumer thì chống trùng ra sao?
+:::
+
+## 6. Queue và topic/subscription: một consumer hay mỗi subscription một bản {#queue-vs-topic}
 
 **Queue giao mỗi message cho đúng một consumer (người đang giữ lock); topic chép mỗi message vào từng subscription, và mỗi subscription là một queue riêng.**
 
@@ -226,7 +299,24 @@ Suy ra từ đó:
 
 Kafka không phải hộp thư mà là một cuộn log, nên các luật trên thay đổi: xem [Kafka hay RabbitMQ](/architecture/tooling#kafka-vs-rabbitmq).
 
-## 7. Outbox: phía gửi cũng có thể mất {#outbox}
+::: details Câu hỏi thường gặp
+- What is the difference between a queue and a topic?
+- Queue và topic khác nhau thế nào?
+- What are competing consumers?
+- Làm sao giữ thứ tự message theo từng đơn?
+- RabbitMQ exchange và binding tương đương gì trong Service Bus?
+:::
+
+## 7. Outbox: phía gửi cũng có thể mất message {#outbox}
+
+**Phía gửi cũng có thể mất message, vì lưu đơn vào DB và publish event là hai hệ thống không chung transaction; outbox chữa bằng cách ghi event thành một dòng trong DB cùng transaction với đơn.**
+
+::: details Câu hỏi thường gặp
+- What is the outbox pattern?
+- Outbox pattern là gì?
+- How can a producer lose a message?
+- Bên gửi có thể mất event như thế nào?
+:::
 
 ### Dual write: DB và broker không chung transaction {#dual-write}
 
@@ -238,6 +328,13 @@ Publish rồi commit:  commit lỗi, rollback → Shipping chuẩn bị giao đ�
 ```
 
 Thứ tự đầu (commit rồi publish) là ca nguy hiểm nhất vì im lặng: đơn đã tạo, khách đã thấy "đặt hàng thành công", nhưng Inventory, Shipping, Notification không bao giờ biết.
+
+::: details Câu hỏi thường gặp
+- What is the dual write problem?
+- Dual write là gì?
+- Should I commit the database first or publish the event first?
+- Commit rồi publish hay publish rồi commit thì an toàn hơn?
+:::
 
 ### Outbox table: biến "publish" thành một dòng trong DB {#outbox-table}
 
@@ -296,6 +393,14 @@ Cái giá là độ trễ: Inventory biết về đơn sau vài giây, không ph
 
 Chiều ngược lại cũng vậy: webhook "thanh toán thành công" từ cổng thanh toán hay feed trạng thái từ hãng vận chuyển cũng tới at-least-once (họ retry khi không nhận được 200). Handler nhận chúng phải idempotent theo id sự kiện của bên kia, đúng như [Cách 1](#processed-messages).
 
+::: details Câu hỏi thường gặp
+- How does an outbox table work?
+- Bảng OutboxMessages và OutboxPublisher hoạt động thế nào?
+- Does the outbox guarantee exactly-once publishing?
+- Vì sao outbox vẫn cần idempotent consumer?
+- Outbox gây ra eventual consistency thế nào?
+:::
+
 ## 8. Saga: quy trình nhiều bước không có transaction chung {#saga}
 
 **Đặt hàng đi qua nhiều hệ thống không chung transaction, nên mỗi bước commit riêng; khi bước sau hỏng hẳn, bước trước đã xảy ra rồi và không rollback được.** Saga là cách tổ chức quy trình đó: chuỗi bước local, mỗi bước có một hành động bù (compensation) nếu cần quay đầu.
@@ -329,7 +434,14 @@ Không DELETE gì: trừ tiền và hoàn tiền đều là sự thật đã x�
 
 Tên gọi lấy từ bài báo "Sagas" (1987) của Hector Garcia-Molina và Kenneth Salem về long-lived transactions: một giao dịch dài chia thành chuỗi giao dịch nhỏ, mỗi cái có giao dịch bù. "Saga" thường hiểu là một câu chuyện dài kể theo từng chương.
 
-### Compensation là hành động mới, không phải xoá {#compensation}
+::: details Câu hỏi thường gặp
+- What is the saga pattern?
+- Saga pattern là gì?
+- Do you need a saga in a monolith?
+- Vì sao saga không rollback được như transaction?
+:::
+
+### Compensation trong saga là hành động mới, không phải xoá {#compensation}
 
 **Vì bước trước đã commit và có thể đã có người thấy (khách nhận SMS trừ tiền, kế toán đã ghi sổ), nên không thể làm như nó chưa xảy ra; chỉ có thể làm thêm một việc ngược chiều.** Từ đó:
 
@@ -339,7 +451,14 @@ Tên gọi lấy từ bài báo "Sagas" (1987) của Hector Garcia-Molina và Ke
 - **Compensation cũng có thể lỗi** (cổng thanh toán đang sập), nên nó phải retry được và idempotent: hoàn tiền với idempotency key `refund-order-123`.
 - **Không phải lúc nào cũng quay đầu.** Có thể đi tiếp (forward recovery): thử hãng vận chuyển khác, hoặc giữ đơn chờ hãng mở lại tuyến. Hoặc đẩy cho người xử lý (hàng chờ duyệt tay). Chọn hướng nào là **quyết định nghiệp vụ** (hoàn tiền tốn phí giao dịch, khách có chịu chờ không), dev đưa ra lựa chọn và chi phí, PO quyết.
 
-### Thứ tự bước: giành cái mới trước, nhả cái cũ sau {#step-order}
+::: details Câu hỏi thường gặp
+- What is a compensating transaction?
+- Compensation khác rollback thế nào?
+- What if a compensation fails?
+- Lúc nào nên đi tiếp thay vì compensation?
+:::
+
+### Thứ tự bước trong saga: giành cái mới trước, nhả cái cũ sau {#step-order}
 
 **Vì mỗi bước commit riêng, nên thứ tự quyết định một lỗi giữa chừng để lại gì: đặt bước có thể hỏng (giành tài nguyên khan hiếm) trước bước khó hoàn tác (nhả, huỷ), để lỗi không bao giờ để khách trắng tay.** Ví dụ: khách đổi áo size M đang giữ sang size L, kho chỉ còn 1 cái L.
 
@@ -366,7 +485,14 @@ flowchart LR
 - **Cùng một ý với chi phí bù**: bước dễ bù (giữ hàng: nhả là xong) đặt trước bước đắt để bù (trừ tiền: hoàn tiền tốn phí, mất vài ngày).
 - **Thay đổi thường không cần huỷ rồi đặt lại**: giao trễ thì dời slot giao, là một bước sửa. Tái dùng "huỷ đơn + flow đặt hàng gốc" cho một thay đổi là tự tạo ra ca "Sai" ở trên.
 
-### Choreography và orchestration {#choreography-vs-orchestration}
+::: details Câu hỏi thường gặp
+- How do you order the steps of a saga?
+- Sắp thứ tự các bước saga thế nào cho an toàn?
+- Why reserve the new item before releasing the old one?
+- Vì sao "huỷ rồi đặt lại" cho một thay đổi là nguy hiểm?
+:::
+
+### Choreography và orchestration: ai quyết bước tiếp theo của saga {#choreography-vs-orchestration}
 
 **Saga cần ai đó quyết bước tiếp theo; hai cách khác nhau ở chỗ quyết định đó nằm rải trong từng service, hay nằm ở một coordinator.**
 
@@ -409,7 +535,16 @@ flowchart LR
 
 **Khuyến nghị**: quy trình nhiều bước, nhiều ngoại lệ và cần compensation (đặt hàng ở trên) thì dùng orchestration; thông báo kiểu fan-out đơn giản ("đơn đã giao, ai quan tâm thì nghe") thì choreography là đủ. Trong .NET, MassTransit và NServiceBus có saga state machine dựng sẵn; tự viết thì là một bảng trạng thái cộng một consumer, và consumer đó cũng phải idempotent.
 
-## 9. Biến thể và trade-off {#trade-offs}
+::: details Câu hỏi thường gặp
+- Choreography vs orchestration: which one should I use?
+- Choreography và orchestration khác nhau thế nào?
+- What is a process manager?
+- Làm sao biết đơn 123 đang kẹt ở bước nào?
+:::
+
+## 9. Trade-off khi dùng messaging, outbox và saga {#trade-offs}
+
+**Mỗi cơ chế trên trang đều có giá: giao lại không có backoff, outbox publisher có thể publish trùng, broker thêm một hệ thống phải vận hành, saga thêm compensation phải thiết kế; không cần thì đừng dùng.**
 
 - **Vì Abandon và lock hết hạn giao lại message ngay, không có <T>backoff</T>**, hệ thống phía sau sập 30 giây có thể đốt hết 10 lượt và đẩy message lành vào DLQ. Retry có backoff ngay trong handler cho lỗi tạm thời (vd `Microsoft.Extensions.Http.Resilience` cho lời gọi HTTP), hoặc tăng MaxDeliveryCount.
 - **Vì `ReceiveAndDelete` xoá lúc giao**, chỉ dùng khi mất một message không sao (telemetry, cập nhật vị trí liên tục).
@@ -417,7 +552,15 @@ flowchart LR
 - **Vì broker thêm một hệ thống phải vận hành và thêm eventual consistency**, không dùng nó khi người gọi cần kết quả ngay (kiểm tra tồn kho trên trang sản phẩm) hoặc khi mọi thứ nằm trong một DB và một transaction làm được. Việc nền trong cùng một app mà mất khi restart cũng không sao thì `Channel` + `BackgroundService` đủ. Cách chọn: [đồng bộ hay bất đồng bộ](/architecture/microservices#sync-vs-async).
 - **Vì saga đổi transaction lấy compensation**, mỗi bước thêm vào là thêm một hành động bù phải thiết kế, test và quyết định nghiệp vụ. Gộp được các bước vào một service, một DB thì dùng transaction thường.
 
-## Câu hỏi phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- When should you not use a message broker?
+- Khi nào không nên dùng message broker?
+- Can redelivery without backoff push good messages to the DLQ?
+- Chạy hai instance outbox publisher thì sao?
+- Khi nào dùng ReceiveAndDelete được?
+:::
+
+## Câu hỏi phỏng vấn về messaging {#interview}
 
 ### Queue và topic khác nhau thế nào? Khi nào dùng cái nào? <Badge type="warning" text="hay bị hỏi" /> {#queue-topic-difference}
 
@@ -437,6 +580,13 @@ Không: trong một subscription vẫn là competing consumers, mỗi message m�
 **"Có giữ thứ tự không?"**
 
 Không khi nhiều consumer chạy song song. Cần thứ tự theo đơn thì dùng session (`SessionId = OrderId`, phải bật `RequiresSession`). Xem [queue và topic](#queue-vs-topic).
+:::
+
+::: details Câu hỏi thường gặp
+- What is the difference between a queue and a topic?
+- Queue và topic khác nhau thế nào, khi nào dùng cái nào?
+- Queue vs topic in Azure Service Bus?
+- Ba instance đọc một subscription thì mỗi instance nhận một bản không?
 :::
 
 ### At-least-once nghĩa là gì với code của bạn? <Badge type="warning" text="câu senior" /> {#at-least-once-meaning}
@@ -463,6 +613,13 @@ Số **cao hơn** nguồn nên là **trùng**, không phải timeout hay lỗi (
 Thì quay lại at-most-once: crash là mất, đúng như MSMQ receive thường. Xem [vấn đề](#problem).
 :::
 
+::: details Câu hỏi thường gặp
+- What does at-least-once mean for your code?
+- At-least-once ảnh hưởng gì tới code consumer?
+- Does duplicate detection solve redelivery?
+- Bật duplicate detection là hết trùng chưa?
+:::
+
 ### Làm sao để consumer idempotent? <Badge type="warning" text="câu senior" /> {#make-consumer-idempotent}
 
 ::: tip Trả lời nhanh
@@ -483,6 +640,13 @@ Không đủ: hai instance có thể cùng đọc thấy "chưa có". Phải đ�
 Không được. Ghi "đã gửi" ngay sau khi gửi và chấp nhận trùng hiếm hoi, hoặc dùng key nếu nhà cung cấp có. Xem [Cách 3](#external-idempotency).
 :::
 
+::: details Câu hỏi thường gặp
+- How do you make a message consumer idempotent?
+- Làm sao để consumer idempotent?
+- How do you handle duplicate messages?
+- Xử lý message trùng thế nào?
+:::
+
 ### Outbox pattern là gì, giải quyết vấn đề gì? <Badge type="warning" text="hay bị hỏi" /> {#outbox-why}
 
 ::: tip Trả lời nhanh
@@ -501,6 +665,13 @@ Service Bus không tham gia distributed transaction với SQL Server như vậy;
 **"Chạy 2 instance publisher thì sao?"**
 
 Cùng đọc "dòng chưa gửi" và publish trùng. Chạy một instance hoặc khoá dòng; consumer idempotent vẫn là lưới cuối. Xem [trade-off](#trade-offs).
+:::
+
+::: details Câu hỏi thường gặp
+- What is the outbox pattern and what problem does it solve?
+- Outbox pattern giải quyết vấn đề gì?
+- Why not wrap the DB and the publish in a TransactionScope?
+- Sao không bọc DB và publish trong một TransactionScope?
 :::
 
 ### Saga: choreography hay orchestration, compensation là gì? <Badge type="warning" text="câu senior" /> {#saga-orchestration-choreography}
@@ -531,6 +702,13 @@ Không: huỷ trước thì món cũ về kho, đặt mới hỏng là khách m�
 Retry với idempotency key; vẫn hỏng thì vào DLQ hoặc hàng chờ cho người xử lý.
 :::
 
+::: details Câu hỏi thường gặp
+- Saga: choreography or orchestration?
+- Saga nên dùng choreography hay orchestration?
+- What is compensation in a saga?
+- Compensation có phải rollback không?
+:::
+
 ### Một message cứ lỗi mãi thì chuyện gì xảy ra? Bạn xử lý thế nào? {#poison-message}
 
 ::: tip Trả lời nhanh
@@ -551,40 +729,67 @@ Có thể không: giao lại là ngay lập tức, không có backoff, nên 10 l
 Chỉ khi consumer idempotent: message có thể đã làm được một phần trước khi lỗi. Xem [idempotent consumer](#idempotent-consumer).
 :::
 
-## Tự kiểm tra {#self-check}
-
-::: details 1. Vì sao cùng một luật "chỉ xoá khi Complete" vừa làm hết mất việc vừa sinh ra trùng việc?
-Không xoá khi đang xử lý nên lỗi hay crash chỉ làm message quay lại: không mất. Nhưng xoá *sau* khi xong nên có khoảnh khắc "xong rồi mà chưa Complete"; crash đúng lúc đó thì message quay lại và chạy lần hai.
+::: details Câu hỏi thường gặp
+- What happens to a message that keeps failing?
+- Một message cứ lỗi mãi thì chuyện gì xảy ra?
+- How do you handle poison messages?
+- Replay từ dead-letter queue có an toàn không?
 :::
 
-::: details 2. Handler throw exception. Message quay lại sau 1 phút hay ngay lập tức?
-Với `ServiceBusProcessor`, ngay lập tức: processor tự Abandon khi handler throw. Chờ hết lock (1 phút mặc định) chỉ xảy ra khi consumer chết hoặc mất kết nối, không kịp Abandon.
-:::
+## Tự kiểm tra: messaging, at-least-once, outbox, saga {#self-check}
 
-::: details 3. Nếu lưu MessageId vào bảng ProcessedMessages rồi commit, sau đó mới giữ hàng, thì crash ở giữa gây ra gì?
-Lần giao lại thấy id đã có nên bỏ qua: hàng không bao giờ được giữ, và không ai biết. Phải INSERT id và giữ hàng trong cùng một transaction.
-:::
+**Chín câu "vì sao / nếu... thì sao" kiểm tra lại PeekLock, idempotent consumer, outbox và saga.**
 
-::: details 4. Bên gửi tạo MessageId mới mỗi lần gửi lại cùng một event. Idempotent consumer còn chặn được trùng không?
-Không chặn được theo MessageId, vì consumer thấy mỗi bản là một message khác. Chỉ còn idempotency tự nhiên (UNIQUE `OrderId` trên `Reservation`) cứu được. Vì thế MessageId phải ổn định, vd id dòng outbox.
-:::
+1. Vì sao cùng một luật "chỉ xoá khi Complete" vừa làm hết mất việc vừa sinh ra trùng việc?
 
-::: details 5. Không có outbox, Order commit đơn rồi crash trước khi publish. Ai phát hiện ra?
-Thường không ai: khách thấy đặt hàng thành công, nhưng Inventory, Shipping, Notification không bao giờ nhận event. Lỗi im lặng, tới khi khách hỏi vì sao chưa giao.
-:::
+   ::: details Đáp án
+   Không xoá khi đang xử lý nên lỗi hay crash chỉ làm message quay lại: không mất. Nhưng xoá *sau* khi xong nên có khoảnh khắc "xong rồi mà chưa Complete"; crash đúng lúc đó thì message quay lại và chạy lần hai.
+   :::
 
-::: details 6. Hãng vận chuyển từ chối đơn đã trừ tiền. Vì sao không thể "rollback" mà phải hoàn tiền, và vì sao đơn không bị xoá?
-Trừ tiền đã commit ở hệ thống của cổng thanh toán, ngoài transaction của bạn; khách và kế toán có thể đã thấy nó. Chỉ làm được hành động ngược chiều: một giao dịch hoàn tiền mới. Đơn giữ lại với trạng thái `Cancelled` để còn lịch sử cho hỗ trợ khách hàng và đối soát.
-:::
+2. Handler throw exception. Message quay lại sau 1 phút hay ngay lập tức?
 
-::: details 7. Report dựng từ event cao hơn Order DB 3 đơn. Đồng nghiệp bảo "do timeout". Bạn phản biện thế nào?
-Timeout hay lỗi làm event không tới, tức số **thấp hơn**. Cao hơn chỉ có thể do cùng một event được xử lý nhiều lần: at-least-once giao lại sau khi consumer đã cộng counter mà chưa `Complete`. Consumer report chưa idempotent.
-:::
+   ::: details Đáp án
+   Với `ServiceBusProcessor`, ngay lập tức: processor tự Abandon khi handler throw. Chờ hết lock (1 phút mặc định) chỉ xảy ra khi consumer chết hoặc mất kết nối, không kịp Abandon.
+   :::
 
-::: details 8. Đơn đã trừ tiền, khách đổi sang ngày giao khác (slot có hạn). Vì sao "huỷ đơn rồi đặt lại" nguy hiểm?
-Huỷ là bước khó hoàn tác (hoàn tiền, nhả slot cũ cho người khác), đặt lại là bước có thể hỏng (slot mới hết). Hỏng ở bước sau thì khách mất cả đơn lẫn slot cũ. Đúng: giữ slot mới trước, rồi nhả slot cũ; tiền không cần đụng tới vì chỉ là sửa đơn.
-:::
+3. Nếu lưu MessageId vào bảng ProcessedMessages rồi commit, sau đó mới giữ hàng, thì crash ở giữa gây ra gì?
 
-::: details 9. Sếp hỏi "đơn 123 đang kẹt ở bước nào?". Với choreography và orchestration, bạn trả lời thế nào?
-Orchestration: query bảng trạng thái của `OrderSaga`. Choreography: không có chỗ nào giữ câu trả lời, phải ghép log/trace của từng service (cần <T>distributed tracing</T> mới làm nổi).
-:::
+   ::: details Đáp án
+   Lần giao lại thấy id đã có nên bỏ qua: hàng không bao giờ được giữ, và không ai biết. Phải INSERT id và giữ hàng trong cùng một transaction.
+   :::
+
+4. Bên gửi tạo MessageId mới mỗi lần gửi lại cùng một event. Idempotent consumer còn chặn được trùng không?
+
+   ::: details Đáp án
+   Không chặn được theo MessageId, vì consumer thấy mỗi bản là một message khác. Chỉ còn idempotency tự nhiên (UNIQUE `OrderId` trên `Reservation`) cứu được. Vì thế MessageId phải ổn định, vd id dòng outbox.
+   :::
+
+5. Không có outbox, Order commit đơn rồi crash trước khi publish. Ai phát hiện ra?
+
+   ::: details Đáp án
+   Thường không ai: khách thấy đặt hàng thành công, nhưng Inventory, Shipping, Notification không bao giờ nhận event. Lỗi im lặng, tới khi khách hỏi vì sao chưa giao.
+   :::
+
+6. Hãng vận chuyển từ chối đơn đã trừ tiền. Vì sao không thể "rollback" mà phải hoàn tiền, và vì sao đơn không bị xoá?
+
+   ::: details Đáp án
+   Trừ tiền đã commit ở hệ thống của cổng thanh toán, ngoài transaction của bạn; khách và kế toán có thể đã thấy nó. Chỉ làm được hành động ngược chiều: một giao dịch hoàn tiền mới. Đơn giữ lại với trạng thái `Cancelled` để còn lịch sử cho hỗ trợ khách hàng và đối soát.
+   :::
+
+7. Report dựng từ event cao hơn Order DB 3 đơn. Đồng nghiệp bảo "do timeout". Bạn phản biện thế nào?
+
+   ::: details Đáp án
+   Timeout hay lỗi làm event không tới, tức số **thấp hơn**. Cao hơn chỉ có thể do cùng một event được xử lý nhiều lần: at-least-once giao lại sau khi consumer đã cộng counter mà chưa `Complete`. Consumer report chưa idempotent.
+   :::
+
+8. Đơn đã trừ tiền, khách đổi sang ngày giao khác (slot có hạn). Vì sao "huỷ đơn rồi đặt lại" nguy hiểm?
+
+   ::: details Đáp án
+   Huỷ là bước khó hoàn tác (hoàn tiền, nhả slot cũ cho người khác), đặt lại là bước có thể hỏng (slot mới hết). Hỏng ở bước sau thì khách mất cả đơn lẫn slot cũ. Đúng: giữ slot mới trước, rồi nhả slot cũ; tiền không cần đụng tới vì chỉ là sửa đơn.
+   :::
+
+9. Sếp hỏi "đơn 123 đang kẹt ở bước nào?". Với choreography và orchestration, bạn trả lời thế nào?
+
+   ::: details Đáp án
+   Orchestration: query bảng trạng thái của `OrderSaga`. Choreography: không có chỗ nào giữ câu trả lời, phải ghép log/trace của từng service (cần <T>distributed tracing</T> mới làm nổi).
+   :::

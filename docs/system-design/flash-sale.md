@@ -8,7 +8,9 @@ title: "Flash sale: kho còn 1, nghìn người cùng mua"
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="fsInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="fsAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker><marker id="fsOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="fsBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: flash sale và cái thang chống bán quá {#topic-map}
+
+**Bài flash sale gồm ba phần: cái bug gốc đọc rồi trừ (check-then-act), cái thang sáu bậc từ rẻ tới đắt (UPDATE có điều kiện, optimistic RowVersion, khoá dòng UPDLOCK, giữ hàng có TTL, queue theo sản phẩm, cổng Redis), và hai thứ luôn đi kèm: idempotency (bấm hai lần là một đơn) và chặn spike trước cửa.** Bên trái còn có cách chọn bậc (trả tiền sau? bao đông? chờ được?) và cách nói khi phỏng vấn. Bẫy đánh dấu đỏ: check-then-act, optimistic làm một người thắng còn cả đám retry, `DECR` của Redis xuống âm, và rate limiter mặc định trả 503.
 
 <div class="fig">
 <svg viewBox="0 0 720 560" role="img" aria-label="Bản đồ: bên trái là đề bài, chọn bậc, cách nói; giữa là cái thang sáu bậc, rẻ ở dưới; bên phải là hai thứ luôn đi kèm: idempotency và chặn spike. Bẫy đánh dấu đỏ.">
@@ -33,7 +35,15 @@ title: "Flash sale: kho còn 1, nghìn người cùng mua"
 <p class="fig-caption">Giữa là cái thang: càng lên cao càng chữa được tải lớn hơn, nhưng càng tốn thêm thành phần và trạng thái phải giữ. Chấm đỏ là bẫy hay bị hỏi. Ôn lại: nhìn từng bậc, tự nói nó chữa gì và trả giá gì; bậc nào không nói được thì bấm vào.</p>
 </div>
 
-## 1. Vấn đề: đọc rồi trừ {#problem}
+::: details Câu hỏi thường gặp
+- How do you design a flash sale system?
+- Thiết kế hệ thống flash sale thế nào?
+- How do you prevent overselling when many users buy at once?
+- Làm sao không bán quá khi nghìn người cùng mua?
+- Các phương án chống bán quá từ rẻ tới đắt là gì?
+:::
+
+## 1. Vấn đề của flash sale: đọc rồi trừ (check-then-act) {#problem}
 
 **Code kiểm tra ở một bước và ghi ở một bước khác thì giữa hai bước đó là một khe hở; request khác chen vào khe đó sẽ quyết định dựa trên con số đã cũ.** Đây là <T>race condition</T> dạng "kiểm tra rồi mới làm" (check-then-act). Code ngây thơ:
 
@@ -72,7 +82,15 @@ Từ nguyên lý trên suy ra:
 - **Nhưng cần câu trả lời khác.** Sửa payout thì hai người cùng bấm là chuyện hiếm, một người nhận lỗi rồi tải lại là xong. Flash sale thì xung đột **là trạng thái bình thường**: 1.000 request cùng nhắm vào **một dòng** (gọi là *hot row*). Cách nào coi xung đột là ngoại lệ sẽ hỏng đúng ở đây, xem [bậc 2](#rung-optimistic).
 - **Bọc trong transaction không tự chữa.** Ở READ COMMITTED (mặc định của SQL Server), hai transaction vẫn cùng đọc 1; xem [vì sao transaction vẫn cho hai người duyệt](/data/transactions#why-double-approval).
 
-## 2. Cái thang phương án {#ladder}
+::: details Câu hỏi thường gặp
+- Why does reading stock and then decrementing it oversell?
+- Vì sao đọc tồn kho rồi trừ lại bán quá?
+- What is a check-then-act race condition?
+- Hot row là gì?
+- Bọc trong transaction có chữa được bán quá không?
+:::
+
+## 2. Cái thang sáu phương án chống bán quá {#ladder}
 
 **Mọi bậc đều làm cùng một việc: biến "kiểm tra còn hàng" và "trừ kho" thành một bước không ai chen vào được; chúng chỉ khác nhau ở chỗ đặt cái cửa hẹp đó.** Bậc 1–3 đặt cửa ở dòng `Products` trong DB, bậc 4 thêm chiều thời gian (giữ hàng có hạn), bậc 5 dời hàng chờ ra queue, bậc 6 lọc bớt trong RAM trước khi tới DB.
 
@@ -97,7 +115,14 @@ Từ nguyên lý trên suy ra:
 <p class="fig-caption">Đọc từ phải sang trái là thứ tự thêm vào: luôn có dòng Stock (bậc 1), cần giữ hàng thì thêm Reservations, DB không chịu nổi thì đặt queue phía trước, vẫn quá tải thì lọc bằng Redis. Bậc nào thêm vào thì DB vẫn là nơi xác nhận cuối.</p>
 </div>
 
-### Bậc 1: một câu UPDATE có điều kiện {#rung-atomic}
+::: details Câu hỏi thường gặp
+- What are the options to handle inventory concurrency in a flash sale?
+- Có những phương án nào để xử lý tranh chấp tồn kho?
+- Where should the narrow gate be placed: DB, queue or Redis?
+- Các bậc trong thang khác nhau ở điểm nào?
+:::
+
+### Bậc 1: trừ kho bằng một câu UPDATE có điều kiện {#rung-atomic}
 
 **Đưa điều kiện "còn đủ hàng" vào chính câu `UPDATE`; một câu lệnh là <T>atomic</T>, nên kiểm tra và trừ xảy ra cùng lúc, không còn khe hở.** Đây là câu trả lời mặc định.
 
@@ -162,7 +187,15 @@ sequenceDiagram
 - **Trả giá gì:** mọi request vẫn xếp hàng trên **một dòng**, mỗi lượt giữ khoá tới khi transaction commit. Luật nằm trong câu query, không nằm trong entity (cùng trade-off với [ExecuteUpdate có điều kiện](/data/ef-core#conditional-update)).
 - **Tín hiệu leo lên:** giữa đọc và ghi cần logic nhiều bước (bậc 3); trả tiền diễn ra **sau** khi bấm mua (bậc 4); DB hoặc connection pool quá tải vì số request (bậc 5, 6).
 
-### Bậc 2: optimistic concurrency, và vì sao nó gãy khi hàng nóng {#rung-optimistic}
+::: details Câu hỏi thường gặp
+- How do you decrement stock atomically in SQL?
+- Trừ kho nguyên tử bằng một câu UPDATE thế nào?
+- How do you use ExecuteUpdateAsync for a conditional update in EF Core?
+- Vì sao `ExecuteUpdateAsync` cần mở transaction khi tạo đơn?
+- Conditional UPDATE có cần retry không?
+:::
+
+### Bậc 2: optimistic concurrency (RowVersion), và vì sao nó gãy khi hàng nóng {#rung-optimistic}
 
 **<T>Optimistic concurrency</T> kiểm "dòng này có ai đổi từ lúc tôi đọc không" bằng <T>rowversion</T> trong `WHERE`; nó giả định xung đột hiếm, nên mỗi xung đột là một lần làm lại.** Cơ chế đầy đủ: [version nằm trong WHERE](/data/ef-core#rowversion).
 
@@ -199,7 +232,15 @@ return false;   // hết lượt thử: báo thất bại dù có thể vẫn c�
 - **Trả giá gì:** xung đột tăng theo số người tranh một dòng, nên đúng lúc tải cao nhất thì phần lớn công việc là làm lại (*retry storm*). Kho còn 1 thì đỡ hơn (vòng 2 ai cũng đọc thấy 0 và dừng), nhưng vẫn tốn trọn một vòng ghi hỏng.
 - **Tín hiệu bỏ bậc này:** tỉ lệ `DbUpdateConcurrencyException` cao trên một sản phẩm. Với kho đếm số lượng thì bậc 1 rẻ hơn và đúng hơn; bậc 2 chỉ đáng khi phải kiểm cả dòng (vd giá vừa bị admin sửa).
 
-### Bậc 3: khoá dòng ngay lúc đọc {#rung-pessimistic}
+::: details Câu hỏi thường gặp
+- Why does optimistic concurrency fail on a hot row?
+- Vì sao optimistic concurrency gãy khi hàng nóng?
+- What is a retry storm?
+- RowVersion có dùng được cho trừ kho không?
+- When is optimistic concurrency still the right choice?
+:::
+
+### Bậc 3: khoá dòng ngay lúc đọc (pessimistic locking) {#rung-pessimistic}
 
 **<T>Pessimistic locking</T> khoá dòng lúc đọc và giữ tới khi transaction kết thúc, nên người thứ hai đứng chờ ngay từ bước đọc; cửa hẹp vẫn là dòng đó, nhưng giờ bao trọn nhiều câu lệnh.** Cần khi logic giữa đọc và ghi không gói được vào một `WHERE`.
 
@@ -224,7 +265,15 @@ Với EF Core: mở `BeginTransactionAsync`, đọc bằng `db.Products.FromSql(
 - **Trả giá gì:** throughput của sản phẩm đó = 1 / (thời gian giữ khoá). Gọi API ngoài hay làm việc chậm trong lúc giữ khoá là cả hàng chờ theo; connection pool cạn vì request nằm chờ khoá.
 - **Tín hiệu leo lên:** hàng chờ khoá dài tới mức timeout. Đó là dấu hiệu nên dời hàng chờ ra khỏi DB (bậc 5).
 
-### Bậc 4: giữ hàng có hạn (reservation với TTL) {#rung-reservation}
+::: details Câu hỏi thường gặp
+- When should you use pessimistic locking with UPDLOCK?
+- Khi nào cần khoá dòng bằng UPDLOCK?
+- Why UPDLOCK instead of a normal read followed by an update?
+- Pessimistic locking ảnh hưởng throughput thế nào?
+- SELECT FOR UPDATE trong PostgreSQL tương ứng với gì trong SQL Server?
+:::
+
+### Bậc 4: giữ hàng có hạn (reservation với TTL) khi trả tiền sau {#rung-reservation}
 
 **Khi trả tiền diễn ra sau bước "Mua", trừ kho lúc bấm mua mà không có hạn thì người bỏ giỏ giữ hàng mãi; nên trừ kho dưới dạng một lượt *giữ* có <T>TTL</T>, trả tiền thì chốt, hết hạn thì trả lại kho.**
 
@@ -254,7 +303,15 @@ UPDATE Reservations SET Status = 'Expired' WHERE Id = @rid AND Status = 'Held' A
 - **Trả giá gì:** thêm trạng thái và một background job; tiền về **sau** khi đã hết hạn thì phải quyết: hoàn tiền hay vẫn giao nếu còn hàng (quyết định nghiệp vụ, không phải kỹ thuật). TTL ngắn thì người trả chậm mất suất, dài thì hàng bị giam.
 - **Tín hiệu cần bậc này:** câu hỏi "trả tiền trước hay sau khi giữ hàng?" có câu trả lời là "sau".
 
-### Bậc 5: queue theo sản phẩm {#rung-queue}
+::: details Câu hỏi thường gặp
+- How do you hold inventory while the user is paying?
+- Giữ hàng trong lúc khách thanh toán thế nào?
+- What is a reservation with TTL?
+- Tiền về sau khi reservation đã hết hạn thì xử lý sao?
+- Chọn TTL dài hay ngắn?
+:::
+
+### Bậc 5: queue theo sản phẩm để san tải {#rung-queue}
 
 **Đặt một queue trước DB để request chỉ cần *được ghi nhận* là xong; consumer lấy ra với tốc độ DB chịu được. Spike dồn vào queue chứ không dồn vào dòng `Products`.** Đây là pattern [Queue-Based Load Leveling](https://learn.microsoft.com/azure/architecture/patterns/queue-based-load-leveling).
 
@@ -279,7 +336,15 @@ sequenceDiagram
 - **Trả giá gì:** người dùng không có kết quả ngay (<T>eventual consistency</T>): cần polling, push hoặc email. Queue thường giao **at-least-once**, nên consumer phải idempotent ([idempotent consumer](/architecture/messaging#idempotent-consumer)). Nhiều consumer cùng đọc một queue (<T>competing consumers</T>) thì mất thứ tự.
 - **Tín hiệu leo lên:** queue nhận được, nhưng chính API nhận request và người dùng chờ hàng phút cho câu "hết hàng" mà đáng ra biết ngay.
 
-### Bậc 6: cổng Redis trước DB {#rung-redis}
+::: details Câu hỏi thường gặp
+- How does Queue-Based Load Leveling help a flash sale?
+- Queue giúp flash sale chịu tải thế nào?
+- Why return 202 Accepted for an order?
+- Dùng queue rồi có cần UPDATE có điều kiện nữa không?
+- Consumer của queue có cần idempotent không?
+:::
+
+### Bậc 6: cổng Redis đếm tồn kho trước DB {#rung-redis}
 
 **Đếm số suất còn lại trong <T>Redis</T> (dữ liệu nằm trong RAM) để trả lời "hết" ngay cho số đông, chỉ cho khoảng số hàng đi tiếp vào DB; DB vẫn là nơi xác nhận cuối.**
 
@@ -296,14 +361,29 @@ return -1                                          -- hết: từ chối, không
 - **Trả giá gì:** hai nguồn sự thật. Redis trừ xong mà ghi DB lỗi, hay đơn bị huỷ, hay reservation hết hạn, thì số trong Redis lệch với DB: cần cộng bù và một job đối soát định kỳ. Redis mất dữ liệu khi restart thì phải nạp lại từ DB.
 - **Khi nào không cần:** DB vẫn trụ được với bậc 1 hoặc bậc 5. Thêm Redis chỉ để "cho nhanh" là thêm một chỗ lệch dữ liệu.
 
-### Đi kèm 1: bấm hai lần vẫn là một đơn {#companion-idempotency}
+::: details Câu hỏi thường gặp
+- How do you use Redis as a gate for flash sale stock?
+- Dùng Redis làm cổng lọc tồn kho thế nào?
+- Why use a Lua script instead of DECR?
+- Vì sao `DECR` một mình vẫn sai?
+- Redis lệch với DB thì xử lý sao?
+:::
+
+### Đi kèm 1: idempotency, bấm hai lần vẫn là một đơn {#companion-idempotency}
 
 **Người dùng bấm hai lần, hoặc client retry vì timeout, là hai request cho một ý định; server phải nhận ra và trả lại kết quả cũ thay vì trừ kho lần hai.** Hai cách, chi tiết ở [Idempotency](/aspnet-core/rest-api#idempotency):
 
 - **<T>Idempotency key</T>**: client sinh một key cho mỗi lần bấm "Mua", gửi lại đúng key đó khi retry.
 - **UNIQUE constraint theo luật nghiệp vụ**: luật "mỗi người một suất" thì `UNIQUE (SaleId, UserId)` trên `Orders`; insert thứ hai lỗi, transaction rollback, kho được cộng lại cùng lúc.
 
-### Đi kèm 2: chặn spike trước khi tới cửa {#companion-spike}
+::: details Câu hỏi thường gặp
+- How do you prevent double orders from a double click?
+- Khách bấm Mua hai lần thì làm sao chỉ ra một đơn?
+- What is an idempotency key?
+- Dùng UNIQUE constraint để chặn đơn trùng thế nào?
+:::
+
+### Đi kèm 2: chặn spike traffic trước khi tới cửa {#companion-spike}
 
 **Hệ thống chỉ xử lý được một lượng request mỗi giây; phần vượt phải bị từ chối, làm chậm, hoặc xếp hàng ở tầng ngoài, trước khi chiếm thread và connection của tầng trong.** Azure Architecture Center tách ba pattern theo **ai** kiểm soát tốc độ:
 
@@ -313,7 +393,15 @@ return -1                                          -- hết: từ chối, không
 
 *Nhận định (không trích từ docs ở trên):* các sàn lớn còn dùng "phòng chờ ảo" (waiting room) trước trang mua, và phục vụ trang sản phẩm tĩnh qua CDN, để số người thực sự tới được API chỉ còn vừa sức.
 
-## 3. Chọn bậc nào {#choose}
+::: details Câu hỏi thường gặp
+- Throttling vs rate limiting vs queue-based load leveling: what's the difference?
+- Throttling, Rate Limiting và Queue-Based Load Leveling khác nhau thế nào?
+- What status code does ASP.NET Core rate limiting return by default?
+- Rate limiter của ASP.NET Core mặc định trả 503 hay 429?
+- Làm sao chặn spike traffic lúc mở bán?
+:::
+
+## 3. Chọn bậc nào cho bài flash sale {#choose}
 
 **Bậc cần dùng suy ra từ ba câu hỏi về nghiệp vụ, không suy ra từ độ "xịn" của công nghệ.** Mỗi câu trả lời "có" thêm đúng một thành phần; câu nào "không" thì thành phần đó là thừa.
 
@@ -333,7 +421,14 @@ flowchart TD
 - **Bậc 2 và 3 không nằm trên đường chính:** bậc 2 chỉ hợp khi hàng không nóng; bậc 3 chỉ khi logic giữa đọc và ghi không gói được vào một `WHERE`.
 - **Các bậc cộng dồn chứ không thay nhau:** hệ thống lớn có thể có đủ Redis, queue, reservation, và câu `UPDATE` của bậc 1 vẫn nằm ở cuối.
 
-## 4. Nói thế nào {#how-to-say}
+::: details Câu hỏi thường gặp
+- How do you choose the right approach for a flash sale?
+- Chọn bậc nào cho bài flash sale?
+- When do you need a queue or Redis for inventory?
+- Khi nào thì dừng ở bậc 1?
+:::
+
+## 4. Cách trình bày bài flash sale khi phỏng vấn {#how-to-say}
 
 **Người phỏng vấn chấm cách lập luận: bắt đầu từ phương án đơn giản nhất đúng được, rồi nói tín hiệu nào khiến mình trả thêm chi phí.** Khung ý (tự nói bằng lời của mình, không học thuộc):
 
@@ -346,7 +441,14 @@ flowchart TD
 
 Nói thật về kinh nghiệm: hệ thống back-office mình làm không có flash sale, và mình chọn kiến trúc đơn giản có chủ đích. Cách nói đúng là "mình dừng ở bậc 1 vì tải đo được chưa cần hơn, và đây là tín hiệu khiến mình leo" thay vì vẽ ngay Redis + Kafka: người phỏng vấn senior đánh giá cao việc biết **khi nào không cần**.
 
-## Câu hỏi phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- How should I structure my answer to a flash sale design question?
+- Trả lời câu flash sale khi phỏng vấn theo khung nào?
+- What does the interviewer look for in a system design answer?
+- Không có kinh nghiệm flash sale thật thì nói thế nào?
+:::
+
+## Câu hỏi phỏng vấn về flash sale {#interview}
 
 ### Kho còn 1, 1.000 người bấm Mua cùng lúc. Làm sao không bán quá? <Badge type="warning" text="hay bị hỏi" /> {#flash-sale-oversell}
 
@@ -367,6 +469,13 @@ Bug gốc là check-then-act: đọc Stock, kiểm trong RAM, ghi sau, nên hai 
 **"Câu UPDATE đó có cần transaction không?"** Bản thân nó đã nguyên tử. Cần transaction vì còn câu insert `Orders`: trừ kho xong mà insert lỗi thì kho bị trừ oan.
 :::
 
+::: details Câu hỏi thường gặp
+- One item left, 1,000 users click Buy at the same time. How do you avoid overselling?
+- Kho còn 1, 1.000 người bấm Mua cùng lúc, làm sao không bán quá?
+- How do you handle inventory race conditions?
+- Có dùng `lock` trong C# để chống bán quá được không?
+:::
+
 ### Sao không dùng RowVersion như khi hai người sửa một record? <Badge type="warning" text="câu senior" /> {#optimistic-hot-row}
 
 ::: tip Trả lời nhanh
@@ -381,6 +490,13 @@ Bug gốc là check-then-act: đọc Stock, kiểm trong RAM, ghi sau, nên hai 
 
 ::: warning Bẫy & follow-up
 **"Thế retry tự động có sai không?"** Với trừ kho thì không sai về nghĩa (không phụ thuộc thứ người dùng đã thấy), chỉ đắt. Với duyệt tiền thì sai, xem [lost update qua API](/data/ef-core#lost-update-api).
+:::
+
+::: details Câu hỏi thường gặp
+- Why not use RowVersion for stock like for editing a record?
+- Sao không dùng RowVersion cho tồn kho?
+- Optimistic concurrency vs conditional update for a hot row?
+- Retry tự động khi trừ kho có sai không?
 :::
 
 ### Đưa tồn kho lên Redis được không? {#redis-stock}
@@ -400,6 +516,13 @@ Bug gốc là check-then-act: đọc Stock, kiểm trong RAM, ghi sau, nên hai 
 **"Redis có nhanh hơn nên bỏ DB check đi?"** Không. Redis trừ xong mà process chết trước khi ghi đơn thì Redis đã mất một suất không ai mua; chỉ DB biết đơn nào thật.
 :::
 
+::: details Câu hỏi thường gặp
+- Can you keep inventory in Redis?
+- Đưa tồn kho lên Redis được không?
+- Is Redis the source of truth for stock?
+- Có bỏ được bước kiểm trong DB khi đã có Redis không?
+:::
+
 ### Làm sao để hệ thống không sập lúc 12:00? {#flash-sale-spike}
 
 ::: tip Trả lời nhanh
@@ -417,31 +540,52 @@ Cắt tải ở càng xa DB càng tốt: trang sản phẩm tĩnh qua CDN, rate 
 **"Auto-scale API là đủ?"** API thêm instance thì càng nhiều request cùng đập vào một dòng DB; nút cổ chai không đổi. Docs Queue-Based Load Leveling cũng cảnh báo scale consumer mà không giới hạn tổng tốc độ chỉ dời quá tải xuống dependency phía sau.
 :::
 
-## Tự kiểm tra {#self-check}
-
-::: details 1. Code đọc Stock rồi ghi SET Stock = Stock - 1 (không có điều kiện). Có mất update không? Có bán quá không?
-Không mất update (DB trừ trên giá trị hiện tại), nhưng vẫn bán quá: hai request cùng qua bước kiểm tra trong RAM, kho xuống -1.
+::: details Câu hỏi thường gặp
+- How do you keep the system up during a traffic spike at launch?
+- Làm sao hệ thống không sập lúc 12:00 mở bán?
+- Is auto-scaling enough for a flash sale spike?
+- Cắt tải trước DB bằng những cách nào?
 :::
 
-::: details 2. Tại sao câu UPDATE có điều kiện không bị retry storm như RowVersion?
-Nó kiểm luật "còn đủ hàng" trên giá trị hiện tại lúc ghi, không kiểm "dòng có đổi không". Người sau chờ khoá rồi đánh giá lại `WHERE`: còn hàng thì thành công, hết thì 0 dòng là câu trả lời đúng, không ai phải làm lại.
-:::
+## Tự kiểm tra: flash sale và chống bán quá {#self-check}
 
-::: details 3. Nếu dùng ExecuteUpdateAsync rồi SaveChanges insert đơn mà không mở transaction thì sao?
-`ExecuteUpdateAsync` chạy và commit ngay. Insert đơn lỗi thì kho đã bị trừ mà không có đơn. Phải bọc cả hai trong `BeginTransactionAsync`.
-:::
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
-::: details 4. Nếu tiền về sau khi reservation đã hết hạn và job đã trả hàng về kho thì sao?
-Hai bên chuyển trạng thái có điều kiện `WHERE Status = 'Held'`, nên chỉ một bên thắng. Bên thanh toán thua thì phải theo luật nghiệp vụ: hoàn tiền, hoặc thử giữ lại hàng nếu kho còn. Đây là câu hỏi cho PO, không có đáp án kỹ thuật.
-:::
+1. Code đọc Stock rồi ghi `SET Stock = Stock - 1` (không có điều kiện). Có mất update không? Có bán quá không?
 
-::: details 5. Tại sao queue theo sản phẩm vẫn cần câu UPDATE có điều kiện ở consumer?
-Queue giao at-least-once và có thể có nhiều consumer khi scale hoặc khi lock hết hạn. Tính đúng không được dựa vào "chỉ có một consumer"; queue lo tải và thứ tự, DB lo không bán quá.
-:::
+   ::: details Đáp án
+   Không mất update (DB trừ trên giá trị hiện tại), nhưng vẫn bán quá: hai request cùng qua bước kiểm tra trong RAM, kho xuống -1. Xem [Vấn đề của flash sale](#problem).
+   :::
 
-::: details 6. Nếu chỉ dùng DECR trong Redis mà không có Lua thì sai ở đâu?
-`DECR` trừ cả khi về âm, nên 1.000 request đều trừ được, chỉ biết "hết" khi thấy kết quả âm. Phải coi kết quả âm là từ chối và `INCR` trả lại, hoặc gói kiểm và trừ vào một script.
-:::
+2. Tại sao câu UPDATE có điều kiện không bị retry storm như RowVersion?
+
+   ::: details Đáp án
+   Nó kiểm luật "còn đủ hàng" trên giá trị hiện tại lúc ghi, không kiểm "dòng có đổi không". Người sau chờ khoá rồi đánh giá lại `WHERE`: còn hàng thì thành công, hết thì 0 dòng là câu trả lời đúng, không ai phải làm lại. Xem [Bậc 1](#rung-atomic) và [Bậc 2](#rung-optimistic).
+   :::
+
+3. Nếu dùng `ExecuteUpdateAsync` rồi `SaveChanges` insert đơn mà không mở transaction thì sao?
+
+   ::: details Đáp án
+   `ExecuteUpdateAsync` chạy và commit ngay. Insert đơn lỗi thì kho đã bị trừ mà không có đơn. Phải bọc cả hai trong `BeginTransactionAsync`. Xem [Bậc 1](#rung-atomic).
+   :::
+
+4. Nếu tiền về sau khi reservation đã hết hạn và job đã trả hàng về kho thì sao?
+
+   ::: details Đáp án
+   Hai bên chuyển trạng thái có điều kiện `WHERE Status = 'Held'`, nên chỉ một bên thắng. Bên thanh toán thua thì phải theo luật nghiệp vụ: hoàn tiền, hoặc thử giữ lại hàng nếu kho còn. Đây là câu hỏi cho PO, không có đáp án kỹ thuật. Xem [Bậc 4](#rung-reservation).
+   :::
+
+5. Tại sao queue theo sản phẩm vẫn cần câu UPDATE có điều kiện ở consumer?
+
+   ::: details Đáp án
+   Queue giao at-least-once và có thể có nhiều consumer khi scale hoặc khi lock hết hạn. Tính đúng không được dựa vào "chỉ có một consumer"; queue lo tải và thứ tự, DB lo không bán quá. Xem [Bậc 5](#rung-queue).
+   :::
+
+6. Nếu chỉ dùng `DECR` trong Redis mà không có Lua thì sai ở đâu?
+
+   ::: details Đáp án
+   `DECR` trừ cả khi về âm, nên 1.000 request đều trừ được, chỉ biết "hết" khi thấy kết quả âm. Phải coi kết quả âm là từ chối và `INCR` trả lại, hoặc gói kiểm và trừ vào một script. Xem [Bậc 6](#rung-redis).
+   :::
 
 ## Nguồn {#sources}
 

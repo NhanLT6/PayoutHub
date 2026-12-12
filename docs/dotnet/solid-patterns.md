@@ -8,7 +8,17 @@ SOLID là năm thói quen để khi requirement đổi thì sửa ít chỗ và 
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="oA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker><marker id="oBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker><marker id="oMut" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path style="fill:var(--vp-c-text-3)" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: SOLID và design pattern trên ví dụ payout {#topic-map}
+
+**Bản đồ có tám ô trên ví dụ payout: năm nguyên tắc SOLID (SRP: một class một lý do đổi; OCP: thêm Wise là thêm class; LSP: con thay cha không bất ngờ; ISP: interface theo bên gọi; DIP: mũi tên phụ thuộc chỉ về Core), bài tập nút Approve làm năm việc, ba pattern có sẵn trong .NET (Chain là middleware, Decorator là handler, Strategy là nhiều implementation), và trade-off rule of three.** Các bẫy đỏ: đo SRP bằng cách đếm method, gateway Crypto ném lỗi ở Refund (vi phạm LSP), interface báo cáo có cả Delete, interface chép nguyên SDK, và hiểu DRY là "không trùng chữ".
+
+::: details Câu hỏi thường gặp
+- What does SOLID stand for?
+- SOLID gồm những nguyên tắc nào, cho ví dụ thật?
+- Which design patterns are built into .NET?
+- Khi nào không nên áp SOLID?
+- Rule of three là gì?
+:::
 
 <div class="fig">
 <svg viewBox="0 0 720 352" role="img" aria-label="Bản đồ chủ đề SOLID và pattern: tám ô, mỗi ô một hình gợi nhớ: một class bị ba bên kéo, processor khoá kín nhận thêm Wise, Crypto không thay được cha, interface béo và gầy, mũi tên phụ thuộc về Core, nút Approve làm năm việc, ba pattern, rule of three">
@@ -157,6 +167,13 @@ SOLID là năm thói quen để khi requirement đổi thì sửa ít chỗ và 
 
 **SOLID là năm thói quen trả lời một câu hỏi: khi requirement đổi, phải sửa bao nhiêu chỗ, và phần logic có test được không.** Nút Pay ở [mục 1](/dotnet/oop-fundamentals#problem) trả lời tệ cả hai, và mỗi nguyên tắc dưới đây gọi tên một kiểu tệ. Đây là heuristic, không phải luật: áp trước khi có lý do thì sinh interface và tầng lớp thừa ([khi nào không cần](#tradeoffs)).
 
+::: details Câu hỏi thường gặp
+- What are the SOLID principles?
+- SOLID là gì, giải thích bằng ví dụ thật?
+- Why does SOLID matter for testability?
+- SOLID có phải luật bắt buộc không?
+:::
+
 ### S · Single Responsibility {#srp}
 
 **Một class chỉ nên có một lý do để thay đổi**, tức là chỉ phục vụ một bên hay yêu cầu sửa nó (chỉ Finance với rule phí, hoặc chỉ Ops với layout báo cáo). Số method không phải thước đo: `Payout` có `Approve`, `MarkPaid`, `Cancel` vẫn đúng <T>SRP</T> vì tất cả là luật trạng thái payout. Ngược lại một class chỉ có `Run()` nhưng vừa tính phí, vừa dựng HTML, vừa gửi email thì sai. Tự kiểm tra: mô tả class mà phải nối nhiều việc không liên quan bằng chữ "và" là dấu hiệu nên tách.
@@ -187,6 +204,13 @@ public class MonthlyStatementJob(ITxnRepository txns, CommissionCalculator calc,
 ```
 
 Finance đổi tỷ lệ phí thì chỉ sửa và test `CommissionCalculator`, không cần DB hay <T>SMTP</T>, không có rủi ro làm hỏng email. Quá tay khi chẻ một class 50 dòng thành 5 file mỗi file một method: phần nào luôn đổi cùng nhau thì để chung.
+
+::: details Câu hỏi thường gặp
+- What is the Single Responsibility Principle?
+- SRP là gì, đo bằng số method được không?
+- How do you know a class has too many responsibilities?
+- Khi nào tách class là quá tay?
+:::
 
 ### O · Open/Closed {#ocp}
 
@@ -280,6 +304,13 @@ builder.Services.AddScoped<PayoutMethods>();
 
 Bây giờ thêm Wise chỉ là thêm `WiseMethod.cs` và một dòng `AddScoped`; không file cũ nào bị sửa, chỉ phải test `WiseMethod`, và quên một method thì là lỗi compile chứ không nổ lúc chạy. Về pattern, đây là <T>Strategy</T> kết hợp <T>DI</T>. Không code nào "đóng" với mọi kiểu thay đổi; <T>OCP</T> là chọn đúng hướng nghiệp vụ hay đổi để mở, ở đây là "thêm kênh trả tiền". `switch` chỉ ở một chỗ, 2–3 giá trị, gần như không đổi thì cứ để `switch`.
 
+::: details Câu hỏi thường gặp
+- What is the Open/Closed Principle?
+- OCP là gì, cho ví dụ thêm kênh thanh toán?
+- How do you add a new payment method without modifying existing code?
+- Khi nào cứ để `switch` thay vì Strategy?
+:::
+
 ### L · Liskov Substitution {#lsp}
 
 **Chỗ nào dùng được kiểu cha thì thay kiểu con vào mà bên gọi không bị bất ngờ.** Cụ thể, class con không được đòi đầu vào chặt hơn, trả về ít hơn điều đã hứa, hay ném loại exception mà cha không ném. Dấu hiệu vi phạm: con ném `NotSupportedException` hoặc override rỗng, bên gọi phải viết `if (x is LoaiDacBiet)` để né.
@@ -305,6 +336,13 @@ public interface IRefundableGateway : IPayoutGateway { Task RefundAsync(Payout p
 
 Ví dụ có sẵn trong .NET: `ReadOnlyCollection<T>` implement `ICollection<T>.Add` rồi ném lỗi. Ví dụ Square/Rectangle nên biết, nhưng ví dụ từ nghiệp vụ ghi điểm hơn.
 
+::: details Câu hỏi thường gặp
+- What is the Liskov Substitution Principle?
+- LSP là gì, dấu hiệu vi phạm là gì?
+- Is throwing NotSupportedException in an override a Liskov violation?
+- Ví dụ vi phạm LSP có sẵn trong .NET?
+:::
+
 ### I · Interface Segregation {#isp}
 
 **Bên dùng không nên bị buộc phụ thuộc vào method nó không dùng**, nên thiết kế interface theo vai trò của bên gọi, không theo mọi thứ class làm được.
@@ -320,6 +358,13 @@ public class MerchantRepository : IMerchantReader, IMerchantWriter { ... }
 ```
 
 <T>Mock</T> trong test chỉ cần 2 method thay vì 15, và code báo cáo không thể vô tình ghi dữ liệu. Quá tay khi mỗi method một interface.
+
+::: details Câu hỏi thường gặp
+- What is the Interface Segregation Principle?
+- ISP là gì, thiết kế interface theo cái gì?
+- Why split a large repository interface?
+- Interface béo gây hại gì khi viết test?
+:::
 
 ### D · Dependency Inversion {#dip}
 
@@ -343,7 +388,16 @@ public class StripePayoutGateway(StripeClient stripe) : IPayoutGateway { ... }
 
 Mũi tên reference giữa các project là `Infrastructure → Core`, không bao giờ ngược lại. Đổi Stripe sang nhà cung cấp khác không chạm Core; test dùng `FakePayoutGateway`. Code khó viết test gần như luôn vi phạm DIP: nó tự `new` DB, HTTP, clock (`DateTime.Now`) bên trong. DIP là nguyên tắc; **DI** là kỹ thuật truyền dependency từ ngoài vào; **IoC** là ý tưởng framework gọi code của bạn. Chi tiết: [DI hoạt động thế nào](/aspnet-core/dependency-injection).
 
+::: details Câu hỏi thường gặp
+- What is the Dependency Inversion Principle?
+- DIP, DI và IoC khác nhau thế nào?
+- Who should own the abstraction in dependency inversion?
+- Vì sao code khó test thường vi phạm DIP?
+:::
+
 ### Bài tập: chỉ ra vi phạm trong nút Approve {#solid-exercise}
+
+**Nút Approve trong Web Forms vi phạm SRP, OCP và DIP cùng lúc, và cách refactor là đi từng bước từ rủi ro thấp lên cao, có test bao quanh trước.**
 
 Dạng phỏng vấn hay gặp: cho một đoạn code, chỉ ra vi phạm rồi nói cách refactor.
 
@@ -392,22 +446,30 @@ protected void btnApprove_Click(object sender, EventArgs e)
 
 Làm dần theo các ticket có chạm vào chỗ đó. Phần `ApprovePayout` tách ra cũng là phần mang sang .NET mới nguyên vẹn khi migrate.
 
+::: details Câu hỏi thường gặp
+- Find the SOLID violations in this code.
+- Chỉ ra vi phạm SOLID trong đoạn code này?
+- How would you refactor a legacy Web Forms handler safely?
+- Refactor code cũ theo thứ tự nào để không làm hỏng?
+- What is a characterization test?
+:::
+
 ## 2. Design pattern: tên cho những cách ghép đã thấy {#patterns}
 
 **Pattern là tên đặt cho một cách ghép object lặp đi lặp lại, để nói ngắn với nhau.** Trang này đã dùng vài cái mà không gọi tên: bước 4 là Strategy, `Payout` abstract với luồng chung là Template Method, `PayoutMethods` tra theo code là một Factory. Khi trả lời, nêu chỗ pattern có sẵn trong .NET mà bạn đã dùng, nghe thực tế hơn ví dụ Pizza. Ba nhóm: **Creational** (tạo object), **Structural** (ghép object), **Behavioral** (object phối hợp thế nào).
 
-| Pattern | Dùng khi | Có sẵn trong .NET |
-|---|---|---|
-| Singleton | Cả app chỉ cần 1 instance | `AddSingleton`, `ArrayPool<T>.Shared` |
-| Factory | Ẩn logic chọn và tạo object | `IHttpClientFactory`, `ILoggerFactory` |
-| Builder | Dựng object nhiều bước, nhiều tùy chọn | `WebApplication.CreateBuilder`, `StringBuilder`, `UriBuilder` |
-| Strategy | Đổi thuật toán lúc runtime | `IComparer<T>`, inject nhiều implementation của cùng interface |
-| Decorator | Bọc thêm hành vi mà không sửa class gốc | `BufferedStream`, `GZipStream` bọc `Stream`; `DelegatingHandler` của HttpClient |
-| Adapter | Đổi interface bên thứ ba cho khớp code mình | Wrapper quanh SDK của provider |
-| Chain of Responsibility | Request đi qua chuỗi handler, mỗi handler xử lý hoặc chuyển tiếp | **Middleware pipeline** của ASP.NET Core |
-| Observer | Thông báo cho nhiều bên khi có sự kiện | C# `event`, `IObservable<T>` |
-| Template Method | Luồng cố định, các bước con cho override | `BackgroundService.ExecuteAsync` |
-| Repository / Unit of Work | Tách data access khỏi business | `DbSet<T>` ≈ repository, `DbContext` ≈ unit of work |
+Mỗi pattern dưới đây kèm khi nào dùng và chỗ có sẵn trong .NET:
+
+- **Singleton**: dùng khi cả app chỉ cần 1 instance. Có sẵn: `AddSingleton`, `ArrayPool<T>.Shared`.
+- **Factory**: dùng để ẩn logic chọn và tạo object. Có sẵn: `IHttpClientFactory`, `ILoggerFactory`.
+- **Builder**: dùng để dựng object nhiều bước, nhiều tùy chọn. Có sẵn: `WebApplication.CreateBuilder`, `StringBuilder`, `UriBuilder`.
+- **Strategy**: dùng để đổi thuật toán lúc runtime. Có sẵn: `IComparer<T>`, inject nhiều implementation của cùng interface.
+- **Decorator**: dùng để bọc thêm hành vi mà không sửa class gốc. Có sẵn: `BufferedStream`, `GZipStream` bọc `Stream`; `DelegatingHandler` của HttpClient.
+- **Adapter**: dùng để đổi interface bên thứ ba cho khớp code mình. Có sẵn: wrapper quanh SDK của provider.
+- **Chain of Responsibility**: request đi qua chuỗi handler, mỗi handler xử lý hoặc chuyển tiếp. Có sẵn: **middleware pipeline** của ASP.NET Core.
+- **Observer**: dùng để thông báo cho nhiều bên khi có sự kiện. Có sẵn: C# `event`, `IObservable<T>`.
+- **Template Method**: luồng cố định, các bước con cho override. Có sẵn: `BackgroundService.ExecuteAsync`.
+- **Repository / Unit of Work**: tách data access khỏi business. Có sẵn: `DbSet<T>` ≈ repository, `DbContext` ≈ unit of work.
 
 Singleton không dùng DI thì viết thread-safe bằng `Lazy<T>`:
 
@@ -421,16 +483,41 @@ public sealed class AppClock
 }
 ```
 
+::: details Câu hỏi thường gặp
+- What is a design pattern?
+- Design pattern là gì, có những nhóm nào?
+- Which design patterns are built into .NET?
+- Viết Singleton thread-safe không dùng DI thế nào?
+:::
 
-## 3. Trade-off: khi nào không áp {#tradeoffs}
+## 3. Trade-off của SOLID và pattern: khi nào không áp {#tradeoffs}
+
+**SOLID và pattern chỉ đáng áp khi có thay đổi thật: viết đơn giản trước, khi thay đổi cùng loại xuất hiện lần thứ hai, thứ ba (rule of three) mới tách abstraction.**
 
 Vì interface chỉ đáng giá khi có nhiều implementation hoặc cần thay khi test, class tính toán thuần, không I/O như `CommissionCalculator` cứ `new` và test trực tiếp. Vì Strategy chỉ đáng khi số nhánh tăng và mỗi nhánh cần test riêng, 2–3 nhánh ổn định thì `switch` rõ hơn. Thực tế: viết đơn giản trước, khi thay đổi cùng loại xuất hiện lần thứ hai, thứ ba (<T>rule of three</T>) mới tách abstraction. Abstraction đúng sinh ra từ thay đổi thật, không từ phỏng đoán.
 
 Singleton (static `Instance`) là global state: khó <T>mock</T>, ẩn dependency, phải thread-safe nếu có state thay đổi. Trong ASP.NET Core dùng `AddSingleton` để vẫn inject và test được. Repository bọc <T>EF Core</T>: <T>DbContext</T> đã là unit of work và `DbSet` đã là repository, bọc thêm một lớp generic thường làm mất `Include` và projection; chỉ viết repository theo nghiệp vụ (`GetPendingPayouts`) khi cần gom query hoặc tách khỏi EF để test.
 
-### DRY, KISS, YAGNI {#principles}
+::: details Câu hỏi thường gặp
+- When should you not apply SOLID or design patterns?
+- Khi nào không cần tạo interface cho một class?
+- Should you write a repository on top of EF Core?
+- Singleton static có nhược điểm gì?
+- What is the rule of three?
+:::
+
+### DRY, KISS, YAGNI: ba nguyên tắc giữ code đơn giản {#principles}
+
+**DRY nghĩa là mỗi kiến thức nghiệp vụ chỉ nằm một chỗ, KISS là chọn cách đơn giản nhất mà đủ đúng, YAGNI là không làm trước thứ chưa ai cần.**
 
 **DRY**: mỗi **kiến thức nghiệp vụ** chỉ nằm một chỗ. **KISS**: chọn cách đơn giản nhất mà đủ đúng. **YAGNI**: không làm trước thứ chưa ai cần. DRY nói về kiến thức, không về ký tự trùng nhau: hai đoạn code giống nhau nhưng đổi vì hai lý do khác nhau mà bị gộp làm một, sau này mỗi bên đổi một kiểu, abstraction chung đầy cờ `if`. Lặp lại một chút rẻ hơn một abstraction sai. Đây cũng là lý do SOLID áp quá sớm mâu thuẫn với <T>KISS</T>/<T>YAGNI</T>.
+
+::: details Câu hỏi thường gặp
+- What do DRY, KISS and YAGNI mean?
+- DRY có phải là không được lặp code không?
+- When is removing duplication a mistake?
+- SOLID có mâu thuẫn với KISS/YAGNI không?
+:::
 
 
 ## Câu hỏi phỏng vấn {#interview}
@@ -455,6 +542,13 @@ I don't check the five letters one by one while coding; I ask how many places I'
 **"DIP, DI và IoC khác nhau thế nào?"** Xem [Dependency Inversion](#dip).
 :::
 
+::: details Câu hỏi thường gặp
+- Explain SOLID with real examples.
+- SOLID là gì, cho ví dụ từ project?
+- Which SOLID principle is the most important to you?
+- SOLID liên quan gì tới testability?
+:::
+
 ### Design pattern hay bị hỏi (và chỗ chúng có sẵn trong .NET) {#design-patterns}
 
 ::: tip Trả lời nhanh
@@ -473,6 +567,13 @@ I think of patterns as names for arrangements I already use in .NET. Strategy is
 **"Có nên viết Repository trên EF Core không?"** Trả lời theo trade-off, xem [khi nào không cần](#tradeoffs).
 :::
 
+::: details Câu hỏi thường gặp
+- Which design patterns have you used in .NET?
+- Design pattern nào có sẵn trong .NET?
+- Why use Strategy instead of if/else?
+- Singleton có nhược điểm gì?
+:::
+
 ### DRY, KISS, YAGNI {#dry-kiss-yagni}
 
 ::: tip Trả lời nhanh
@@ -487,8 +588,26 @@ DRY means every piece of business knowledge lives in one place, for example the 
 **"DRY có lúc nào sai không?"** Có: gộp hai đoạn giống nhau nhưng đổi vì hai lý do khác nhau. Lặp lại một chút rẻ hơn một abstraction sai.
 :::
 
+::: details Câu hỏi thường gặp
+- What are DRY, KISS and YAGNI?
+- DRY, KISS, YAGNI là gì?
+- Can DRY be harmful?
+- DRY có lúc nào sai không?
+:::
 
-## Tự kiểm tra
+
+## Tự kiểm tra: SOLID và design pattern {#self-check}
+
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
 1. Thêm kênh Wise: với code `switch` ở ba file, rủi ro là gì? Với `IPayoutMethod`, quên một method thì chuyện gì xảy ra?
+
+   ::: details Đáp án
+   Với `switch` ở ba file, phải sửa cả ba; quên một chỗ không có lỗi compile mà nổ giữa luồng trả tiền (bước gửi ném `NotSupportedException` sau khi đã tính phí và validate), và mỗi lần mở file ra sửa là một lần có thể làm hỏng Bank và PayPal. Với `IPayoutMethod`, thêm Wise là thêm `WiseMethod.cs` và một dòng `AddScoped`; quên một method là lỗi compile. Xem [Open/Closed](#ocp).
+   :::
+
 2. Khi nào bạn **không** tạo interface cho một class?
+
+   ::: details Đáp án
+   Khi class không có nhiều implementation và không cần thay khi test, vd class tính toán thuần, không I/O như `CommissionCalculator`: cứ `new` và test trực tiếp. Chỉ tách abstraction khi thay đổi cùng loại xuất hiện lần thứ hai, thứ ba (rule of three). Xem [Trade-off](#tradeoffs).
+   :::

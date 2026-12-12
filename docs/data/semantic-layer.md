@@ -10,7 +10,9 @@ Một chatbot hay API thống kê phải trả lời hàng trăm câu khác nhau
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="slInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="slOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="slBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: semantic layer sinh SQL thống kê {#topic-map}
+
+**Trang đi từ builder kiểu `switch` rối nhiều nhánh (thêm câu hỏi là sửa code) sang registry là danh sách entry cộng một compiler cố định sinh SQL; bên trong gồm grain core cộng satellite, fan-out làm một dòng thành nhiều dòng, tám hình dạng query và golden test.** Bốn bẫy đánh dấu đỏ: `COUNT(*)` sau join, hai dimension đa trị trong một query, số khác màn hình, và để model tự viết SQL.
 
 <div class="fig">
 <svg viewBox="0 0 720 330" role="img" aria-label="Bản đồ chủ đề. Bên trái: builder switch, một khối rối nhiều nhánh, thêm câu hỏi là sửa code. Bên phải: registry là danh sách entry, compiler cố định, ra SQL. Hàng dưới: grain core cộng satellite, fan-out một dòng thành ba, tám hình dạng query, golden test. Bẫy đỏ: COUNT star sau join, hai dimension đa trị, số khác màn hình, để model viết SQL.">
@@ -70,7 +72,17 @@ Một chatbot hay API thống kê phải trả lời hàng trăm câu khác nhau
 
 Domain ví dụ cho cả trang: **thư mục thành viên** của nhiều tổ chức. Mỗi thành viên có đúng một trạng thái, nhưng **nhiều** kỹ năng, nhiều khu vực, nhiều tài khoản mạng xã hội.
 
-## 1. Vấn đề: một `switch` cho mỗi câu hỏi {#problem}
+::: details Câu hỏi thường gặp
+- What is a semantic layer?
+- Semantic layer là gì, giải quyết vấn đề gì?
+- How do you generate SQL for a statistics chatbot?
+- Sinh SQL thống kê từ request có cấu trúc thế nào?
+- Những bẫy hay gặp khi sinh SQL thống kê là gì?
+:::
+
+## 1. Vấn đề của query builder: một `switch` cho mỗi câu hỏi {#problem}
+
+**Builder map từng chuỗi sang một đoạn SQL bằng `switch` chạy được cho chục câu hỏi đầu, rồi vỡ: thêm dimension phải sửa nhiều chỗ, logic không test riêng được, và không nối được dữ liệu khác grain.**
 
 Hướng hay gặp là một method `Process` với `switch` map từng chuỗi ("Join Month", "Skill") sang một đoạn SQL, cộng một builder hàng nghìn dòng ghép các đoạn đó. Nó chạy được cho chục câu hỏi đầu, rồi đau:
 
@@ -80,11 +92,25 @@ Hướng hay gặp là một method `Process` với `switch` map từng chuỗi 
 
 Nếu tool đã có **hình dạng request** hợp lý (mảng `dimensions`, `metrics`, filter dạng `{parameter, operator, values}`, `sortColumn`, `take`), giữ nguyên hình dạng đó. Chỉ thay phần cài đặt phía sau.
 
-### Nguyên tắc với LLM {#llm-rule}
+::: details Câu hỏi thường gặp
+- Why does a switch-based query builder break down?
+- Vì sao query builder kiểu `switch` không bền?
+- Should I change the request shape of an existing stats tool?
+- Builder nghìn dòng gặp vấn đề gì khi thêm dữ liệu mới?
+:::
+
+### Nguyên tắc với LLM: chọn measure có tên, không viết SQL {#llm-rule}
 
 **Model chỉ được chọn measure và dimension có tên, không tự viết SQL.** Vì mỗi tên đã được quản trị (join đúng, công thức đúng, lọc đúng quyền), model không thể tự suy ra một join sai hay quên điều kiện loại tài khoản test. Đây chính là thứ semantic layer sinh ra để làm; Cube, Looker (LookML), dbt MetricFlow, Malloy đều theo nguyên tắc này. Trang này lấy phần cốt lõi, cắt gọn cho một dataset.
 
-## 2. Grain: core cộng satellites {#grain}
+::: details Câu hỏi thường gặp
+- Should an LLM write SQL directly for analytics questions?
+- Có nên cho LLM tự viết SQL không?
+- How does a semantic layer make LLM answers safer?
+- Cube, LookML, dbt MetricFlow có điểm chung gì?
+:::
+
+## 2. Grain trong semantic layer: core cộng satellites {#grain}
 
 **Một query phẳng không chứa được dữ liệu có hai grain khác nhau.** Thành viên có một trạng thái nhưng nhiều kỹ năng; join tất cả vào một query thì ra một dòng cho mỗi tổ hợp (thành viên × kỹ năng × khu vực), và mọi phép đếm bị nhân lên. Vì vậy chia dữ liệu theo grain:
 
@@ -96,7 +122,14 @@ SATELLITES  nhiều dòng cho mỗi thành viên, mỗi dòng = MemberId + một
             Skills, Regions, SocialProfiles (platform, followers)
 ```
 
-### Core phải khớp màn hình hiện có {#core}
+::: details Câu hỏi thường gặp
+- What is grain in data modeling?
+- Grain là gì?
+- Why can't one flat query hold data with different grains?
+- Core và satellite khác nhau thế nào?
+:::
+
+### Core phải khớp số trên màn hình hiện có {#core}
 
 **Người dùng đã nhìn thấy con số trên màn hình; bot trả số khác thì người dùng đúng, bot sai.** Nên core phải sao chép nguyên cách màn hình đang tính, kể cả chỗ có vẻ lạ:
 
@@ -105,7 +138,14 @@ SATELLITES  nhiều dòng cho mỗi thành viên, mỗi dòng = MemberId + một
 - Điều kiện loại tài khoản test, tài khoản đã xoá, điều kiện visibility.
 - Lọc trên giá trị thô (raw), không phải giá trị đã làm tròn để hiển thị.
 
-## 3. Hai quy tắc chặn đếm phồng {#fan-out}
+::: details Câu hỏi thường gặp
+- The bot's number differs from the screen. Which one is right?
+- Bot trả số khác màn hình thì tin bên nào?
+- What must the core query copy from the existing screen?
+- Core cần sao chép những điều kiện nào?
+:::
+
+## 3. Hai quy tắc chặn đếm phồng (fan-out) {#fan-out}
 
 **Join một bảng one-to-many nhân số dòng, nên measure nào cộng hay đếm trên dòng đều phồng theo.** Hai lỗi kinh điển: <T>fan trap</T> (một join one-to-many làm phồng một measure) và chasm trap (hai join one-to-many cùng gốc nhân nhau, phồng theo tích). Looker chữa bằng symmetric aggregates, MetricFlow dò loại entity để tránh join gây fan-out. Với một dataset, hai quy tắc sau chặn cả hai ngay từ cách dựng:
 
@@ -115,7 +155,15 @@ SATELLITES  nhiều dòng cho mỗi thành viên, mỗi dòng = MemberId + một
 
 Khi join một satellite để group by, measure phải là `COUNT(DISTINCT MemberId)`, không phải `COUNT(*)`. Và tổng các nhóm sẽ **lớn hơn** tổng thành viên: người có hai kỹ năng thuộc hai nhóm. Điều đó đúng, nhưng câu trả lời nên nói rõ.
 
-## 4. Kiến trúc: registry, compiler, tool mỏng {#architecture}
+::: details Câu hỏi thường gặp
+- What is a fan trap and a chasm trap?
+- Fan trap và chasm trap là gì?
+- Why use EXISTS instead of JOIN for filters?
+- Vì sao filter nên dùng `EXISTS` thay vì `JOIN`?
+- Vì sao tổng các nhóm lớn hơn tổng thành viên?
+:::
+
+## 4. Kiến trúc semantic layer: registry, compiler, tool mỏng {#architecture}
 
 **Câu hỏi nằm trong dữ liệu (registry), còn code (compiler) không biết câu hỏi cụ thể nào.**
 
@@ -141,7 +189,17 @@ Cả hai tool đi qua cùng registry nên số liệu không thể lệch nhau.
 
 **Quy tắc bảo trì:** thêm câu hỏi mới nghĩa là thêm entry vào registry, **không bao giờ sửa compiler**. Một câu hỏi buộc phải sửa compiler nghĩa là mô hình dữ liệu sai: dừng lại sửa mô hình, đừng thêm nhánh riêng cho câu đó. Đây là khác biệt cốt lõi so với builder kiểu `switch`, nơi mọi câu hỏi đều là một nhánh code.
 
-### Code mẫu: giai đoạn 1, đếm và filter {#code}
+::: details Câu hỏi thường gặp
+- How is a semantic layer structured: registry and compiler?
+- Kiến trúc registry + compiler hoạt động thế nào?
+- How do you add a new question to the semantic layer?
+- Thêm câu hỏi mới thì sửa ở đâu?
+- Khi nào phải sửa compiler?
+:::
+
+### Code mẫu semantic layer: giai đoạn 1, đếm và filter {#code}
+
+**Giai đoạn 1 gồm ba file: `StatsRequest` giữ hình dạng request, `Registry` khai báo measure, satellite và filter kèm whitelist giá trị, `Compiler` sinh CTE core, biến filter thành `IN` hoặc `EXISTS`, rồi sinh `SELECT`.**
 
 ::: code-group
 
@@ -267,9 +325,17 @@ WHERE core.MembershipStatus IN (100)
 
 **Vì sao an toàn dù ghép chuỗi:** giá trị từ request không bao giờ đi thẳng vào SQL. Mỗi giá trị qua `ToLiteral`, là một **whitelist**; giá trị lạ ném lỗi, nên gõ sai thì lỗi to thay vì trả số sai âm thầm. Tên cột và tên bảng chỉ đến từ registry. `@OrgId` lấy từ phiên đăng nhập phía server, không từ request. Giá trị tự do (khoảng ngày, số) thì dùng `SqlParameter`, không ghép.
 
-## 5. Tám hình dạng query {#shapes}
+::: details Câu hỏi thường gặp
+- How do you write a SQL compiler for a semantic layer in C#?
+- Viết compiler sinh SQL bằng C# thế nào?
+- Is building SQL by string concatenation safe here?
+- Ghép chuỗi SQL như vậy có bị SQL injection không?
+- Giá trị filter đi vào SQL qua đâu?
+:::
 
-**Hàng trăm câu hỏi thực tế chỉ gồm vài hình dạng**, nên một tool với vài tham số phủ hết:
+## 5. Tám hình dạng query thống kê {#shapes}
+
+**Hàng trăm câu hỏi thực tế chỉ gồm vài hình dạng**, nên một tool với vài tham số phủ hết. Tám hình dạng là: đếm một số, phân tách theo nhóm, phần trăm, cao nhất hoặc thấp nhất, chuỗi theo tháng hay quý, thống kê trên một giá trị, vào ra ròng, và so sánh hai kỳ:
 
 | Hình dạng | Gọi thế nào |
 |---|---|
@@ -286,7 +352,15 @@ WHERE core.MembershipStatus IN (100)
 
 Thứ tự xây: (1) core, filter, đếm không dimension: giai đoạn quyết định tính đúng, vì số khác màn hình thì mọi thứ phía trên đều sai; (2) một dimension, `includeEmptyGroups`, sort, take; (3) measure không phải đếm; (4) so sánh kỳ và bộ ba vào, ra, ròng.
 
-## 6. Làm cho SQL sinh ra debug được {#dev-experience}
+::: details Câu hỏi thường gặp
+- What query shapes does a statistics tool need to support?
+- Tool thống kê cần hỗ trợ những hình dạng query nào?
+- Why do empty groups disappear from grouped results?
+- `includeEmptyGroups` dùng để làm gì?
+- Nên xây các hình dạng theo thứ tự nào?
+:::
+
+## 6. Làm cho SQL do semantic layer sinh ra debug được {#dev-experience}
 
 **Hệ thống sinh SQL bị ghét vì không ai nhìn thấy SQL nó sinh ra.** Ba lớp bảo vệ nhắm đúng vào lý do đó:
 
@@ -294,14 +368,32 @@ Thứ tự xây: (1) core, filter, đếm không dimension: giai đoạn quyết
 2. **<T>Golden test</T> cho mỗi câu hỏi mẫu.** Mỗi câu một test, assert đúng chuỗi SQL compiler sinh. Sửa compiler thì diff cho thấy chính xác câu nào đổi. Golden test cũng là thứ cho phép thay hẳn engine về sau mà không sợ đổi đáp án.
 3. **Từ chối thẳng yêu cầu bất khả thi**: hai dimension đa trị, metric không khớp, filter ngoài quyền. Trả số sai một cách tự tin tệ hơn một lỗi rõ, vì sai grain có thể đếm đôi âm thầm hàng tháng trước khi ai phát hiện.
 
-## 7. Biến thể và trade-off {#trade-offs}
+::: details Câu hỏi thường gặp
+- How do you debug generated SQL?
+- Debug SQL do hệ thống sinh ra thế nào?
+- What is a golden test?
+- Golden test là gì, dùng khi nào?
+- Vì sao nên từ chối thẳng yêu cầu bất khả thi?
+:::
+
+## 7. Trade-off khi xây semantic layer {#trade-offs}
+
+**Tự viết registry + compiler hợp với một dataset, một tool; bảng snapshot ban đêm và công cụ có sẵn (Cube, dbt Semantic Layer) là lựa chọn khác, còn mở rộng builder cũ hay cho SQL tuỳ ý đi qua thì không nên.**
 
 - **Không nên** mở rộng builder cũ cho dữ liệu khác grain, không xây ngôn ngữ biểu thức hay cho SQL tuỳ ý đi qua. Builder nghìn dòng bắt đầu đúng từ đó.
 - **Bảng snapshot phi chuẩn hoá ban đêm** (một dòng mỗi thành viên, satellite đã làm phẳng) biến phần lớn câu hỏi thành query một bảng, đổi lại dữ liệu cũ một ngày. Vì contract của tool nói về measure và dimension chứ không về bảng, có thể thay backend sau mà không đụng tool, miễn golden test đã khoá đáp án.
 - **Công cụ có sẵn** (Cube, dbt Semantic Layer) đáng dùng khi có nhiều dataset và nhiều người tiêu thụ (BI, API, AI). Một dataset, một tool thì vài trăm dòng tự viết dễ hiểu và dễ sửa hơn.
 - **Câu hỏi engine không phủ**, nên liệt kê từ đầu thay vì nhồi vào: kiểm thiếu dữ liệu theo từng field, đếm xuyên mọi tổ chức (phá scope), dữ liệu không nằm trong SQL, quy tắc nằm trong C# chưa port sang SQL, và câu cần lịch sử chuyển trạng thái mà bản ghi hiện tại không giữ.
 
-## Câu hỏi phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- Should I build my own semantic layer or use Cube or dbt?
+- Nên tự viết semantic layer hay dùng Cube, dbt?
+- When is a denormalized nightly snapshot table a good idea?
+- Bảng snapshot ban đêm đổi lại cái gì?
+- Những câu hỏi nào semantic layer không phủ?
+:::
+
+## Câu hỏi phỏng vấn về semantic layer {#interview}
 
 ### Một query thống kê trả số lớn hơn thực tế sau khi thêm JOIN. Vì sao, sửa thế nào? <Badge type="warning" text="hay bị hỏi" /> {#inflated-count}
 
@@ -322,6 +414,13 @@ Thứ tự xây: (1) core, filter, đếm không dimension: giai đoạn quyết
 - Follow-up: "Sao tổng các nhóm lại lớn hơn tổng số người?" Vì một người thuộc nhiều nhóm; đó là đúng, không phải bug.
 :::
 
+::: details Câu hỏi thường gặp
+- A stats query returns a bigger number after adding a JOIN. Why?
+- Thêm JOIN xong số đếm bị lớn hơn thực tế, vì sao?
+- How do you fix double counting caused by a one-to-many join?
+- Thêm `DISTINCT` có sửa được đếm phồng không?
+:::
+
 ### Bạn cho LLM trả lời câu hỏi thống kê. Có để nó viết SQL không? <Badge type="warning" text="câu senior" /> {#llm-text-to-sql}
 
 ::: tip Trả lời nhanh
@@ -340,10 +439,43 @@ Không. Model chỉ chọn **measure và dimension có tên** trong một regist
 - Follow-up: "Câu hỏi mới mà registry không có?" Thêm entry; nếu phải sửa compiler thì mô hình sai.
 :::
 
-## Tự kiểm tra {#self-check}
+::: details Câu hỏi thường gặp
+- Would you let an LLM write SQL to answer analytics questions?
+- Có để LLM viết SQL trả lời câu hỏi thống kê không?
+- Text-to-SQL vs semantic layer: which is safer?
+- Connection read-only có đủ an toàn cho LLM không?
+:::
+
+## Tự kiểm tra: semantic layer và đếm phồng {#self-check}
+
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
 1. "Có bao nhiêu thành viên có kỹ năng Design hoặc Video": viết bằng `JOIN` thì sai ở đâu, viết bằng `EXISTS` thì vì sao đúng?
+
+   ::: details Đáp án
+   `JOIN` bảng kỹ năng (one-to-many) nhân số dòng: người có cả Design lẫn Video ra hai dòng, nên đếm trên dòng bị phồng. `EXISTS` chỉ hỏi "có ít nhất một dòng không", nên không nhân dòng và không cần `DISTINCT`. Xem [Hai quy tắc chặn đếm phồng](#fan-out).
+   :::
+
 2. Bot trả 1.204 thành viên Active, màn hình hiện 1.198. Bạn nghi phần nào của core trước?
+
+   ::: details Đáp án
+   Core phải sao chép nguyên cách màn hình đang tính, nên so từng điều kiện đó: chỉ lấy dòng quan hệ mới nhất của mỗi cặp (`ROW_NUMBER() ... ORDER BY Id DESC`), công thức `CASE` suy ra trạng thái hiển thị, điều kiện loại tài khoản test, đã xoá, visibility, và lọc trên giá trị thô. Xem [Core phải khớp số trên màn hình](#core).
+   :::
+
 3. Vì sao request Skill × Region bị từ chối thay vì cố trả lời?
+
+   ::: details Đáp án
+   Hai dimension đa trị cùng join vào một gốc thì nhân nhau (chasm trap), số phồng theo tích. Quy tắc 2 cho tối đa một dimension đa trị mỗi query, và trả số sai một cách tự tin tệ hơn một lỗi rõ. Xem [Hai quy tắc chặn đếm phồng](#fan-out) và [Làm cho SQL debug được](#dev-experience).
+   :::
+
 4. Câu "khu vực nào ít thành viên nhất" luôn trả một khu vực có ít nhất 1 người, dù có khu vực 0 người. Thiếu gì?
+
+   ::: details Đáp án
+   Thiếu `includeEmptyGroups`: phép nhóm phải bắt đầu từ danh sách tham chiếu (mọi khu vực) thay vì từ dòng thành viên, vì nhóm 0 người không có dòng nào để hiện. Xem [Tám hình dạng query](#shapes).
+   :::
+
 5. Bạn sửa compiler để tối ưu một CTE. Làm sao biết câu hỏi nào bị đổi đáp án?
+
+   ::: details Đáp án
+   Nhờ golden test: mỗi câu hỏi mẫu có một test assert đúng chuỗi SQL compiler sinh, nên sửa compiler thì diff cho thấy chính xác câu nào đổi. Xem [Làm cho SQL debug được](#dev-experience).
+   :::

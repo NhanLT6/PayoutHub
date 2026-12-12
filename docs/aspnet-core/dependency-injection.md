@@ -8,14 +8,25 @@ title: "Dependency Injection"
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="dAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker><marker id="dInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="dOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="dBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: Dependency Injection {#topic-map}
+
+**Bản đồ có ba phần: bậc thang vì sao cần DI (class tự `new` dính chặt, DI tiêm dependency vào, DIP để Core đặt ổ cắm, composition root ghép cả cây ở một gốc), hành trình 7 chặng của request 42 qua container (register, build root giữ singleton, tạo scope giữ scoped, framework xin controller, resolve từ lá lên gốc, action chạy, dispose ngược thứ tự), và hai thẻ so sánh lifetime với cách inject.** Bẫy đánh dấu đỏ: đăng ký trùng thì bản cuối thắng, captive dependency (root đừng giữ đồ của scope), và `GetService` rải rác khắp code (service locator); property injection chỉ có ở Autofac.
 
 <div class="fig">
 <svg viewBox="0 0 720 690" role="img" aria-label="Bản đồ chủ đề DI: bậc thang vì sao cần DI, hành trình request qua container, hai thẻ so sánh"><text x="10" y="22" font-size="13" text-anchor="start" font-weight="600" class="muted">Vì sao cần DI · một câu chuyện leo bậc</text><a href="#why" style="text-decoration:none"><rect class="boxBad" x="10" y="112" width="170" height="138" rx="8"/><text x="18" y="127" font-size="10" text-anchor="start" font-weight="600" class="muted">mục 1</text><rect class="box" x="23" y="154" width="54" height="30" rx="4"/><text x="50" y="173" font-size="10" text-anchor="middle">Service</text><ellipse class="lnBad" cx="87" cy="169" rx="9" ry="5" fill="none"/><ellipse class="lnBad" cx="101" cy="169" rx="9" ry="5" fill="none"/><text x="94" y="154" font-size="10" text-anchor="middle" class="mono badT">new</text><path class="boxBad" d="M115 153 L115 185 A23.0 5 0 0 0 161 185 L161 153 A23.0 5 0 0 0 115 153 Z"/><ellipse class="boxBad" cx="138.0" cy="153" rx="23.0" ry="5"/><text x="138" y="178" font-size="10" text-anchor="middle">SQL</text><text x="95.0" y="228" font-size="13" text-anchor="middle" font-weight="600" class="badT">Vấn đề</text><text x="95.0" y="245" font-size="11" text-anchor="middle">class tự new, dính chặt</text></a><a href="#concepts" style="text-decoration:none"><rect class="boxAcc" x="187" y="88" width="170" height="162" rx="8"/><text x="195" y="103" font-size="10" text-anchor="start" font-weight="600" class="muted">mục 2</text><rect class="box" x="210" y="139" width="44" height="14" rx="3"/><line class="ln" x1="202" y1="146" x2="210" y2="146"/><line class="ln" x1="202" y1="140" x2="202" y2="152"/><rect class="boxAcc" x="214" y="142" width="20" height="8" rx="2"/><line class="lnAcc" x1="254" y1="146" x2="280" y2="146"/><rect class="boxAcc" x="284" y="128" width="58" height="36" rx="4"/><text x="313" y="150" font-size="10" text-anchor="middle">Service</text><text x="238" y="132" font-size="9" text-anchor="middle" class="muted">repo</text><text x="272.0" y="204" font-size="13" text-anchor="middle" font-weight="600" class="accT">DI</text><text x="272.0" y="221" font-size="11" text-anchor="middle">dependency được tiêm vào</text></a><a href="#dip-arrow" style="text-decoration:none"><rect class="boxOk" x="364" y="64" width="170" height="186" rx="8"/><text x="372" y="79" font-size="10" text-anchor="start" font-weight="600" class="muted">mục 2</text><rect class="boxOk" x="393" y="88" width="96" height="28" rx="4"/><text x="441" y="107" font-size="11" text-anchor="middle" font-weight="600" class="okT">Core</text><path class="boxOk" d="M429 116 h24 v10 h-6 v-5 h-12 v5 h-6 z"/><rect class="box" x="393" y="136" width="96" height="24" rx="4"/><text x="441" y="153" font-size="11" text-anchor="middle">Infra</text><rect class="box" x="435" y="128" width="12" height="8" rx="1"/><line class="lnOk" x1="505" y1="152" x2="505" y2="98" marker-end="url(#dOk)"/><text x="515" y="128" font-size="9" text-anchor="start" class="okT">biết</text><text x="449.0" y="180" font-size="13" text-anchor="middle" font-weight="600" class="okT">DIP</text><text x="449.0" y="197" font-size="11" text-anchor="middle">Core đặt ổ cắm</text></a><a href="#pure-di" style="text-decoration:none"><rect class="box" x="541" y="40" width="170" height="210" rx="8"/><text x="549" y="55" font-size="10" text-anchor="start" font-weight="600" class="muted">mục 2</text><line class="ln" x1="626" y1="110" x2="582" y2="73"/><line class="ln" x1="626" y1="110" x2="626" y2="69"/><line class="ln" x1="626" y1="110" x2="670" y2="73"/><circle class="boxAcc" cx="582" cy="73" r="8"/><circle class="boxAcc" cx="626" cy="69" r="8"/><circle class="boxAcc" cx="670" cy="73" r="8"/><line class="ln" x1="626" y1="86" x2="626" y2="110"/><rect class="box" x="584" y="110" width="84" height="24" rx="4"/><text x="626" y="126" font-size="10" text-anchor="middle" class="mono">Program.cs</text><text x="626.0" y="156" font-size="13" text-anchor="middle" font-weight="600">Composition root</text><text x="626.0" y="173" font-size="11" text-anchor="middle">một gốc ghép cả cây</text></a><text x="10" y="290" font-size="13" text-anchor="start" font-weight="600" class="muted">Container làm gì · hành trình của request 42 (chặng như bản đồ ở mục 3)</text><rect class="box dash" x="14" y="304" width="206" height="208" rx="10"/><text x="24" y="322" font-size="10.5" text-anchor="start" class="muted">lúc khởi động</text><rect class="boxAcc dash" x="232" y="304" width="476" height="208" rx="10"/><text x="242" y="322" font-size="10.5" text-anchor="start" class="accT">mỗi request</text><line class="ln" x1="30" y1="400" x2="700" y2="400"/><a href="#register" style="text-decoration:none"><rect class="box" x="44" y="330" width="36" height="44" rx="4"/><line class="ln" x1="51" y1="342" x2="73" y2="342"/><line class="ln" x1="51" y1="351" x2="73" y2="351"/><rect class="boxAcc" x="49" y="359" width="26" height="8" rx="2"/><circle cx="62" cy="400" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="62" cy="400" r="12"/><text x="62" y="405" font-size="12" text-anchor="middle" font-weight="700" class="accT">1</text><text x="62" y="430" font-size="11.5" text-anchor="middle" font-weight="600">Register</text><text x="62" y="446" font-size="10" text-anchor="middle" class="badT">trùng: bản cuối thắng</text></a><a href="#lifetime-cache" style="text-decoration:none"><rect class="boxOk" x="135" y="332" width="60" height="42" rx="6"/><circle class="boxAcc" cx="165" cy="353" r="9"/><text x="165" y="357" font-size="10" text-anchor="middle" font-weight="700" class="accT">1</text><text x="185" y="346" font-size="12" text-anchor="middle" class="okT">∞</text><circle cx="165" cy="400" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="165" cy="400" r="12"/><text x="165" y="405" font-size="12" text-anchor="middle" font-weight="700" class="accT">2</text><text x="165" y="430" font-size="11.5" text-anchor="middle" font-weight="600">Build → root</text><text x="165" y="446" font-size="10" text-anchor="middle" class="muted">giữ singleton</text></a><a href="#lifetime-cache" style="text-decoration:none"><rect class="boxAcc" x="274" y="332" width="52" height="42" rx="6"/><circle class="box" cx="300" cy="348" r="7"/><text x="300" y="368" font-size="9" text-anchor="middle" class="accT">#42</text><circle cx="300" cy="400" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="300" cy="400" r="12"/><text x="300" y="405" font-size="12" text-anchor="middle" font-weight="700" class="accT">3</text><text x="300" y="430" font-size="11.5" text-anchor="middle" font-weight="600">Tạo scope</text><text x="300" y="446" font-size="10" text-anchor="middle" class="muted">giữ scoped</text></a><a href="#who-calls" style="text-decoration:none"><rect class="box" x="372" y="334" width="56" height="20" rx="4"/><text x="400" y="348" font-size="9" text-anchor="middle">ASP.NET</text><line class="ln" x1="400" y1="354" x2="400" y2="372" marker-end="url(#dInk)"/><circle cx="400" cy="400" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="400" cy="400" r="12"/><text x="400" y="405" font-size="12" text-anchor="middle" font-weight="700" class="accT">4</text><text x="400" y="430" font-size="11.5" text-anchor="middle" font-weight="600">Xin controller</text><text x="400" y="446" font-size="10" text-anchor="middle" class="muted">framework gọi</text></a><a href="#resolve" style="text-decoration:none"><line class="ln" x1="500" y1="336" x2="486" y2="354"/><line class="ln" x1="500" y1="336" x2="514" y2="354"/><line class="ln" x1="486" y1="354" x2="486" y2="370"/><circle class="box" cx="500" cy="336" r="6"/><circle class="box" cx="486" cy="354" r="6"/><circle class="box" cx="514" cy="354" r="6"/><circle class="boxAcc" cx="486" cy="370" r="6"/><circle cx="500" cy="400" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="500" cy="400" r="12"/><text x="500" y="405" font-size="12" text-anchor="middle" font-weight="700" class="accT">5</text><text x="500" y="430" font-size="11.5" text-anchor="middle" font-weight="600">Resolve</text><text x="500" y="446" font-size="10" text-anchor="middle" class="muted">lá trước, lên gốc</text></a><a href="#how-container-works" style="text-decoration:none"><circle class="boxOk" cx="595" cy="352" r="18"/><path class="boxAcc" d="M589 342 L604 352 L589 362 Z"/><circle cx="595" cy="400" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="595" cy="400" r="12"/><text x="595" y="405" font-size="12" text-anchor="middle" font-weight="700" class="accT">6</text><text x="595" y="430" font-size="11.5" text-anchor="middle" font-weight="600">Action chạy</text></a><a href="#dispose" style="text-decoration:none"><path class="boxBad" d="M656 342 h32 l-4 32 h-24 z"/><line class="lnBad" x1="652" y1="339" x2="692" y2="339"/><text x="672" y="360" font-size="9" text-anchor="middle">3→1</text><circle cx="672" cy="400" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="672" cy="400" r="12"/><text x="672" y="405" font-size="12" text-anchor="middle" font-weight="700" class="accT">7</text><text x="672" y="430" font-size="11.5" text-anchor="middle" font-weight="600">Dispose</text><text x="672" y="446" font-size="10" text-anchor="middle" class="muted">ngược thứ tự</text></a><a href="#captive-rule" style="text-decoration:none"><rect class="boxBad" x="157" y="460" width="150" height="44" rx="6"/><line class="lnBad" x1="167" y1="466" x2="167" y2="498"/><line class="lnBad" x1="173" y1="466" x2="173" y2="498"/><line class="lnBad" x1="179" y1="466" x2="179" y2="498"/><line class="lnBad" x1="185" y1="466" x2="185" y2="498"/><circle class="boxAcc" cx="176" cy="482" r="5"/><text x="244" y="478" font-size="11.5" text-anchor="middle" font-weight="700" class="badT">Captive</text><text x="244" y="494" font-size="9.5" text-anchor="middle" class="badT">root đừng giữ đồ scope</text></a><line class="lnBad dash" x1="232" y1="460" x2="232" y2="414"/><text x="10" y="540" font-size="13" text-anchor="start" font-weight="600" class="muted">Đứng riêng · so sánh</text><a href="#lifetime-cache" style="text-decoration:none"><rect class="box" x="14" y="552" width="340" height="130" rx="10"/><text x="24" y="568" font-size="10" text-anchor="start" font-weight="600" class="muted">mục 3</text><text x="184" y="570" font-size="13" text-anchor="middle" font-weight="600">Lifetime</text><text x="30" y="596" font-size="10.5" text-anchor="start">Singleton</text><rect class="boxOk" x="110" y="586" width="230" height="12" rx="3"/><text x="30" y="622" font-size="10.5" text-anchor="start">Scoped</text><rect class="boxAcc" x="110" y="612" width="74" height="12" rx="3"/><rect class="boxAcc" x="188" y="612" width="74" height="12" rx="3"/><rect class="boxAcc" x="266" y="612" width="74" height="12" rx="3"/><text x="30" y="648" font-size="10.5" text-anchor="start">Transient</text><rect class="box" x="110.0" y="638" width="19" height="12" rx="2"/><rect class="box" x="133.3" y="638" width="19" height="12" rx="2"/><rect class="box" x="156.6" y="638" width="19" height="12" rx="2"/><rect class="box" x="179.9" y="638" width="19" height="12" rx="2"/><rect class="box" x="203.2" y="638" width="19" height="12" rx="2"/><rect class="box" x="226.5" y="638" width="19" height="12" rx="2"/><rect class="box" x="249.8" y="638" width="19" height="12" rx="2"/><rect class="box" x="273.1" y="638" width="19" height="12" rx="2"/><rect class="box" x="296.4" y="638" width="19" height="12" rx="2"/><rect class="box" x="319.70000000000005" y="638" width="19" height="12" rx="2"/><text x="184" y="672" font-size="10" text-anchor="middle" class="muted">cả app · mỗi request · mỗi lần resolve</text></a><a href="#injection-types" style="text-decoration:none"><rect class="box" x="366" y="552" width="340" height="130" rx="10"/><text x="376" y="568" font-size="10" text-anchor="start" font-weight="600" class="muted">mục 5</text><text x="536" y="570" font-size="13" text-anchor="middle" font-weight="600">Inject cách nào</text><rect class="boxOk" x="380" y="582" width="312" height="24" rx="4"/><text x="392" y="598" font-size="10.5" text-anchor="start" class="mono">constructor(repo, clock)</text><text x="680" y="599" font-size="13" text-anchor="middle" font-weight="700" class="okT">✓</text><rect class="box" x="380" y="612" width="312" height="24" rx="4"/><text x="392" y="628" font-size="10.5" text-anchor="start" class="mono">property (chỉ Autofac)</text><text x="680" y="629" font-size="12" text-anchor="middle" font-weight="700" class="muted">△</text><rect class="boxBad" x="380" y="642" width="312" height="24" rx="4"/><text x="392" y="658" font-size="10.5" text-anchor="start" class="mono">sp.GetService&lt;T&gt;() rải rác</text><text x="680" y="659" font-size="13" text-anchor="middle" font-weight="700" class="badT">✗</text></a></svg>
 <p class="fig-caption">Ôn lại: leo bậc thang, đi hết con đường, rồi xem 2 thẻ; tự giải thích từng chỗ. Chỗ nào không nói được thì bấm vào để đọc mục đó.</p>
 </div>
 
-## 1. DI giải quyết vấn đề gì {#why}
+::: details Câu hỏi thường gặp
+- What is dependency injection and why do we need it?
+- Dependency Injection là gì, giải quyết vấn đề gì?
+- How does the ASP.NET Core DI container work end to end?
+- Tổng quan DI trong ASP.NET Core gồm những phần nào?
+:::
+
+## 1. DI giải quyết vấn đề gì: class tự new dependency {#why}
+
+**Khi class vừa dùng dependency vừa tự quyết định tạo dependency nào, nó không test riêng được, đổi hạ tầng là phải sửa nghiệp vụ, và không ai điều phối việc dùng chung; DI tách hai việc đó ra.**
 
 Bắt đầu từ code chưa có DI. `PayoutService` cần đọc payout từ DB nên tự `new` repository:
 
@@ -46,7 +57,16 @@ Gốc chung của cả 3: **class vừa dùng dependency, vừa tự quyết đ�
 </template>
 </Compare>
 
-## 2. Từ một đoạn code tới bốn khái niệm {#concepts}
+::: details Câu hỏi thường gặp
+- What problem does dependency injection solve?
+- DI giải quyết vấn đề gì, sao không tự new?
+- Why is newing up dependencies inside a class bad?
+- Class tự new repository thì khó test thế nào?
+:::
+
+## 2. Từ một đoạn code tới bốn khái niệm: DI, DIP, composition root, container {#concepts}
+
+**DI, DIP, composition root và DI container là bốn nấc lần lượt chữa cái đau của `PayoutService` tự `new`.**
 
 Không cần thuộc định nghĩa. Lấy `PayoutService` ở trên, chữa từng cái đau một; chữa xong nấc nào thì nấc đó được dán một cái tên.
 
@@ -91,10 +111,31 @@ Không cần thuộc định nghĩa. Lấy `PayoutService` ở trên, chữa t�
 - **<T>DIP</T>** (Nấc 2) trả lời _class biết tới cái gì_: chỉ biết interface do Core định nghĩa, mũi tên phụ thuộc giữa project bị lật ngược, xem [cách đọc mũi tên](#dip-arrow). Nấc 1 đã có DI mà chưa có DIP, nên hai thứ độc lập với nhau.
 - **Composition root** (Nấc 3) trả lời _ghép object **ở đâu**_: một chỗ duy nhất viết `new` cho class cụ thể, gần điểm khởi động; ở PayoutHub là `Program.cs` của Api. "Root" ở đây là gốc của code: chỗ bắt đầu ghép cả cây (khác với _root provider_ ở [mục 3](#lifetime-cache)). Làm tay như vậy gọi là <T>Pure DI</T>.
 - **DI container** (Nấc 4) trả lời _ghép **bằng gì**_: công cụ làm hộ Nấc 3. Ngoài thực tế hai nấc này gộp làm một: `Program.cs` có `builder.Services.Add…` chính là composition root dùng container. Tách ra để thấy hai trường hợp lệch nhau: **có nấc 3 mà không có nấc 4** là unit test tự viết `new PayoutService(fakeRepo, fakeClock)`; **có nấc 4 mà mất nấc 3** là `GetService` rải khắp code, tức service locator.
+
+::: details Câu hỏi thường gặp
+- What is the difference between DI, DIP and a DI container?
+- DI, DIP, composition root khác nhau thế nào?
+- What is a composition root?
+- Có DI mà không có DIP được không?
+:::
+
+### IoC và service locator so với bốn nấc DI {#ioc-and-locator}
+
+**IoC không phải một nấc riêng mà là hệ quả của DI, còn service locator là đi ngược nấc 1: có container nhưng class lại tự đi lấy dependency.**
+
 - **IoC** không phải một bước riêng mà là hệ quả: khi container tạo object thì bạn cũng không tự gọi controller nữa, framework gọi. IoC là ý tưởng "framework gọi bạn"; DI là IoC áp vào việc tạo object.
 - **Service locator** là đi ngược Nấc 1: class nhận `IServiceProvider` rồi tự `GetService`, tức là lại tự đi lấy dependency. Có container nhưng không còn là DI, xem [Service locator](#service-locator).
 
-### Nấc 2: đọc mũi tên phụ thuộc thế nào {#dip-arrow}
+::: details Câu hỏi thường gặp
+- How do IoC and service locator relate to dependency injection?
+- IoC có phải là DI không?
+- Is service locator still dependency injection?
+- Inject IServiceProvider có phải DI không?
+:::
+
+### DIP: đọc mũi tên phụ thuộc thế nào {#dip-arrow}
+
+**Mũi tên phụ thuộc `A ──► B` nghĩa là A biết B tồn tại trong source code, không phải chiều gọi hàm lúc chạy; DIP lật chiều mũi tên đó bằng cách đặt interface trong Core.**
 
 Mũi tên `A ──► B` nghĩa là **A biết B tồn tại**: trong code A có `using` tới B, project A reference project B. Hệ quả: **B đổi thì A có thể phải sửa và build lại**. Mũi tên này **không phải chiều gọi hàm lúc chạy**.
 
@@ -109,7 +150,16 @@ Mũi tên `A ──► B` nghĩa là **A biết B tồn tại**: trong code A c�
 "Sau này đổi DB" là lý do **yếu nhất** cho DIP: gần như không ai đổi DB. Cái giá thật khi Core gọi thẳng SQL/EF là **test logic tiền phải có DB thật** và rule nghiệp vụ trộn với chi tiết SQL. Nhiều team cố ý không làm repository interface trên EF Core: coi `DbContext` là lớp trừu tượng và test bằng DB thật (SQLite, Testcontainers). Hợp lệ. Chỗ DIP thật sự đáng làm là ranh giới **chậm hoặc không ổn định**: gọi FakeBank qua HTTP, `TimeProvider`, message bus, email; không có bản giả thì không test được "bank trả 500".
 :::
 
-### Nấc 3 viết tay trông thế nào {#pure-di}
+::: details Câu hỏi thường gặp
+- What does the Dependency Inversion Principle actually invert?
+- DIP đảo ngược cái gì, chiều gọi hàm hay chiều phụ thuộc?
+- Where should the repository interface live, Core or Infrastructure?
+- Hệ thống dính chặt SQL Server thì có cần interface không?
+:::
+
+### Composition root viết tay (Pure DI) trông thế nào {#pure-di}
+
+**Composition root viết tay (Pure DI) là chỗ khởi động tự `new` cả cây object từ lá lên gốc, đủ cho vài class nhưng không đủ khi có hàng trăm class.**
 
 ```csharp
 // Composition root viết tay: Main tự new cả cây, từ lá lên gốc
@@ -122,7 +172,16 @@ await job.RunAsync();
 
 Với 5 class thì viết tay được. Với 200 class, lifetime khác nhau và phải dispose đúng lúc, thì cần container: đó là mục tiếp theo.
 
-## 3. Container hoạt động thế nào {#how-container-works}
+::: details Câu hỏi thường gặp
+- What is Pure DI?
+- DI không dùng container viết thế nào?
+- Can you do dependency injection without a container?
+- Composition root viết tay trông ra sao?
+:::
+
+## 3. DI container hoạt động thế nào {#how-container-works}
+
+**Container có một root provider cho cả app giữ singleton và một scope con cho mỗi request giữ scoped, còn `IServiceCollection` chỉ là bảng công thức dùng chung.**
 
 Bản đồ dưới đây cho thấy các thành phần liên quan nhau thế nào, theo một request `GET /payouts/42`. Các mục con bên dưới phóng to từng chặng.
 
@@ -141,7 +200,17 @@ Bản đồ dưới đây cho thấy các thành phần liên quan nhau thế n�
 
 Gói lại thành một câu: **`IServiceCollection` là bảng công thức, provider là thứ làm ra và giữ object; có một provider gốc cho cả app (giữ singleton) và một provider con cho mỗi request (giữ scoped)**. Mọi lần "xin một object" đều là xin một trong hai provider đó.
 
-### Chặng 1–2: đăng ký là một list công thức {#register}
+::: details Câu hỏi thường gặp
+- How does a DI container work internally?
+- DI container hoạt động bên trong thế nào?
+- What is the root provider and what is a scope?
+- IServiceCollection và IServiceProvider khác nhau gì?
+- Một request đi qua container thế nào?
+:::
+
+### Đăng ký service: `IServiceCollection` là một list công thức {#register}
+
+**Đăng ký service chỉ là thêm công thức vào một list, nên đăng ký trùng không ghi đè: inject `T` nhận bản cuối, inject `IEnumerable<T>` nhận tất cả.**
 
 **ServiceDescriptor**: một dòng đăng ký, gồm 3 thứ: _hỏi type nào_ (`IPayoutRepository`), _trả gì_ (class, factory hoặc instance có sẵn), _sống bao lâu_ (lifetime). **`IServiceCollection`** chỉ là một list các dòng này.
 
@@ -154,7 +223,17 @@ Gói lại thành một câu: **`IServiceCollection` là bảng công thức, pr
 - **Open generic**: một dòng `typeof(ILogger<>) → typeof(Logger<>)` phục vụ mọi `ILogger<X>`; container đóng generic lúc resolve.
 - **Build** (`builder.Build()`) chụp lại list thành **`IServiceProvider`**, sau đó list bị khoá: thêm đăng ký sau `Build()` thì ASP.NET Core ném lỗi. Ở Development, `ValidateOnBuild` + `ValidateScopes` kiểm tra luôn: thiếu đăng ký, [captive dependency](#captive-rule).
 
-### Chặng 4–5: resolve là đệ quy {#resolve}
+::: details Câu hỏi thường gặp
+- What happens when you register the same interface twice?
+- Đăng ký trùng interface thì inject nhận bản nào?
+- What is a ServiceDescriptor?
+- TryAdd khác Add thế nào?
+- Thêm đăng ký sau Build() thì sao?
+:::
+
+### Resolve dependency là đệ quy {#resolve}
+
+**Resolve là đệ quy: muốn tạo một class thì phải resolve từng tham số constructor của nó trước, nên object được tạo từ lá ngược lên gốc.**
 
 Muốn tạo `PayoutsController` thì đọc constructor, thấy cần `IPayoutService`, đi resolve cái đó, cứ thế xuống tới lá. **Tạo object từ lá ngược lên gốc.** Container dùng <T>reflection</T> để đọc constructor ở lần resolve đầu, các lần sau dùng công thức đã biên dịch và cache (call site), gần bằng tự `new`.
 
@@ -169,9 +248,17 @@ Ba luật của bước này:
 - **Vòng tròn** (A cần B, B cần A): ném `InvalidOperationException` "A circular dependency was detected". Sửa bằng cách tách phần dùng chung ra class thứ ba; `Lazy<T>` hay inject `IServiceProvider` chỉ là giấu vấn đề.
 - **Chỉ constructor injection**: container của Microsoft chỉ tự làm constructor injection, xem [Ba cách đưa dependency vào](#injection-types).
 
-### Chặng 5: lifetime quyết định object được dùng lại ở đâu {#lifetime-cache}
+::: details Câu hỏi thường gặp
+- How does the container resolve a dependency tree?
+- Container chọn constructor nào khi có nhiều constructor?
+- What happens with a circular dependency in DI?
+- Object nào được tạo đầu tiên khi resolve?
+- Container dùng reflection có chậm không?
+:::
 
-Lifetime trả lời: **container tạo bao nhiêu object, và giữ lại để dùng lại trong phạm vi nào**.
+### Lifetime quyết định object được dùng lại ở đâu {#lifetime-cache}
+
+**Lifetime trả lời: container tạo bao nhiêu object, và giữ lại để dùng lại trong phạm vi nào.**
 
 ```
 Singleton : [ 1 object ]──────────── dùng chung cho cả app ────────────
@@ -186,23 +273,31 @@ Transient : mỗi lần xin là 1 object mới, kể cả trong cùng 1 request
 <p class="fig-caption">Hai request không bao giờ thấy DbContext của nhau. Singleton giữ một scoped service là kéo nó ra khỏi hộp của nó: đó là captive dependency.</p>
 </div>
 
-| Lifetime | Ví dụ hợp lý | Lưu ý |
-|---|---|---|
-| Transient | Validator, mapper: nhỏ, không state, rẻ để tạo | Cùng một request có thể có nhiều instance khác nhau |
-| Scoped | `DbContext`, <T>unit of work</T>, user hiện tại | Mọi service trong request dùng chung một `DbContext`, nên `SaveChanges` một lần là ghi hết trong một transaction. Để transient thì mỗi repository một context, mất <T>atomic</T> |
-| Singleton | Cache, config đã nạp, `IHttpClientFactory`, `ILogger<T>` | Có state thì phải <T>thread-safe</T>; không được giữ service scoped |
+Mỗi lifetime hợp với một kiểu object:
+
+- **Transient**: hợp với validator, mapper: nhỏ, không state, rẻ để tạo. Lưu ý: cùng một request có thể có nhiều instance khác nhau.
+- **Scoped**: hợp với `DbContext`, <T>unit of work</T>, user hiện tại. Lưu ý: mọi service trong request dùng chung một `DbContext`, nên `SaveChanges` một lần là ghi hết trong một transaction. Để transient thì mỗi repository một context, mất <T>atomic</T>.
+- **Singleton**: hợp với cache, config đã nạp, `IHttpClientFactory`, `ILogger<T>`. Lưu ý: có state thì phải <T>thread-safe</T>; không được giữ service scoped.
 
 **Chọn lifetime theo câu hỏi "object có giữ dữ liệu riêng của request không?"**, không theo "nó chạy lúc nào". `GlobalExceptionHandler` chỉ chạy trong request nhưng nhận `httpContext` qua tham số, không lưu lại, nên singleton vẫn an toàn (`AddExceptionHandler<T>()` đăng ký nó là singleton). `DbContext` giữ change tracker và connection của request nên phải scoped.
 
+::: details Câu hỏi thường gặp
+- What are Transient, Scoped and Singleton lifetimes?
+- Transient, Scoped, Singleton khác nhau thế nào?
+- How do I choose a service lifetime?
+- Vì sao DbContext phải là scoped?
+- Root provider là gì?
+:::
+
 ### Captive dependency: sống lâu không được giữ sống ngắn {#captive-rule}
 
-Object được tạo ra sống theo **chỗ giữ nó**. Singleton giữ một scoped service thì service đó bị kéo ra khỏi scope và sống suốt đời app: một `DbContext` dùng chung cho mọi request, sai dữ liệu và không thread-safe. Đó là <T>captive dependency</T>.
+**Object được tạo ra sống theo chỗ giữ nó, nên service sống lâu không được giữ service sống ngắn.** Singleton giữ một scoped service thì service đó bị kéo ra khỏi scope và sống suốt đời app: một `DbContext` dùng chung cho mọi request, sai dữ liệu và không thread-safe. Đó là <T>captive dependency</T>.
 
-| Inject ↓ vào → | Transient | Scoped | Singleton |
-|---|---|---|---|
-| **Transient** | OK | OK | Chạy được nhưng bị kéo dài thành singleton; chỉ ổn nếu không state và thread-safe |
-| **Scoped** | OK | OK | **Sai**. Bị chặn khi bật `ValidateScopes` |
-| **Singleton** | OK | OK | OK |
+Inject lifetime nào vào lifetime nào được:
+
+- **Transient inject vào**: transient OK, scoped OK. Vào singleton thì chạy được nhưng bị kéo dài thành singleton; chỉ ổn nếu không state và thread-safe.
+- **Scoped inject vào**: transient OK, scoped OK. Vào singleton là **sai**, bị chặn khi bật `ValidateScopes`.
+- **Singleton inject vào**: transient, scoped, singleton đều OK.
 
 Singleton (hoặc `BackgroundService`) cần scoped thì **tự tạo scope**, không resolve từ root:
 
@@ -220,7 +315,16 @@ public class DailyReportJob(IServiceScopeFactory scopes) : BackgroundService
 
 Config cũng vậy: singleton cần giá trị mới nhất thì dùng `IOptionsMonitor` (singleton), không dùng `IOptionsSnapshot` (scoped), xem [Options pattern](/aspnet-core/options-pattern#three-interfaces).
 
-### Chặng 7: ai tạo thì người đó dispose {#dispose}
+::: details Câu hỏi thường gặp
+- What is a captive dependency?
+- Singleton inject scoped service thì sao?
+- How do I use DbContext inside a singleton or BackgroundService?
+- Lifetime nào được inject vào lifetime nào?
+:::
+
+### Container dispose service: ai tạo thì người đó dispose {#dispose}
+
+**Container chỉ dispose object nó tự tạo, ngược thứ tự tạo, khi scope chứa chúng kết thúc (singleton thì khi app tắt).**
 
 ```
 tạo:      1 DbContext   2 Repository   3 PayoutService   4 Controller
@@ -231,7 +335,16 @@ dispose:  4 → 3 → 2 → 1        (ngược thứ tự tạo, lúc scope kế
 - Object bạn tự `new` rồi đăng ký bằng instance (`AddSingleton(myObj)`) thì container **không** dispose.
 - Transient `IDisposable` resolve từ **root** bị root giữ tham chiếu tới lúc app tắt: mỗi lần resolve lại giữ thêm một object, thành <T>memory leak</T>. Luôn resolve trong scope.
 
-## 4. Tự viết một mini container {#mini-container}
+::: details Câu hỏi thường gặp
+- How does the DI container dispose services?
+- Container dispose object theo thứ tự nào?
+- Does the container dispose instances I registered myself?
+- Resolve transient IDisposable từ root có sao không?
+:::
+
+## 4. Tự viết một mini DI container {#mini-container}
+
+**Một mini container khoảng 80 dòng là đủ đi qua các chặng: đăng ký vào list, build root, tạo scope, resolve đệ quy, cache theo lifetime và dispose ngược thứ tự.**
 
 Khoảng 80 dòng là đủ các chặng trên [bản đồ](#how-container-works). Đọc theo số chặng trong comment.
 
@@ -369,7 +482,7 @@ public class PayoutService(IPayoutRepository repo, IClock clock) { }
 
 :::
 
-Bản thật khác bản mini ở đâu:
+Bản thật khác bản mini ở năm chỗ: descriptor có thêm factory, instance và keyed service; có `IEnumerable<T>` và open generic; dùng call site đã biên dịch thay cho reflection mỗi lần; thread-safe; và `ValidateOnBuild` kiểm tra cả cây lúc start.
 
 | Mini | `Microsoft.Extensions.DependencyInjection` |
 |---|---|
@@ -379,9 +492,16 @@ Bản thật khác bản mini ở đâu:
 | Không lock | Thread-safe: hai request cùng tạo một singleton vẫn chỉ ra một object |
 | Kiểm tra lúc resolve | `ValidateOnBuild` kiểm tra cả cây ngay lúc start |
 
-## 5. Ba cách đưa dependency vào {#injection-types}
+::: details Câu hỏi thường gặp
+- How would you write a simple DI container yourself?
+- Tự viết một DI container nhỏ thế nào?
+- What does the real Microsoft container add over a mini one?
+- Mini container cache singleton ở đâu, scoped ở đâu?
+:::
 
-Ba cách khác nhau ở một điểm: **lúc object vừa được tạo xong, nó đã có đủ dependency chưa**.
+## 5. Ba cách đưa dependency vào: constructor, method, property {#injection-types}
+
+**Ba cách khác nhau ở một điểm: lúc object vừa được tạo xong, nó đã có đủ dependency chưa.**
 
 ::: code-group
 
@@ -425,7 +545,16 @@ Property:     new() ── [ Repo == null ] ── container gán Repo ── d�
 
 Container của Microsoft chỉ tự làm **constructor injection**; method injection chỉ có ở chỗ framework gọi (`InvokeAsync`, `[FromServices]` trong action, tham số lambda Minimal API).
 
+::: details Câu hỏi thường gặp
+- What types of dependency injection are there?
+- Có mấy cách inject dependency?
+- Constructor, method and property injection: what is the difference?
+- Method injection dùng ở đâu trong ASP.NET Core?
+:::
+
 ### Vì sao Microsoft không làm property injection {#why-no-property-injection}
+
+**Microsoft không làm property injection vì nó để object có lúc thiếu dependency, giấu dependency khỏi constructor, và container mặc định cố tình tối giản.**
 
 Cả ba lý do đều suy ra từ cái khoảng hở ở hình trên:
 
@@ -433,9 +562,18 @@ Cả ba lý do đều suy ra từ cái khoảng hở ở hình trên:
 2. **Dependency bị giấu**: đọc constructor không biết class cần gì; property public thì ai cũng gán lại được.
 3. **Container mặc định cố tình tối giản**: nó là mẫu số chung để Autofac, Lamar... cắm vào thay thế (`builder.Host.UseServiceProviderFactory(...)`). Cần thêm tính năng thì cắm container khác.
 
+::: details Câu hỏi thường gặp
+- Why does the built-in .NET container not support property injection?
+- Sao container của Microsoft không có property injection?
+- What are the downsides of property injection?
+- Property injection gây lỗi gì khi test?
+:::
+
 ## 6. Autofac: thay container có sẵn bằng container khác {#autofac}
 
-**Nguyên lý**: ở [bản đồ](#how-container-works), framework chỉ nói chuyện với `IServiceProvider` (chặng 3–5). Ai đứng sau interface đó cũng được, nên có thể rút container có sẵn ra và cắm Autofac vào:
+**Framework chỉ nói chuyện với `IServiceProvider`, nên có thể thay container có sẵn bằng Autofac; chỉ cần khi container có sẵn thiếu thứ mình cần.**
+
+Nguyên lý: ở [bản đồ](#how-container-works), framework chỉ nói chuyện với `IServiceProvider` (chặng 3–5). Ai đứng sau interface đó cũng được, nên có thể rút container có sẵn ra và cắm Autofac vào:
 
 ```csharp
 builder.Host.UseServiceProviderFactory(new AutofacServiceProviderFactory());
@@ -448,9 +586,17 @@ Vậy câu hỏi "có cần Autofac không" chỉ là: **container có sẵn có
 
 Property injection của Autofac **không tự động**. Nó chỉ chạy khi bạn bật `PropertiesAutowired()`, hoặc khi property có `required` (Autofac 7+; thiếu đăng ký thì báo lỗi như tham số constructor, không để null). Dùng cho object mà container không được gọi constructor (page Web Forms do ASP.NET tự `new`) hoặc dependency tuỳ chọn; không dùng để giấu constructor quá dài.
 
+::: details Câu hỏi thường gặp
+- Do I still need Autofac in ASP.NET Core?
+- Khi nào cần thay container mặc định bằng Autofac?
+- How do you plug Autofac into ASP.NET Core?
+- Vì sao code .NET Framework cũ hay dùng Autofac, Unity, Ninject?
+- Property injection của Autofac có tự động không?
+:::
+
 ## 7. Ai gọi container: IoC trong ASP.NET Core {#who-calls}
 
-Trong code của bạn **không có chỗ nào gọi `GetService`**. Khi request vào, framework tạo scope (`HttpContext.RequestServices`), tìm controller, dựng controller kèm toàn bộ dependency, gọi action, rồi dispose scope. Đó là <T>IoC</T>: bạn chỉ khai báo "tôi cần gì" ở constructor.
+**Trong code của bạn không có chỗ nào gọi `GetService`: framework tự tạo scope và dựng controller, đó là IoC.** Khi request vào, framework tạo scope (`HttpContext.RequestServices`), tìm controller, dựng controller kèm toàn bộ dependency, gọi action, rồi dispose scope. Đó là <T>IoC</T>: bạn chỉ khai báo "tôi cần gì" ở constructor.
 
 Controller mặc định **không** nằm trong container: controller activator dùng `ActivatorUtilities` gọi constructor và lấy từng tham số từ `RequestServices`. Vì vậy controller không cần `AddScoped` mà vẫn được inject. Muốn controller thật sự nằm trong container (vd để decorate) thì gọi `AddControllersAsServices()`.
 
@@ -463,9 +609,16 @@ Controller mặc định **không** nằm trong container: controller activator 
 </template>
 </Compare>
 
+::: details Câu hỏi thường gặp
+- Who calls the DI container in ASP.NET Core?
+- Controller có cần đăng ký vào container không?
+- How is IoC applied in ASP.NET Core?
+- AddControllersAsServices dùng khi nào?
+:::
+
 ### Service locator là gì, sao không nên dùng {#service-locator}
 
-**Service locator**: class nhận "cái kho" (`IServiceProvider`) rồi tự lấy thứ nó cần khi chạy tới, thay vì khai báo thứ nó cần ở constructor.
+**Service locator là khi class nhận "cái kho" (`IServiceProvider`) rồi tự lấy thứ nó cần khi chạy tới, thay vì khai báo thứ nó cần ở constructor.**
 
 ```csharp
 public class PayoutService(IServiceProvider sp)        // constructor không nói gì về nhu cầu thật
@@ -488,8 +641,17 @@ Bốn cái giá, đều do dependency bị giấu khỏi constructor:
 
 Chấp nhận được khi **chính framework không inject được** hoặc **chỉ biết cần gì lúc chạy**: factory chọn implementation theo key (`GetRequiredKeyedService`), `IServiceScopeFactory` trong `BackgroundService`. Giữ những chỗ này ở tầng hạ tầng, không rải trong nghiệp vụ.
 
+::: details Câu hỏi thường gặp
+- What is the service locator anti-pattern?
+- Service locator là gì, sao không nên dùng?
+- When is calling GetService acceptable?
+- Inject IServiceProvider rồi GetService có vấn đề gì?
+:::
 
-## 8. Nhiều implementation, keyed services, decorator {#multiple-registrations}
+
+## 8. Nhiều implementation cho một interface: keyed services, decorator {#multiple-registrations}
+
+**Vì đăng ký là list và bản cuối thắng, có ba cách dùng nhiều implementation: lấy tất cả qua `IEnumerable<T>`, chọn theo key bằng keyed services, và bọc bằng decorator qua factory.**
 
 Từ luật "list, bản cuối thắng" ở [Đăng ký](#register) có ba cách dùng nhiều implementation:
 
@@ -515,6 +677,13 @@ builder.Services.AddScoped<IMerchantRepository>(sp =>
 ```
 
 Container có sẵn không có API decorator; cách factory ở trên đủ dùng và không thêm package, hoặc dùng thư viện như <T>Scrutor</T>.
+
+::: details Câu hỏi thường gặp
+- How do I register multiple implementations of one interface?
+- Một interface nhiều implementation thì inject thế nào?
+- What are keyed services in .NET 8?
+- Làm decorator với container mặc định thế nào?
+:::
 
 ## Câu hỏi phỏng vấn {#interview}
 
@@ -542,6 +711,13 @@ Chỉ lần đầu. Sau đó container dùng call site đã biên dịch, gần 
 Container ném lỗi circular dependency lúc resolve. Sửa thiết kế, tách phần chung ra class thứ ba.
 :::
 
+::: details Câu hỏi thường gặp
+- How does a DI container work under the hood?
+- DI container hoạt động thế nào, tự viết thì sao?
+- Is a DI container just a dictionary?
+- Explain register, build, resolve and dispose in DI.
+:::
+
 ### IoC và DI khác nhau thế nào? {#ioc-vs-di}
 
 ::: tip Trả lời nhanh
@@ -556,6 +732,13 @@ Inversion of Control is the general idea that the framework calls my code, for e
 **"Ví dụ IoC mà không phải DI?"** Event handler, template method (`BackgroundService.ExecuteAsync` do framework gọi), middleware `InvokeAsync`.
 
 **"Không có container thì có DI không?"** Có, đó là [Pure DI](#pure-di).
+:::
+
+::: details Câu hỏi thường gặp
+- What is the difference between IoC and DI?
+- IoC và DI khác nhau thế nào?
+- Give an example of IoC that is not DI.
+- Không có container thì có DI không?
 :::
 
 ### Transient, Scoped, Singleton <Badge type="warning" text="gần như chắc chắn bị hỏi" /> {#lifetimes}
@@ -576,6 +759,13 @@ Không. Transient là **object mới mỗi lần resolve**, không liên quan g�
 **"`GlobalExceptionHandler` chỉ chạy trong request, vậy nó là scoped?"**
 
 Không. "Chạy lúc nào" không quyết định lifetime; nó không giữ dữ liệu của request nên singleton. Xem [Lifetime](#lifetime-cache).
+:::
+
+::: details Câu hỏi thường gặp
+- Explain Transient, Scoped and Singleton.
+- Transient, Scoped, Singleton khác nhau thế nào?
+- Which lifetime should a DbContext have?
+- Chọn lifetime cho service theo tiêu chí nào?
 :::
 
 ### Captive dependency: inject lifetime nào vào lifetime nào được? {#captive-dependency}
@@ -602,6 +792,13 @@ Không sao: transient sống theo scoped đã giữ nó.
 Không, Snapshot là scoped. Dùng `IOptionsMonitor`, xem [Options pattern](/aspnet-core/options-pattern#options-interfaces).
 :::
 
+::: details Câu hỏi thường gặp
+- What is a captive dependency and how do you fix it?
+- Inject lifetime nào vào lifetime nào được?
+- Can a singleton depend on a scoped service?
+- Singleton cần DbContext thì làm sao?
+:::
+
 ### Container dispose service thế nào? {#disposal}
 
 ::: tip Trả lời nhanh
@@ -614,6 +811,13 @@ Ai tạo thì người đó dispose: container dispose object nó tạo khi scop
 Root giữ tham chiếu tới lúc app tắt, mỗi lần resolve thêm một object: memory leak. Luôn resolve trong scope.
 :::
 
+::: details Câu hỏi thường gặp
+- How does the container dispose services?
+- Container dispose service thế nào?
+- Who disposes a service registered as an instance?
+- Transient IDisposable từ root provider gây memory leak thế nào?
+:::
+
 ### Nhiều implementation cho một interface, keyed services, decorator {#multiple-implementations}
 
 ::: tip Trả lời nhanh
@@ -624,6 +828,13 @@ Inject `T` nhận bản đăng ký **cuối cùng**, `IEnumerable<T>` nhận t�
 **"Inject `IServiceProvider` rồi tự `GetService` có ổn không?"**
 
 Đó là service locator, che giấu dependency thật. Chấp nhận ở tầng hạ tầng (factory, chọn theo key lúc runtime), không rải trong business logic.
+:::
+
+::: details Câu hỏi thường gặp
+- How do you handle multiple implementations of an interface?
+- Nhiều implementation cho một interface thì inject thế nào?
+- What are keyed services?
+- Decorator trong DI của .NET làm thế nào?
 :::
 
 ### Có mấy cách inject? Sao container của Microsoft không có property injection? {#injection-types-q}
@@ -640,6 +851,13 @@ There are three kinds: constructor, method and property injection. Constructor i
 **"Vậy property injection của Autofac dùng cho gì?"**
 
 Object không do container gọi constructor (page Web Forms, attribute) và dependency tuỳ chọn có mặc định. Không dùng để giấu constructor dài hay lách vòng tròn. Xem [Autofac](#autofac).
+:::
+
+::: details Câu hỏi thường gặp
+- How many ways are there to inject dependencies?
+- Có mấy cách inject?
+- Why doesn't Microsoft's container support property injection?
+- Property injection của Autofac dùng cho gì?
 :::
 
 ### Constructor có quá nhiều dependency {#too-many-dependencies}
@@ -662,7 +880,16 @@ Container mặc định không có property injection; còn `RequestServices` l�
 Chỉ giấu triệu chứng. Một feature cần 10 dependency vẫn là thiết kế có vấn đề.
 :::
 
-## Hỏi đáp
+::: details Câu hỏi thường gặp
+- What do you do when a constructor has too many dependencies?
+- Constructor có quá nhiều dependency thì xử lý sao?
+- Is constructor over-injection a code smell?
+- Có nên dùng property injection cho gọn constructor không?
+:::
+
+## Hỏi đáp về Dependency Injection {#qa}
+
+**Hai câu đào sâu: có cần interface cho mọi class không, và Web Forms có IoC, có DI không.**
 
 ::: details "Interface cho mọi class có cần không?"
 Không. Container đăng ký class cụ thể được (`AddScoped<PayoutCalculator>()`). Tạo interface khi có lý do: ranh giới với hạ tầng (DB, HTTP, clock), cần thay bằng fake khi test, hoặc có nhiều implementation. Interface chỉ có một implementation và không bao giờ bị thay là chi phí không có lợi.
@@ -672,28 +899,42 @@ Không. Container đăng ký class cụ thể được (`AddScoped<PayoutCalcula
 Có IoC: ASP.NET tạo page và gọi `Page_Load`, `Button_Click`, bạn không gọi chúng. Nhưng gần như không có DI: page được tạo bằng constructor không tham số, nên code tự `new` service. Từ .NET Framework 4.7.2 có `HttpRuntime.WebObjectActivator` để cắm container vào. Đưa logic về các service được inject trước là bước đệm tốt cho migration: sau này mang sang .NET mới gần như nguyên vẹn.
 :::
 
-## Tự kiểm tra
+## Tự kiểm tra: Dependency Injection {#self-check}
 
-::: details 1. Một câu phân biệt IoC, DI, DIP.
-IoC: framework gọi code mình. DI: dependency được đưa vào thay vì tự `new`. DIP: code nghiệp vụ phụ thuộc interface, không phụ thuộc class hạ tầng.
-:::
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
-::: details 2. "Container là dictionary interface → implementation + lifetime." Thiếu gì?
-Đó mới là phần đăng ký (và là list, không phải dictionary). Thiếu: resolve đệ quy theo constructor, giữ object theo lifetime ở root/scope, dispose khi scope kết thúc, kiểm tra thiếu đăng ký / vòng tròn / captive.
-:::
+1. Một câu phân biệt IoC, DI, DIP.
 
-::: details 3. Resolve PayoutsController thì object nào được tạo đầu tiên? Vì sao?
-Lá sâu nhất của cây, ở đây là `PayoutDbContext`: muốn new một class thì mọi tham số constructor của nó phải có trước.
-:::
+   ::: details Đáp án
+   IoC: framework gọi code mình. DI: dependency được đưa vào thay vì tự `new`. DIP: code nghiệp vụ phụ thuộc interface, không phụ thuộc class hạ tầng. Xem [Bốn khái niệm](#concepts) và [DIP](#dip-arrow).
+   :::
 
-::: details 4. Hai request song song có dùng chung PayoutService (scoped) không? ILogger thì sao?
-PayoutService: không, mỗi request một scope, mỗi scope một bản. ILogger singleton: có, cả app dùng chung một bản ở root.
-:::
+2. "Container là dictionary interface → implementation + lifetime." Thiếu gì?
 
-::: details 5. Trong mini container, vì sao singleton phải gọi `_root.GetOrCreate` chứ không phải `GetOrCreate` của scope hiện tại?
-Nếu cache ở scope thì mỗi request có một bản riêng, thành scoped. Cache ở root mới là một bản cho cả app; và vì nó được tạo ở root, tham số scoped của nó sẽ bị chặn, đúng như captive check.
-:::
+   ::: details Đáp án
+   Đó mới là phần đăng ký (và là list, không phải dictionary). Thiếu: resolve đệ quy theo constructor, giữ object theo lifetime ở root/scope, dispose khi scope kết thúc, kiểm tra thiếu đăng ký / vòng tròn / captive. Xem [Đăng ký service](#register) và [DI container hoạt động thế nào](#how-container-works).
+   :::
 
-::: details 6. Inject IServiceProvider vào service rồi gọi GetService có phải DI không?
-Không, đó là service locator. Container vẫn dùng nhưng class tự đi xin, dependency bị giấu và lỗi thiếu đăng ký chỉ lộ lúc chạy.
-:::
+3. Resolve PayoutsController thì object nào được tạo đầu tiên? Vì sao?
+
+   ::: details Đáp án
+   Lá sâu nhất của cây, ở đây là `PayoutDbContext`: muốn new một class thì mọi tham số constructor của nó phải có trước. Xem [Resolve](#resolve).
+   :::
+
+4. Hai request song song có dùng chung PayoutService (scoped) không? ILogger thì sao?
+
+   ::: details Đáp án
+   PayoutService: không, mỗi request một scope, mỗi scope một bản. ILogger singleton: có, cả app dùng chung một bản ở root. Xem [Lifetime](#lifetime-cache).
+   :::
+
+5. Trong mini container, vì sao singleton phải gọi `_root.GetOrCreate` chứ không phải `GetOrCreate` của scope hiện tại?
+
+   ::: details Đáp án
+   Nếu cache ở scope thì mỗi request có một bản riêng, thành scoped. Cache ở root mới là một bản cho cả app; và vì nó được tạo ở root, tham số scoped của nó sẽ bị chặn, đúng như captive check. Xem [Mini container](#mini-container) và [Captive dependency](#captive-rule).
+   :::
+
+6. Inject IServiceProvider vào service rồi gọi GetService có phải DI không?
+
+   ::: details Đáp án
+   Không, đó là service locator. Container vẫn dùng nhưng class tự đi xin, dependency bị giấu và lỗi thiếu đăng ký chỉ lộ lúc chạy. Xem [Service locator](#service-locator).
+   :::

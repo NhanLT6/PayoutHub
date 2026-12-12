@@ -8,7 +8,9 @@ Một <T>REST</T> API nói chuyện với client qua hai thứ ngoài body: **st
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="rInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="rOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="rBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker><marker id="rAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: status code và idempotency trong REST API {#topic-map}
+
+**Trang có hai cột: status code suy ra từ một luật (ai phải hành động tiếp theo), và idempotency đi theo một chuỗi nhân quả từ định nghĩa tới cách chặn retry tạo trùng.** Cột status code đi qua 400 (body sai hình dạng), 401/403, 404, 409/412, 201 + `Location` và 202 + `Location`; cột idempotency đi từ "gọi N lần = gọi 1 lần", qua timeout làm retry ra 2 payout, tới Cách 1 `PUT /payouts/{guid}`, Cách 2 header `Idempotency-Key` và UNIQUE constraint. Các bẫy đánh dấu đỏ: thiếu quyền trả 400 thay vì 401/403, xung đột trả 500 thay vì 409/412, tạo mới trả 200 thay vì 201, và check-then-insert thay vì UNIQUE. Cùng ý tưởng quay lại ở message queue với idempotent consumer.
 
 <div class="fig">
 <svg viewBox="0 0 720 470" role="img" aria-label="Bản đồ chủ đề: cột trái là status code theo một luật, cột phải là idempotency từ định nghĩa tới Idempotency-Key và UNIQUE constraint">
@@ -36,7 +38,17 @@ Một <T>REST</T> API nói chuyện với client qua hai thứ ngoài body: **st
 <p class="fig-caption">Cột trái: mọi status code suy ra từ một câu hỏi. Cột phải: một chuỗi nhân quả, từ định nghĩa tới cách chặn retry tạo trùng. Chữ đỏ là các lỗi hay gặp. Ôn lại: nhìn từng ô và tự giải thích vì sao; ô nào không nói được thì bấm vào.</p>
 </div>
 
-## 1. Vấn đề: client phải đoán {#problem}
+::: details Câu hỏi thường gặp
+- How do you design status codes and idempotency in a REST API?
+- Thiết kế REST API thì chọn status code và xử lý idempotency thế nào?
+- What does a status code tell the client?
+- Status code nói gì với client ngoài body?
+- Gửi lại một request có an toàn không, dựa vào đâu để biết?
+:::
+
+## 1. Vấn đề khi chọn sai status code: client phải đoán {#problem}
+
+**Khi status code kể sai chuyện và POST không idempotent, client phải đoán bước tiếp theo: sửa nhầm chỗ, retry vô ích, hoặc retry tạo trùng.**
 
 Bản nháp đầu của `PayoutsController` chạy được, nhưng mỗi status code kể sai chuyện:
 
@@ -68,7 +80,24 @@ Hậu quả nằm ở phía người gọi:
 
 Bốn lỗi đầu là chọn sai status code; lỗi cuối là thiếu idempotency. Mục 2 chữa nhóm đầu, mục 3 chữa lỗi cuối.
 
+::: details Câu hỏi thường gặp
+- What goes wrong when an API returns the wrong status code?
+- Trả sai status code thì client bị ảnh hưởng thế nào?
+- Why is returning 500 for a concurrent approve a problem?
+- Vì sao tạo payout trả 200 thay vì 201 là mất thông tin?
+- Job chạy 3 phút mà giữ request thì chuyện gì xảy ra?
+:::
+
 ## 2. Status code: một luật sinh ra tất cả {#status-codes}
+
+**Mọi status code suy ra từ một câu hỏi: ai phải hành động tiếp và hành động gì; các mục con đi qua luật đó, các trạm trong ASP.NET Core, rồi từng mã 400, 401/403, 404, 409/412, 201 và 202.**
+
+::: details Câu hỏi thường gặp
+- How do you choose the right HTTP status code?
+- Chọn status code dựa trên nguyên tắc nào?
+- What is the difference between 4xx and 5xx?
+- 4xx và 5xx khác nhau ở chỗ ai phải sửa?
+:::
 
 ### Một luật: ai phải hành động tiếp theo? {#status-rule}
 
@@ -80,7 +109,17 @@ Bốn lỗi đầu là chọn sai status code; lỗi cuối là thiếu idempote
 
 Hệ quả: trả 500 cho một xung đột bình thường thì **cả hai cơ chế trên cùng chạy sai**, client retry vô ích và alert bắn nhầm. Trả 400 cho chuyện thiếu quyền thì client sửa nhầm chỗ.
 
-Trong ASP.NET Core, request đi qua các trạm theo thứ tự cố định, mỗi trạm trả một loại 4xx. Đi theo `POST /payouts/42/approve`:
+::: details Câu hỏi thường gặp
+- What do 2xx, 4xx and 5xx mean for the client?
+- 2xx, 4xx, 5xx nghĩa là gì với client?
+- Should the client retry on 4xx?
+- Vì sao retry policy chỉ retry 5xx, 408, 429?
+- Trả 500 cho xung đột thì retry và alert sai thế nào?
+:::
+
+### Các trạm trả 4xx trong pipeline ASP.NET Core {#status-pipeline}
+
+**Trong ASP.NET Core, request đi qua các trạm theo thứ tự cố định, mỗi trạm trả một loại 4xx.** Đi theo `POST /payouts/42/approve`: token (401), role (403), route và body (400), payout tồn tại và thuộc tenant (404), trạng thái và version (409 hoặc 412); qua hết thì 2xx, lỗi không lường trước ở trạm nào cũng là 5xx.
 
 <div class="fig">
 <svg viewBox="0 0 720 488" role="img" aria-label="POST /payouts/42/approve đi qua năm trạm: token (401), role (403), body (400), payout tồn tại (404), trạng thái và version (409 hoặc 412); qua hết thì 2xx; lỗi không lường trước là 5xx">
@@ -150,6 +189,13 @@ Trong ASP.NET Core, request đi qua các trạm theo thứ tự cố định, m�
 <p class="fig-caption">Mỗi trạm hỏi một câu và có một mã riêng cho câu trả lời "không". Thứ tự là thật: authentication và authorization là middleware chạy trước, validation của <code>[ApiController]</code> là filter chạy trước action, 404 và 409 do code trong action quyết định.</p>
 </div>
 
+::: details Câu hỏi thường gặp
+- In what order does ASP.NET Core return 401, 403, 400, 404 and 409?
+- Request đi qua những trạm nào trong ASP.NET Core và mỗi trạm trả mã gì?
+- Who returns 401 and 403, the controller or the middleware?
+- Validation của `[ApiController]` chạy trước hay sau authorization?
+:::
+
 ### 400: request sai hình dạng {#bad-request}
 
 **Với `[ApiController]`, model binding chạy trước action; nếu `ModelState` không hợp lệ, filter `ModelStateInvalidFilter` trả 400 ngay, action không chạy.** Điều kiện: controller có attribute `[ApiController]` (PayoutHub có), DTO có validation attribute (`[Required]`, `[Range]`...), và không ai bật `SuppressModelStateInvalidFilter`. JSON hỏng cú pháp cũng ra 400 theo cùng đường. Body là <T>ProblemDetails</T> loại `ValidationProblemDetails`:
@@ -166,15 +212,38 @@ Trong ASP.NET Core, request đi qua các trạm theo thứ tự cố định, m�
 
 Request đúng hình dạng nhưng vi phạm rule nghiệp vụ (vd `Amount` nhỏ hơn `Payout:MinAmount` trong config) thì có hai trường phái: **400** (vẫn là "client gửi sai") hoặc **422 Unprocessable Content** ("hiểu request nhưng không làm được"). Cả hai đều đúng; điều quan trọng là **cả API dùng một quy ước**, để client viết một chỗ xử lý.
 
+::: details Câu hỏi thường gặp
+- When does ASP.NET Core return 400 automatically?
+- `[ApiController]` tự trả 400 khi nào?
+- What does ValidationProblemDetails look like?
+- Lỗi nghiệp vụ nên trả 400 hay 422?
+- Should I use 400 or 422 for business rule violations?
+:::
+
 ### 401 và 403: chưa biết bạn là ai, hay biết nhưng không cho {#auth-codes}
 
 **401 nghĩa là danh tính chưa có hoặc không hợp lệ, 403 nghĩa là danh tính hợp lệ nhưng không đủ quyền.** Vì 401 sửa được bằng một token mới, interceptor phía Angular bắt 401 để [đổi token ngầm](/aspnet-core/authentication-jwt#expiry). Vì 403 không sửa được bằng cách gửi lại, client chỉ báo "bạn không có quyền". Trả 400 cho chuyện thiếu quyền làm client hiểu là "sửa body đi", sai cả hai hướng.
 
 Controller thường **không tự viết** hai mã này: `[Authorize(Policy = "CanApprovePayout")]` để middleware trả. Request không token hoặc token hết hạn thì JwtBearer *challenge* (401, header `WWW-Authenticate: Bearer`); token hợp lệ nhưng thiếu role thì *forbid* (403). Cả luồng từ header tới policy nằm ở [JWT: mỗi request](/aspnet-core/authentication-jwt#per-request).
 
+::: details Câu hỏi thường gặp
+- What is the difference between 401 and 403?
+- 401 và 403 khác nhau thế nào?
+- Không có quyền thì trả 400 được không?
+- Who returns 401 and 403 in ASP.NET Core?
+- Vì sao interceptor phía Angular chỉ đổi token khi gặp 401?
+:::
+
 ### 404: không có, hoặc không phải của bạn {#not-found}
 
 **404 nói "URL này không trỏ tới resource nào bạn thấy được".** Vế sau quan trọng: payout 43 thuộc công ty khác thì trả 404 chứ không phải 403, vì 403 xác nhận "id 43 có tồn tại", giúp kẻ dò <T k="idor">IDOR</T> biết id nào đáng thử. Với `[ApiController]`, `return NotFound();` trả body ProblemDetails có sẵn. Xem [IDOR](/aspnet-core/api-security#idor).
+
+::: details Câu hỏi thường gặp
+- Should I return 403 or 404 for a resource owned by another tenant?
+- Payout của công ty khác thì trả 403 hay 404?
+- Why can 403 leak information?
+- 404 có liên quan gì tới IDOR?
+:::
 
 ### 409 và 412: xung đột trạng thái, không phải 500 {#conflict}
 
@@ -185,6 +254,14 @@ Controller thường **không tự viết** hai mã này: `[Authorize(Policy = "
 - Trả 500 hay 503 thì cả ba cơ chế đọc 5xx chạy sai: resilience handler retry một request chắc chắn hỏng lại, alert gọi người trực dậy, client hiện "lỗi hệ thống" thay vì "người khác vừa sửa, tải lại".
 
 Cách bắt và map: [version đi qua client](/data/ef-core#version-round-trip) (412 từ `DbUpdateConcurrencyException`) và [ExecuteUpdate có điều kiện](/data/ef-core#conditional-update) (0 dòng bị đổi thì 409).
+
+::: details Câu hỏi thường gặp
+- Which status code for a concurrency conflict?
+- Xung đột khi hai người cùng duyệt thì trả mã gì?
+- What is the difference between 409 and 412?
+- 409 và 412 khác nhau thế nào, 428 dùng khi nào?
+- Vì sao xung đột không nên trả 500?
+:::
 
 ### 201 Created + Location {#created}
 
@@ -197,6 +274,13 @@ return CreatedAtAction(nameof(Get), new { id = payout.Id }, dto);
 ```
 
 Code đầy đủ nằm trong [controller có Idempotency-Key](#idempotency-key-code).
+
+::: details Câu hỏi thường gặp
+- Why return 201 instead of 200 when creating a resource?
+- Tạo xong trả 200 có sai không?
+- What does CreatedAtAction do?
+- Header `Location` dùng để làm gì?
+:::
 
 ### 202 Accepted: việc chưa xong {#accepted}
 
@@ -272,7 +356,24 @@ builder.Services.AddHostedService<PayoutRunWorker>();
 
 :::
 
+::: details Câu hỏi thường gặp
+- How do you handle a long-running request in a REST API?
+- Việc mất 3 phút thì API trả gì?
+- What does 202 Accepted mean?
+- 202 Accepted có hứa việc sẽ thành công không?
+- Client biết job xong bằng cách nào?
+:::
+
 ## 3. Idempotency: gửi lại có an toàn không {#idempotency}
+
+**Idempotency cho client biết gửi lại một request có an toàn không; các mục con đi từ định nghĩa theo nghĩa của method, qua timeout làm retry tạo trùng, tới hai cách chữa (PUT với id do client sinh, header Idempotency-Key) và UNIQUE constraint.**
+
+::: details Câu hỏi thường gặp
+- What is idempotency in REST APIs?
+- Idempotency là gì và vì sao cần?
+- How do you make POST safe to retry?
+- Làm sao để retry POST không tạo trùng?
+:::
 
 ### Định nghĩa suy ra từ nghĩa của method {#method-semantics}
 
@@ -285,6 +386,14 @@ builder.Services.AddHostedService<PayoutRunWorker>();
 - **PATCH** là "áp các thay đổi này". `{"note": "ok"}` gửi hai lần thì như một lần, nhưng `{"op": "increment", "amount": 10}` thì không; HTTP không hứa, nên coi là **không** idempotent.
 
 Idempotent là lời hứa **của server**: một PUT viết sai (mỗi lần gọi cộng thêm vào số dư) vẫn không idempotent dù dùng method PUT.
+
+::: details Câu hỏi thường gặp
+- Which HTTP methods are idempotent?
+- Method nào idempotent, method nào không?
+- Is DELETE idempotent if the second call returns 404?
+- Vì sao PATCH không được coi là idempotent?
+- PUT viết sai có còn idempotent không?
+:::
 
 ### Timeout: client không biết server đã làm chưa {#timeout}
 
@@ -321,6 +430,13 @@ Idempotent là lời hứa **của server**: một PUT viết sai (mỗi lần g
 
 Retry không chỉ do người bấm lại: resilience handler, SDK, gateway và message queue đều tự gửi lại. `AddStandardResilienceHandler()` **mặc định retry cả POST**; muốn tắt cho method không idempotent thì gọi `options.Retry.DisableForUnsafeHttpMethods()`. Tắt đi thì an toàn nhưng mất khả năng tự phục hồi, nên cách bền hơn là làm cho POST chịu được retry.
 
+::: details Câu hỏi thường gặp
+- Why is a timeout dangerous for POST requests?
+- Timeout thì client có biết server đã tạo bản ghi chưa?
+- Does AddStandardResilienceHandler retry POST by default?
+- Ai tự động retry ngoài người dùng bấm lại?
+:::
+
 ### Cách 1: PUT với id do client sinh {#client-id}
 
 **Nếu client tự sinh id (GUID) trước khi gửi, thao tác "tạo" trở thành "đặt resource ở URL này", tức là PUT, và PUT thì idempotent.**
@@ -331,6 +447,13 @@ PUT /payouts/3f2c9a7e-1b4d-4c55-9a51-0d7f2a6c8e11
 ```
 
 Lần đầu server tạo (201), lần retry thấy id đã có và cùng nội dung thì trả 200, không tạo thêm. Dùng được khi **bạn kiểm soát client** (Angular của chính mình, service nội bộ) và resource có thể mang id dạng GUID. Không hợp khi id do server cấp (số tăng dần), hoặc khi thao tác không phải "tạo một resource" (vd "chuyển tiền", "chạy job"), hoặc API công khai mà bạn không bắt client sinh id được.
+
+::: details Câu hỏi thường gặp
+- How can a client-generated id make create idempotent?
+- Dùng PUT với GUID do client sinh để chống trùng thế nào?
+- When is PUT with a client id not suitable?
+- Khi nào không dùng được cách PUT với id do client sinh?
+:::
 
 ### Cách 2: header Idempotency-Key {#idempotency-key}
 
@@ -530,6 +653,14 @@ public class PayoutConfiguration : IEntityTypeConfiguration<Payout>
 
 Bước 1 commit **riêng** trước khi làm việc thật, để request trùng đến sau thấy ngay bản ghi `InProgress`. Bước 2 và 3 nằm chung transaction, nên không có trạng thái "payout đã tạo mà key chưa lưu response". Vi phạm UNIQUE `(AffiliateId, Period)` ở bước 2 hiện đang ra 500 qua `throw`; nên map nó sang 409 trong exception handler.
 
+::: details Câu hỏi thường gặp
+- How does an Idempotency-Key header work?
+- Idempotency-Key hoạt động thế nào phía server?
+- What status codes does the idempotency key draft use?
+- Trùng key nhưng khác body thì trả gì? Đang xử lý thì trả gì?
+- Vì sao bước 1 commit riêng còn bước 2 và 3 chung transaction?
+:::
+
 ### Vì sao phải là UNIQUE constraint, không phải check-then-insert {#unique-constraint}
 
 **Hai request cùng key có thể chạy song song trên hai thread (hoặc hai instance), nên "đọc xem key có chưa, chưa có thì ghi" để hở một khoảng mà cả hai cùng thấy "chưa có".** Retry thường đến khi request đầu vẫn đang chạy (client timeout ở 30 giây, server còn đang xử lý), nên đây không phải ca hiếm:
@@ -548,7 +679,17 @@ Câu `INSERT` vào cột có UNIQUE thì khác: DB kiểm và ghi **trong cùng 
 
 Cùng ý tưởng quay lại khi đọc message từ queue như Azure Service Bus: queue giao **ít nhất một lần** (<T>at-least-once</T>), cùng một message có thể tới hai lần, nên consumer lưu message id với UNIQUE và bỏ qua message đã xử lý. Mẫu đó gọi là **idempotent consumer**.
 
-## 4. Biến thể và trade-off {#trade-offs}
+::: details Câu hỏi thường gặp
+- Why use a unique constraint instead of check-then-insert?
+- Vì sao không đọc trước rồi mới ghi key?
+- What are SQL Server errors 2627 and 2601?
+- UNIQUE nghiệp vụ `(AffiliateId, Period)` bảo vệ gì mà Idempotency-Key không bảo vệ?
+- What is an idempotent consumer?
+:::
+
+## 4. Trade-off khi chọn status code và cơ chế idempotency {#trade-offs}
+
+**Mỗi lựa chọn ở đây suy ra từ cơ chế: 4xx không retry, 202 chỉ cho việc dài hơn timeout, Idempotency-Key chỉ cho thao tác mà trùng là thiệt hại thật, và bản ghi `InProgress` cần một hạn.**
 
 - **Vì 4xx nghĩa là "gửi lại y nguyên vẫn hỏng"**, đừng retry tự động trên 4xx, trừ 408 và 429 (hai mã này nói "thử lại sau").
 - **Vì 400 hay 422 cho lỗi nghiệp vụ đều đúng**, chọn một và ghi vào quy ước API; trộn cả hai mới là lỗi.
@@ -557,13 +698,31 @@ Cùng ý tưởng quay lại khi đọc message từ queue như Azure Service Bu
 - **Vì Cách 1 (PUT với GUID) không cần bảng phụ**, chọn nó khi bạn kiểm soát client và resource có id GUID được.
 - **Vì bản ghi `InProgress` có thể kẹt** khi process chết giữa bước 1 và bước 3, cho nó một hạn (vd cột `LockedUntil` 1 phút): quá hạn thì request sau được nhận lại key. Không có hạn thì client nhận 409 mãi tới khi job dọn chạy.
 
-## 5. Quy ước khác {#conventions}
+::: details Câu hỏi thường gặp
+- When should you not use an Idempotency-Key?
+- Khi nào không cần Idempotency-Key?
+- Should clients retry on 4xx?
+- Bản ghi `InProgress` bị kẹt thì xử lý thế nào?
+- Khi nào chọn PUT với GUID thay vì Idempotency-Key?
+:::
+
+## 5. Quy ước REST khác: URL, PUT/PATCH, phân trang, versioning, rate limit {#conventions}
+
+**Ngoài status code và idempotency, API cần thống nhất vài quy ước: URL danh từ số nhiều, PUT thay cả resource còn PATCH sửa một phần, cách phân trang, cách versioning và 429 cho rate limit.**
 
 - **URL là danh từ số nhiều**: `/payouts/42`. Hành động nghiệp vụ không khớp CRUD thì dùng sub-resource kiểu động từ: `POST /payouts/42/approve`.
 - **PUT thay cả resource, PATCH sửa một phần.** PUT thiếu field thì field đó bị đặt về mặc định.
 - **Phân trang**: `?page=2&pageSize=50` cho màn hình nhỏ; cursor (<T>keyset pagination</T>) cho dữ liệu lớn.
 - **Versioning**: qua URL `/v1/` (dễ thấy, dễ cache) hoặc header (URL gọn hơn). Chọn một.
 - **429 Too Many Requests** cho rate limit, kèm `Retry-After`. Rate limiter của ASP.NET Core mặc định trả 503, phải đặt `RejectionStatusCode = 429`.
+
+::: details Câu hỏi thường gặp
+- What are REST URL naming conventions?
+- Đặt URL cho hành động nghiệp vụ như approve thế nào?
+- PUT và PATCH khác nhau thế nào?
+- How do you version a REST API?
+- Rate limiter của ASP.NET Core mặc định trả mã gì?
+:::
 
 ## Câu hỏi phỏng vấn {#interview}
 
@@ -603,6 +762,14 @@ PUT thay toàn bộ resource bằng nội dung gửi lên, nên idempotent; PATC
 Cả hai đều có team dùng; điều quan trọng là nhất quán trong cả API. Xem [400](#bad-request).
 :::
 
+::: details Câu hỏi thường gặp
+- How do you choose status codes when designing a REST API?
+- Thiết kế REST API thì chọn status code thế nào?
+- Không có quyền thì trả 400 hay 403?
+- What should an endpoint return for a long-running job?
+- Hai người cùng duyệt thì người sau nhận mã gì?
+:::
+
 ### POST tạo payout bị timeout, client retry. Làm sao không tạo trùng? <Badge type="warning" text="câu senior" /> {#idempotent-post-retry}
 
 ::: tip Trả lời nhanh
@@ -635,9 +802,21 @@ Nên gắn key với user (khoá chính `(UserId, Key)`); không thì user B có
 Thường không: 5xx là lỗi tạm thời, lưu lại thì retry không bao giờ thành công. Code mẫu xoá key khi hỏng để lần sau làm lại từ đầu. Lỗi 4xx do validation thì có thể lưu, vì gửi lại y nguyên vẫn hỏng.
 :::
 
-## Hỏi đáp
+::: details Câu hỏi thường gặp
+- How do you prevent duplicate payouts when a POST times out and the client retries?
+- POST bị timeout, client retry, làm sao không tạo trùng?
+- How would you implement an idempotency key?
+- Idempotency-Key nên gắn với user không?
+- Lỗi 500 có lưu lại để phát lại không?
+:::
 
-### Idempotency trong thực tế {#idempotency-practice}
+## Hỏi đáp: idempotency trong thực tế {#hoi-đap}
+
+**Các câu đào sâu ở đây bàn chỗ lưu bảng idempotency key và có nên làm thành filter dùng chung.**
+
+### Idempotency trong thực tế: lưu key ở đâu, có làm filter không {#idempotency-practice}
+
+**Với PayoutHub, bảng key trong SQL Server là đủ vì chung transaction với dữ liệu nghiệp vụ, và chỉ một hai endpoint thì viết thẳng trong action dễ đọc hơn filter.**
 
 ::: details "Lưu bảng key trong SQL Server hay Redis?"
 Cùng DB với dữ liệu nghiệp vụ thì bước 2 và bước 3 nằm chung một transaction: không có khả năng payout đã tạo mà response chưa lưu. Redis nhanh hơn và tự hết hạn bằng TTL, nhưng không chung transaction với SQL Server, nên còn khe hở giữa hai lần ghi; khi đó UNIQUE nghiệp vụ phải gánh phần còn lại. Với PayoutHub, bảng trong SQL Server là đủ.
@@ -647,7 +826,16 @@ Cùng DB với dữ liệu nghiệp vụ thì bước 2 và bước 3 nằm chun
 Được khi nhiều endpoint cần: một action filter (hoặc endpoint filter ở Minimal API) chạy bước 1 trước action, và sau action thì đọc `ObjectResult` để lưu status + body. Đổi lại, filter khó đặt bước 2 và bước 3 vào chung transaction với code trong action. Chỉ có một hai endpoint thì viết thẳng trong action như trên dễ đọc hơn. Xem [Filter](/aspnet-core/filters).
 :::
 
-## Tự kiểm tra {#self-check}
+::: details Câu hỏi thường gặp
+- Should idempotency keys be stored in SQL Server or Redis?
+- Lưu bảng key trong SQL Server hay Redis?
+- Can idempotency be implemented as a reusable filter?
+- Có nên làm idempotency thành filter dùng chung cho mọi POST?
+:::
+
+## Tự kiểm tra: status code và idempotency {#self-check}
+
+**Sáu câu dưới đây ôn lại 401/403, vì sao không trả 500 cho xung đột, DELETE idempotent, Idempotency-Key, transaction của các bước, và 202 cho job dài; đáp án nằm trong từng khối.**
 
 ::: details 1. User Ops gọi POST /payouts/42/approve với token hợp lệ. Mã nào, và ai trả nó?
 403, do `UseAuthorization` trả khi policy `Finance` không thoả; action không chạy. Không token thì 401, cũng không do action trả.

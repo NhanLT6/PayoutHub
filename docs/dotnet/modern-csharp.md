@@ -6,7 +6,9 @@ title: "C# hiện đại"
 
 Những gì đã thay đổi trong lúc bạn ở với C# 7.3 của .NET Framework. Interviewer hay hỏi "bạn dùng tính năng mới nào", và đọc code mẫu toàn cú pháp mới, nên cần nhìn quen mắt.
 
-## Bản đồ theo version {#csharp-versions}
+## Bản đồ tính năng C# theo version {#csharp-versions}
+
+**Từ C# 8 (.NET Core 3.x) tới C# 14 (.NET 10), mỗi version thêm vài tính năng đáng nhớ; bảng dưới ghép version C# với version .NET đi kèm.** Đáng nhớ nhất: nullable reference types và switch expression (C# 8), `record` và `init` (C# 9), file-scoped namespace (C# 10), `required` và raw string (C# 11), primary constructor và collection expression (C# 12), từ khóa `field` (C# 14).
 
 | C# | .NET | Tính năng đáng nhớ |
 |---|---|---|
@@ -17,6 +19,13 @@ Những gì đã thay đổi trong lúc bạn ở với C# 7.3 của .NET Framew
 | 12 | 8 | Primary constructor cho class, collection expression `[1, 2, 3]` |
 | 13 | 9 | `params` cho collection bất kỳ, kiểu `Lock`, escape `\e` |
 | 14 | 10 | Từ khóa `field` trong property, extension members, gán qua null-conditional `a?.B = x` |
+
+::: details Câu hỏi thường gặp
+- What new C# features have you used since C# 7.3?
+- Từ C# 7.3 lên bản mới có những tính năng gì đáng nhớ?
+- Which C# version came with which .NET version?
+- `record`, `required`, primary constructor có từ C# mấy?
+:::
 
 ## Nullable reference types {#nullable}
 
@@ -54,6 +63,14 @@ Mỗi chỗ `!` là một chỗ tắt bảo vệ. Dùng nhiều là dấu hiệu
 `string?` nói null là trạng thái hợp lệ: sai ý nghĩa, và mọi chỗ dùng phải check null vô ích. Field luôn có giá trị thì khai `string X { get; set; } = string.Empty;` kèm `[Required]` (mặc định từ chối cả chuỗi rỗng). PayoutHub: `PayoutOptions.DefaultCurrency`, xem [Options pattern](/aspnet-core/options-pattern).
 :::
 
+::: details Câu hỏi thường gặp
+- What are nullable reference types in C#?
+- Nullable reference types là gì, bật lên thì được gì?
+- Does enabling nullable add runtime null checks?
+- Toán tử `!` (null-forgiving) dùng khi nào?
+- Bật nullable cho codebase cũ thế nào?
+:::
+
 ## Pattern matching và switch expression {#pattern-matching}
 
 ::: tip Trả lời nhanh
@@ -85,6 +102,13 @@ Có. Nhánh đầu tiên khớp sẽ thắng. Trong ví dụ trên, merchant Ent
 Khi mỗi nhánh là một khối logic lớn, cần dependency riêng, hoặc cần thêm nhánh mà không sửa chỗ này. Switch expression hợp với ánh xạ ngắn từ dữ liệu ra giá trị.
 :::
 
+::: details Câu hỏi thường gặp
+- What is a switch expression and how is it different from a switch statement?
+- Pattern matching trong C# dùng thế nào?
+- Does the order of switch expression arms matter?
+- Khi nào dùng Strategy thay vì switch expression?
+:::
+
 ## Primary constructor, `required`, `init` {#primary-ctor}
 
 ::: tip Trả lời nhanh
@@ -114,7 +138,16 @@ var req = new CreatePayoutRequest { MerchantId = 1, Amount = 50 }; // thiếu fi
 Không. Nó là biến được capture, và **gán lại được** bên trong class. Muốn đảm bảo không đổi thì khai báo field rõ ràng: `private readonly IPayoutRepository _repo = repo;`. Với `record` thì khác: tham số positional trở thành property public.
 :::
 
-## Mấy cú pháp nhỏ hay gặp trong code mẫu {#small-syntax}
+::: details Câu hỏi thường gặp
+- What is a primary constructor in C# 12?
+- `required` và `init` khác nhau thế nào?
+- Is a primary constructor parameter a readonly field?
+- Tham số primary constructor có gán lại được không?
+:::
+
+## Mấy cú pháp C# mới nhỏ hay gặp trong code mẫu {#small-syntax}
+
+**Code mẫu hiện đại dùng nhiều cú pháp ngắn cần nhìn quen mắt: file-scoped namespace, `global using`, collection expression, index/range, target-typed `new()`, raw string, `await foreach` và từ khóa `field`.**
 
 ::: info Nhận diện nhanh
 ```csharp
@@ -138,4 +171,12 @@ public string Name { get; set => field = value.Trim(); }  // C# 14: 'field' là 
 **"Có nên dùng record làm entity cho <T>EF Core</T> không?"**
 
 Không nên. Record so sánh theo giá trị và khuyến khích bất biến, trong khi entity có identity (Id) và được EF track rồi sửa tại chỗ. Record hợp với <T>DTO</T>, request/response và <T>value object</T>.
+:::
+
+::: details Câu hỏi thường gặp
+- What is a collection expression in C#?
+- `ids[^1]` và `ids[..2]` nghĩa là gì?
+- Should I use records as EF Core entities?
+- Có nên dùng record làm entity cho EF Core không?
+- Raw string literal `"""` dùng khi nào?
 :::

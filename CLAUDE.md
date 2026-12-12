@@ -49,6 +49,14 @@ Nhân học bằng **suy luận từ hình**, không học thuộc danh sách. K
 6. **Biến thể và trade-off**, viết theo kiểu "vì cơ chế X nên Y", kể cả khi nào **không** cần dùng.
 7. Câu hỏi phỏng vấn, Hỏi đáp (chỉ câu đào sâu thật sự tách riêng), Tự kiểm tra (câu "tại sao / nếu... thì sao").
 
+**Cấu trúc cho MeetA (trợ lý họp dùng RAG, từ 12/12/2026).** MeetA đọc file `.md` gốc, mỗi heading `##`/`###` là một chunk, và hiện câu in đậm đầu chunk làm TL;DR. Trang mẫu: `web/tracking-pixel.md`. Mỗi trang mới phải giữ:
+
+- Heading tự mô tả (đọc riêng vẫn hiểu), luôn có `{#slug}`, không đổi slug cũ. Mỗi heading khoảng 100–300 chữ; dài hơn thì tách `###`.
+- Khối đầu tiên sau heading là **một câu trọn ý in đậm** (từ 6 chữ trở lên), đặt trên hình nếu mục mở bằng hình. Câu nguyên lý ở trên chính là câu này.
+- Cuối mỗi heading có `::: details Câu hỏi thường gặp` gồm 3–5 cách hỏi, xen tiếng Anh và tiếng Việt (không cần cho "Tự kiểm tra", "Nguồn", hai heading chứa "Hỏi đáp" và "Câu hỏi phỏng vấn").
+- Câu "Tự kiểm tra" luôn kèm `::: details Đáp án` ngay dưới, vì chunk có câu hỏi mà không có đáp án là chunk có hại.
+- Nội dung chính không chỉ nằm trong hình hay bảng rộng (từ 4 cột): tóm lại thành câu, hoặc đổi bảng rộng thành bullet.
+
 Quy tắc câu chữ:
 
 - **Nguyên lý trước**: mỗi mục mở bằng một câu nói cơ chế gây ra hành vi; các ý sau suy ra từ đó ("vì... nên..."). Ý không suy ra được thì cắt, hoặc nó là một nguyên lý mới. Không liệt kê sự thật rời rạc.

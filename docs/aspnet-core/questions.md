@@ -36,6 +36,13 @@ app.Run();
 Bên dưới là <T>Generic Host</T>, thứ quản lý <T>DI</T>, config, logging và vòng đời của các `IHostedService`. Worker service hay console app dùng cùng host này, chỉ khác là không có web server (<T>Kestrel</T>). Mẫu cũ `Startup.cs` với `ConfigureServices`/`Configure` vẫn chạy được, chỉ là được gộp vào Program.cs từ .NET 6.
 :::
 
+::: details Câu hỏi thường gặp
+- How does an ASP.NET Core app start up?
+- App ASP.NET Core khởi động thế nào, Program.cs làm gì?
+- What is the Generic Host in .NET?
+- Startup.cs với Program.cs khác nhau gì?
+:::
+
 ## Controller hay Minimal API? Minimal API có dùng cho app lớn được không? {#controllers-vs-minimal}
 
 ::: tip Trả lời nhanh
@@ -55,6 +62,8 @@ payouts.MapPost("/", async (CreatePayoutRequest req, IPayoutService svc) =>
     return Results.Created($"/api/payouts/{id}", new { id });
 });
 ```
+
+Bảng dưới đặt cạnh nhau cách làm cùng một việc ở Controllers và ở Minimal API.
 
 | Controllers | Minimal API |
 |---|---|
@@ -92,6 +101,13 @@ src/PayoutHub.Api/
 **"Vậy Controllers an toàn hơn?"**
 
 Không hẳn: Controllers cũng xuống cấp được, kiểu controller phình to vài nghìn dòng. Minimal API linh hoạt hơn nhưng không có convention thì loạn nhanh khi team đông. Chọn theo team, không theo độ "mới".
+:::
+
+::: details Câu hỏi thường gặp
+- Controllers or Minimal APIs, which should I use?
+- Minimal API có dùng cho app lớn được không?
+- How do you organize Minimal API endpoints in a large app?
+- Khi nào bắt buộc dùng Minimal API (Native AOT)?
 :::
 
 ## Chạy job nền thế nào, và dừng gọn khi app tắt ra sao? <Badge type="warning" text="hay bị hỏi" /> {#background-service}
@@ -140,6 +156,8 @@ public class PayoutWorker(IServiceScopeFactory scopes, ILogger<PayoutWorker> log
 }
 ```
 
+Ba thứ hay nhầm khi viết job nền:
+
 | Dễ nhầm | |
 |---|---|
 | `IHostedService` | Interface gốc: chỉ có `StartAsync` / `StopAsync`, tự quản vòng lặp |
@@ -156,6 +174,14 @@ PayoutHub M4: request approve chỉ đẩy `payoutId` vào `Channel`, `PayoutWor
 - **Chạy nhiều instance (scale ra 2 pod)**: mỗi instance đều chạy job, nên job phải <T>idempotent</T> hoặc có lock/queue phân phối.
 - **Quên truyền `stoppingToken`**: app phải chờ hết 30 giây mới tắt, deploy chậm và có thể bị kill giữa chừng.
 - **"Deploy khi job đang chạy dở batch thì sao?"** Host cancel token, chờ tối đa `ShutdownTimeout` rồi thoát, item đang làm có thể bị cắt giữa chừng. An toàn = (1) dùng token để **ngừng nhận item mới**, kiểm tra token *giữa* các item, làm xong item hiện tại; batch dài thì tăng `builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(60))`. (2) **Resumable + idempotent**: mỗi item lưu trạng thái riêng ngay khi xong, restart thì chỉ lấy item chưa xong, gọi ra ngoài kèm Idempotency-Key để retry không chuyển tiền 2 lần. Dễ nhầm: chờ lâu hơn là `HostOptions`, không phải `IOptionsMonitor`.
+:::
+
+::: details Câu hỏi thường gặp
+- How do you run background jobs in ASP.NET Core?
+- BackgroundService dừng gọn khi app tắt thế nào?
+- What happens to a running job during deployment or SIGTERM?
+- Dùng DbContext trong BackgroundService thế nào?
+- IHostedService và BackgroundService khác nhau gì?
 :::
 
 ## Gọi API bên ngoài: `IHttpClientFactory` và resilience {#httpclientfactory}
@@ -193,6 +219,13 @@ Xem [ví dụ PayoutHub gọi FakeBank](/architecture/resilience#configuration) 
 Khi service phía sau lỗi liên tục, ngắt mạch: fail ngay trong một khoảng thời gian thay vì tiếp tục chờ timeout, để không làm cạn thread và không đè thêm tải lên service đang lỗi. Hết thời gian thì thử lại vài request (half-open).
 :::
 
+::: details Câu hỏi thường gặp
+- Why use IHttpClientFactory instead of new HttpClient?
+- Typed client là gì, cấu hình retry ở đâu?
+- Is retrying HTTP calls dangerous?
+- Circuit breaker để làm gì?
+:::
+
 ## "API chậm dần khi traffic tăng, bạn xử lý thế nào?" <Badge type="warning" text="câu tình huống" /> {#slow-api}
 
 ::: tip Trả lời nhanh
@@ -210,4 +243,11 @@ Khi service phía sau lỗi liên tục, ngắt mạch: fail ngay trong một kh
 
 ::: details Cách nói của senior
 Kể một lần thật bạn đã điều tra chậm, kể cả trên Web Forms: dùng công cụ gì để tìm ra, nguyên nhân là gì, sửa ra sao, kết quả trước và sau. Một câu chuyện thật có số liệu ăn điểm hơn liệt kê đủ 6 bước.
+:::
+
+::: details Câu hỏi thường gặp
+- The API gets slower as traffic grows, how do you troubleshoot it?
+- API chậm dần khi traffic tăng thì xử lý thế nào?
+- How do you find a performance bottleneck in production?
+- Điều tra hiệu năng API bắt đầu từ đâu?
 :::

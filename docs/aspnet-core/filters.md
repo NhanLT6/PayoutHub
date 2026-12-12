@@ -6,7 +6,9 @@ title: "Filter"
 
 [Middleware](/aspnet-core/middleware) bọc **mọi** request. Filter là một pipeline nhỏ hơn, nằm **bên trong** endpoint MVC: nó chỉ chạy khi request đã được chọn tới một action, nên biết action nào, tham số ra sao, `ModelState` hợp lệ không.
 
-## 1. Filter nằm ở đâu {#where}
+## 1. Filter nằm ở đâu trong pipeline ASP.NET Core {#where}
+
+**Filter là một pipeline nhỏ nằm bên trong endpoint MVC: nó chỉ chạy khi request đã được chọn tới một action, nên biết action nào, tham số đã bind và `ModelState`.**
 
 <FilterMap />
 
@@ -15,54 +17,105 @@ title: "Filter"
 - Filter có cùng hình củ hành với middleware: mỗi filter có code **trước** và **sau** lời gọi `next`.
 - <T>Minimal API</T> không có <T>MVC</T> filter; thay vào đó là **endpoint filter** ([mục 5](#endpoint-filter)).
 
+::: details Câu hỏi thường gặp
+- Where do filters run in the ASP.NET Core pipeline?
+- Filter nằm ở đâu so với middleware?
+- Does a request to a static file go through MVC filters?
+- Request tới `/health` có chạy filter không?
+- Exception filter xử lý lỗi xong thì Result filter có chạy không?
+:::
+
 ## 2. Năm loại filter, theo thứ tự chạy {#order}
 
-| Thứ tự | Loại | Chạy lúc | Thường dùng cho |
-|---|---|---|---|
-| 1 | **Authorization** | Đầu tiên | Hiếm khi tự viết: `[Authorize]` ngày nay do middleware `UseAuthorization` kiểm |
-| 2 | **Resource** | Trước model binding, và lúc ra cuối cùng | Cache response, chặn sớm trước khi tốn công bind |
-| | _Model binding + validation_ | | Tạo tham số action, điền `ModelState` |
-| 3 | **Action** | Ngay trước và sau action | Validate, audit, đọc hoặc sửa tham số |
-| 4 | **Exception** | Khi action hoặc action filter ném lỗi | Đổi exception thành response, chỉ trong phạm vi MVC |
-| 5 | **Result** | Trước và sau khi ghi `IActionResult` ra response | Thêm header, bọc kết quả |
+**Năm loại filter chạy theo thứ tự Authorization, Resource, Action, Exception, Result (model binding nằm giữa Resource và Action); filter nào gán `context.Result` mà không gọi `next` thì các bước bên trong không chạy.**
+
+- **1. Authorization**: chạy đầu tiên. Thường dùng cho: hiếm khi tự viết, `[Authorize]` ngày nay do middleware `UseAuthorization` kiểm.
+- **2. Resource**: chạy trước model binding, và lúc ra cuối cùng. Thường dùng cho: cache response, chặn sớm trước khi tốn công bind.
+- _Model binding + validation_ (không phải filter): tạo tham số action, điền `ModelState`.
+- **3. Action**: chạy ngay trước và sau action. Thường dùng cho: validate, audit, đọc hoặc sửa tham số.
+- **4. Exception**: chạy khi action hoặc action filter ném lỗi. Thường dùng cho: đổi exception thành response, chỉ trong phạm vi MVC.
+- **5. Result**: chạy trước và sau khi ghi `IActionResult` ra response. Thường dùng cho: thêm header, bọc kết quả.
 
 **Short-circuit:** filter gán `context.Result = ...` và không gọi `next`, các bước bên trong không chạy. Ví dụ một action filter thấy `ModelState` không hợp lệ thì trả `400` luôn, action không bao giờ được gọi.
 
 **Phạm vi đăng ký** cũng là thứ tự bọc: filter **toàn cục** ở ngoài cùng, rồi tới filter trên **controller**, trong cùng là filter trên **action**.
 
-### Khi nào thật sự cần từng loại {#when}
+::: details Câu hỏi thường gặp
+- What are the types of filters in ASP.NET Core MVC and their order?
+- Có mấy loại filter, chạy theo thứ tự nào?
+- How does a filter short-circuit the pipeline?
+- Filter global, controller, action bọc nhau theo thứ tự nào?
+- Resource filter chạy trước hay sau model binding?
+:::
+
+### Khi nào thật sự cần từng loại filter {#when}
+
+**Câu nhớ: action filter là loại chính; resource và result dùng khi cần chặn sớm trước binding hoặc sửa kết quả trước khi ghi; authorization và exception phần lớn đã chuyển sang middleware.**
 
 Authorization và exception thì middleware đã lo phần lớn, nên trong app mới bạn **hiếm khi tự viết** hai loại này. Nhưng chính framework vẫn dùng cả 5 loại: nhiều attribute quen thuộc thật ra là filter.
 
-| Loại | Ví dụ tiêu biểu | Vì sao là filter, không phải middleware | Ngày nay |
-|---|---|---|---|
-| **1. Authorization** | `[ValidateAntiForgeryToken]` (chống [CSRF](/aspnet-core/authentication-jwt#csrf)) là một authorization filter có sẵn. Code cũ từ ASP.NET MVC 5 hay có class kế thừa `AuthorizeAttribute` | Chỉ cần chạy cho vài action POST của form, và phải chặn trước khi bind | Kiểm quyền tự viết: dùng **policy** + `UseAuthorization`, không viết authorization filter. Khi migrate từ MVC 5, `AuthorizeAttribute` tự viết được đổi thành policy + `AuthorizationHandler` ([Authorization: requirement và handler](/aspnet-core/authorization#requirements)) |
-| **2. Resource** | **Idempotency-Key** cho `POST /payouts/42/approve`: key đã xử lý rồi thì trả lại response cũ, không duyệt lần hai | Chạy **trước model binding**, nên chặn được trước khi tốn công đọc body; chỉ gắn lên action có `[Idempotent]` | Vẫn hợp lý. Cache response thì nay dùng **OutputCache middleware** (.NET 7) |
-| **3. Action** | `[ApiController]` tự trả `400` khi `ModelState` sai: đó là một action filter có sẵn. Audit duyệt payout ([mục 4](#write)) | Cần tham số **đã bind** và `ModelState` | Loại được tự viết **nhiều nhất** |
-| **4. Exception** | Một controller cũ (API v1) phải trả lỗi theo định dạng riêng mà client cũ đang đọc, khác phần còn lại của app | Chỉ áp cho một controller, biết action nào đang lỗi | Lỗi toàn cục: `UseExceptionHandler` + `IExceptionHandler` (.NET 8), xem [Exception handling](/aspnet-core/exception-handling) |
-| **5. Result** | Bọc kết quả của các action v1 thành `{ data, meta }`, hoặc thêm header `ETag` từ object trả về | Cần `IActionResult` và object kết quả **trước khi** ghi ra response; middleware lúc đó chỉ còn thấy byte | Vẫn hợp lý, nhưng ít gặp |
+- **1. Authorization**
+  - Ví dụ tiêu biểu: `[ValidateAntiForgeryToken]` (chống [CSRF](/aspnet-core/authentication-jwt#csrf)) là một authorization filter có sẵn. Code cũ từ ASP.NET MVC 5 hay có class kế thừa `AuthorizeAttribute`.
+  - Vì sao là filter, không phải middleware: chỉ cần chạy cho vài action POST của form, và phải chặn trước khi bind.
+  - Ngày nay: kiểm quyền tự viết thì dùng **policy** + `UseAuthorization`, không viết authorization filter. Khi migrate từ MVC 5, `AuthorizeAttribute` tự viết được đổi thành policy + `AuthorizationHandler` ([Authorization: requirement và handler](/aspnet-core/authorization#requirements)).
+- **2. Resource**
+  - Ví dụ tiêu biểu: **Idempotency-Key** cho `POST /payouts/42/approve`: key đã xử lý rồi thì trả lại response cũ, không duyệt lần hai.
+  - Vì sao là filter: chạy **trước model binding**, nên chặn được trước khi tốn công đọc body; chỉ gắn lên action có `[Idempotent]`.
+  - Ngày nay: vẫn hợp lý. Cache response thì nay dùng **OutputCache middleware** (.NET 7).
+- **3. Action**
+  - Ví dụ tiêu biểu: `[ApiController]` tự trả `400` khi `ModelState` sai: đó là một action filter có sẵn. Audit duyệt payout ([mục 4](#write)).
+  - Vì sao là filter: cần tham số **đã bind** và `ModelState`.
+  - Ngày nay: loại được tự viết **nhiều nhất**.
+- **4. Exception**
+  - Ví dụ tiêu biểu: một controller cũ (API v1) phải trả lỗi theo định dạng riêng mà client cũ đang đọc, khác phần còn lại của app.
+  - Vì sao là filter: chỉ áp cho một controller, biết action nào đang lỗi.
+  - Ngày nay: lỗi toàn cục dùng `UseExceptionHandler` + `IExceptionHandler` (.NET 8), xem [Exception handling](/aspnet-core/exception-handling).
+- **5. Result**
+  - Ví dụ tiêu biểu: bọc kết quả của các action v1 thành `{ data, meta }`, hoặc thêm header `ETag` từ object trả về.
+  - Vì sao là filter: cần `IActionResult` và object kết quả **trước khi** ghi ra response; middleware lúc đó chỉ còn thấy byte.
+  - Ngày nay: vẫn hợp lý, nhưng ít gặp.
 
-Câu nhớ: **action filter là loại chính**; resource và result dùng khi cần chặn sớm trước binding hoặc sửa kết quả trước khi ghi; authorization và exception phần lớn đã chuyển sang middleware.
-
-## 3. Middleware hay filter? {#vs-middleware}
-
-::: info Dễ nhầm: middleware và filter
-| | Middleware | Filter |
-|---|---|---|
-| Chạy cho | **Mọi** request: cả health check, file tĩnh, 404 | Chỉ request vào **action MVC** (minimal API: endpoint filter) |
-| Thấy gì | Chỉ `HttpContext` | Thêm action nào (`ActionDescriptor`), tham số **đã bind** (`ActionArguments`), `ModelState`, kết quả (`IActionResult`) |
-| Đăng ký | `app.Use…` trong `Program.cs`; thứ tự dòng code = thứ tự chạy | Attribute trên action/controller, hoặc toàn cục trong `AddControllers(o => o.Filters.Add<...>())` |
-| Bắt lỗi | `UseExceptionHandler` bắt lỗi của mọi request | Exception filter chỉ bắt lỗi trong action MVC |
-| Dùng cho | Log mọi request, correlation id, CORS, auth, bắt lỗi toàn cục | Validate `ModelState`, audit theo action, cache theo action |
+::: details Câu hỏi thường gặp
+- When do you actually need to write a custom filter?
+- Khi nào thật sự cần tự viết từng loại filter?
+- Which built-in attributes are filters?
+- Resource filter dùng cho Idempotency-Key thế nào?
+- Vì sao ngày nay ít tự viết authorization filter và exception filter?
 :::
 
-Câu hỏi để chọn: **việc này có cần biết action nào không?** Cần thì filter, không cần thì middleware.
+## 3. Middleware hay filter: chọn theo việc có cần biết action không {#vs-middleware}
+
+**Câu hỏi để chọn: việc này có cần biết action nào không? Cần thì filter, không cần thì middleware.**
+
+::: info Dễ nhầm: middleware và filter
+- **Chạy cho**: middleware chạy cho **mọi** request, cả health check, file tĩnh, 404. Filter chỉ chạy cho request vào **action MVC** (minimal API: endpoint filter).
+- **Thấy gì**: middleware chỉ thấy `HttpContext`. Filter thấy thêm action nào (`ActionDescriptor`), tham số **đã bind** (`ActionArguments`), `ModelState`, kết quả (`IActionResult`).
+- **Đăng ký**: middleware bằng `app.Use…` trong `Program.cs`, thứ tự dòng code = thứ tự chạy. Filter bằng attribute trên action/controller, hoặc toàn cục trong `AddControllers(o => o.Filters.Add<...>())`.
+- **Bắt lỗi**: `UseExceptionHandler` bắt lỗi của mọi request. Exception filter chỉ bắt lỗi trong action MVC.
+- **Dùng cho**: middleware cho log mọi request, correlation id, CORS, auth, bắt lỗi toàn cục. Filter cho validate `ModelState`, audit theo action, cache theo action.
+:::
+
+::: details Câu hỏi thường gặp
+- Should I use middleware or a filter?
+- Khi nào dùng middleware, khi nào dùng filter?
+- What can a filter see that middleware cannot?
+- Filter thấy được gì mà middleware không thấy?
+- Exception filter khác `UseExceptionHandler` thế nào?
+:::
 
 ## 4. Viết và đăng ký một filter {#write}
 
-Có hai bước tách biệt: **viết** class filter (code chạy gì), rồi **đăng ký** (chạy cho action nào, ai tạo object filter). Viết xong mà chưa đăng ký thì không action nào chạy nó.
+**Có hai bước tách biệt: viết class filter (code chạy gì), rồi đăng ký (chạy cho action nào, ai tạo object filter).** Viết xong mà chưa đăng ký thì không action nào chạy nó.
 
-### Viết: audit mỗi lần duyệt payout {#write-code}
+::: details Câu hỏi thường gặp
+- How do you create and register a custom action filter?
+- Viết và đăng ký một filter thế nào?
+- Viết filter xong mà không chạy thì thiếu gì?
+:::
+
+### Viết action filter audit mỗi lần duyệt payout {#write-code}
+
+**Audit duyệt payout bằng action filter thì gọn vì filter có sẵn `id` đã bind, `IActionResult` và thứ tự sau auth; middleware cũng làm được nhưng phải tự lọc, tự parse.**
 
 Việc này middleware cũng làm được, nhưng phải tự làm những thứ filter có sẵn. So hai tab:
 
@@ -122,12 +175,10 @@ app.UseMiddleware<AuditApproveMiddleware>();
 :::
 
 ::: info Dễ nhầm: cùng một việc audit, hai cách
-| | Filter | Middleware |
-|---|---|---|
-| Chạy cho action nào | Gắn attribute lên đúng action | Chạy cho mọi request, tự `if` theo tên controller/action (đổi tên action là quên sửa) |
-| Lấy `id` | `ActionArguments["id"]`: `int` đã bind, đã validate | `GetRouteValue("id")`: chuỗi thô, có thể là `"abc"` |
-| Thấy kết quả | `IActionResult` (`OkResult`, `NotFoundResult`…) | Chỉ status code |
-| Thứ tự | Framework lo: luôn sau auth, sau binding | Bạn lo: đặt sai dòng trong `Program.cs` là `User` trống |
+- **Chạy cho action nào**: filter gắn attribute lên đúng action. Middleware chạy cho mọi request, tự `if` theo tên controller/action (đổi tên action là quên sửa).
+- **Lấy `id`**: filter dùng `ActionArguments["id"]`, `int` đã bind, đã validate. Middleware dùng `GetRouteValue("id")`, chuỗi thô, có thể là `"abc"`.
+- **Thấy kết quả**: filter thấy `IActionResult` (`OkResult`, `NotFoundResult`…). Middleware chỉ thấy status code.
+- **Thứ tự**: với filter, framework lo, luôn sau auth, sau binding. Với middleware, bạn lo: đặt sai dòng trong `Program.cs` là `User` trống.
 :::
 
 Đó là nghĩa của "middleware không làm gọn được": làm được, nhưng phải tự lọc, tự parse, và mất thông tin MVC đã có sẵn.
@@ -136,7 +187,17 @@ app.UseMiddleware<AuditApproveMiddleware>();
 Gắn một attribute đánh dấu `[Audit]` lên action, rồi middleware hỏi `ctx.GetEndpoint()?.Metadata.GetMetadata<AuditAttribute>() is not null`. Hết phải so tên controller/action, nhưng `id` vẫn là chuỗi thô và vẫn không thấy `IActionResult`. Cách này hợp khi việc cần làm **không cần** tham số đã bind, ví dụ đo thời gian các endpoint có đánh dấu.
 :::
 
-### Đăng ký: chạy cho action nào, ai tạo filter {#register}
+::: details Câu hỏi thường gặp
+- How do you write an audit action filter?
+- Viết action filter audit thế nào?
+- Can middleware do the same audit as a filter?
+- Middleware làm audit theo action thì vướng gì?
+- `ActionArguments` khác `GetRouteValue` ở chỗ nào?
+:::
+
+### Đăng ký filter: chạy cho action nào, ai tạo filter {#register}
+
+**Đăng ký filter trả lời hai câu: filter chạy cho action nào, và ai tạo object filter (quyết định filter có inject được service qua constructor không).**
 
 Đăng ký trả lời hai câu:
 
@@ -183,12 +244,23 @@ public async Task<IActionResult> Approve(int id) { ... }
 
 :::
 
-| Cách | Chạy cho | Ai tạo filter | Inject qua ctor |
-|---|---|---|---|
-| `[ServiceFilter]` | Action hoặc controller có attribute | DI container | Có; phải `AddScoped<...>()` |
-| `[TypeFilter]` | Action hoặc controller có attribute | Framework, lấy tham số ctor từ DI | Có; không cần đăng ký |
-| `Filters.Add<T>()` | **Mọi** action MVC | Framework, lấy từ DI | Có |
-| Attribute tự viết | Action hoặc controller có attribute | C#, lúc đọc attribute | **Không** |
+- **`[ServiceFilter]`**: chạy cho action hoặc controller có attribute. Ai tạo filter: DI container. Inject qua ctor: có; phải `AddScoped<...>()`.
+- **`[TypeFilter]`**: chạy cho action hoặc controller có attribute. Ai tạo filter: framework, lấy tham số ctor từ DI. Inject qua ctor: có; không cần đăng ký.
+- **`Filters.Add<T>()`**: chạy cho **mọi** action MVC. Ai tạo filter: framework, lấy từ DI. Inject qua ctor: có.
+- **Attribute tự viết**: chạy cho action hoặc controller có attribute. Ai tạo filter: C#, lúc đọc attribute. Inject qua ctor: **không**.
+
+Gắn attribute lên **controller** thì mọi action trong controller đó đều chạy filter.
+
+::: details Câu hỏi thường gặp
+- How do you register a filter in ASP.NET Core?
+- Đăng ký filter global, controller, action thế nào?
+- Can a filter attribute use constructor injection?
+- Attribute filter tự viết có inject service được không?
+:::
+
+### ServiceFilter và TypeFilter khác nhau ở chỗ ai tạo filter {#servicefilter-vs-typefilter}
+
+**Cả `ServiceFilter` và `TypeFilter` đều cho filter nhận service qua constructor; khác nhau ở chỗ ai tạo object filter: `ServiceFilter` xin DI, `TypeFilter` tự `new` rồi nhờ DI điền tham số.**
 
 ::: info Dễ nhầm: ServiceFilter và TypeFilter
 Cả hai đều cho filter nhận service qua constructor. Khác nhau ở chỗ **ai tạo object filter**:
@@ -199,17 +271,27 @@ TypeFilter:     request ──► framework tự new AuditApproveFilter(…)  �
                                                          + tham số tay qua Arguments
 ```
 
-| | `ServiceFilter` | `TypeFilter` |
-|---|---|---|
-| Filter có phải là service trong DI không | **Có**: phải `AddScoped<AuditApproveFilter>()`, quên là lỗi lúc chạy | **Không**: không cần đăng ký |
-| Lifetime của filter | Theo đăng ký DI (scoped, singleton…) | Tạo mới mỗi request |
-| Truyền tham số không có trong DI | **Không** được | **Được**: `[TypeFilter(typeof(AuditFilter), Arguments = ["approve"])]` |
-| Dùng khi | Filter có dependency, muốn quản lý lifetime ở một chỗ | Filter cần thêm tham số cấu hình theo từng action |
+- **Filter có phải là service trong DI không**: `ServiceFilter`: **có**, phải `AddScoped<AuditApproveFilter>()`, quên là lỗi lúc chạy. `TypeFilter`: **không**, không cần đăng ký.
+- **Lifetime của filter**: `ServiceFilter`: theo đăng ký DI (scoped, singleton…). `TypeFilter`: tạo mới mỗi request.
+- **Truyền tham số không có trong DI**: `ServiceFilter`: **không** được. `TypeFilter`: **được**, `[TypeFilter(typeof(AuditFilter), Arguments = ["approve"])]`.
+- **Dùng khi**: `ServiceFilter`: filter có dependency, muốn quản lý lifetime ở một chỗ. `TypeFilter`: filter cần thêm tham số cấu hình theo từng action.
 
 Bẫy: đăng ký filter là `AddSingleton` nhưng nó nhận `DbContext` (scoped) qua ctor là lỗi **captive dependency**, giống service thường ([DI lifetimes](/aspnet-core/dependency-injection#lifetimes)).
 :::
 
 **Vì sao có tới 2 cách cho cùng một việc?** Attribute là metadata của C#: tham số chỉ được là hằng số, C# tạo nó bằng reflection, không có DI. Muốn filter có service thì cần một "cầu nối" tạo filter giùm, gọi là `IFilterFactory`. `ServiceFilter` và `TypeFilter` chỉ là **hai cầu nối làm sẵn** của cùng cơ chế đó: một cái xin DI, một cái tự `new` rồi nhờ DI điền tham số.
+
+::: details Câu hỏi thường gặp
+- What is the difference between ServiceFilter and TypeFilter?
+- ServiceFilter và TypeFilter khác nhau thế nào?
+- What is IFilterFactory?
+- Vì sao có tới hai cách cho filter nhận service?
+- Filter singleton nhận DbContext thì lỗi gì?
+:::
+
+### Chọn cách đăng ký filter nào {#choose-registration}
+
+**Cần cho mọi action thì dùng global `Filters.Add<T>()`; vài action cần service thì `TypeFilter` là mặc định ổn; cần DI quản lý lifetime thì `ServiceFilter`; không cần service thì attribute tự viết.**
 
 Chọn nhanh:
 
@@ -226,11 +308,16 @@ Chọn nhanh:
 - Chọn **`ServiceFilter`** khi muốn DI quản lý lifetime (ví dụ singleton dùng lại, đỡ tạo object mỗi request), hoặc muốn lỗi thiếu dependency hiện ra lúc khởi động app (`ValidateOnBuild` chỉ kiểm được service đã đăng ký). Với `TypeFilter`, thiếu dependency thì tới lúc có request mới lỗi.
 - Filter không cần service: attribute tự viết là gọn nhất.
 
-Gắn attribute lên **controller** thì mọi action trong controller đó đều chạy filter.
+::: details Câu hỏi thường gặp
+- Which filter registration should I choose?
+- Nên chọn ServiceFilter, TypeFilter hay global filter?
+- When should a filter be registered globally?
+- Thiếu dependency thì ServiceFilter và TypeFilter lỗi lúc nào?
+:::
 
 ## 5. Minimal API: endpoint filter {#endpoint-filter}
 
-Minimal API chỉ có **một** loại filter, gắn bằng `AddEndpointFilter`. Nó chạy sau khi tham số đã bind, có code trước và sau `next`, và đọc được giá trị trả về: gần giống action filter gộp với result filter.
+**Minimal API chỉ có một loại filter, gắn bằng `AddEndpointFilter`.** Nó chạy sau khi tham số đã bind, có code trước và sau `next`, và đọc được giá trị trả về: gần giống action filter gộp với result filter.
 
 ```csharp
 app.MapPost("/payouts/{id:int}/approve", ApprovePayout)
@@ -243,9 +330,16 @@ app.MapPost("/payouts/{id:int}/approve", ApprovePayout)
    });
 ```
 
-### Vì sao không còn 5 loại {#why-one}
+::: details Câu hỏi thường gặp
+- Do minimal APIs support filters?
+- Minimal API có filter không?
+- How does an endpoint filter short-circuit?
+- Endpoint filter giống loại filter nào của MVC?
+:::
 
-5 loại filter của MVC gắn với **5 chặng** trong pipeline MVC. Minimal API không có các chặng đó, nên không có chỗ để gắn:
+### Vì sao Minimal API không có 5 loại filter như MVC {#why-one}
+
+**5 loại filter của MVC gắn với 5 chặng trong pipeline MVC; Minimal API không có các chặng đó, nên không có chỗ để gắn.** Bảng dưới đặt từng chặng MVC cạnh thứ thay thế nó trong Minimal API:
 
 | Chặng trong MVC | Minimal API |
 |---|---|
@@ -257,7 +351,14 @@ app.MapPost("/payouts/{id:int}/approve", ApprovePayout)
 
 Minimal API (.NET 6) được thiết kế nhẹ và nhanh ngay từ đầu, không mang theo `ActionDescriptor`, `ModelState` hay bước thực thi kết quả của MVC. Endpoint filter chỉ được thêm ở .NET 7, đặt đúng một chỗ còn thiếu: quanh lời gọi handler, sau khi đã bind. Hai việc auth và bắt lỗi thì từ lâu đã nằm ở middleware.
 
-## Câu hỏi phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- Why do minimal APIs have only one filter type?
+- Vì sao Minimal API không có 5 loại filter?
+- Minimal API thay authorization filter và exception filter bằng gì?
+- When were endpoint filters added?
+:::
+
+## Câu hỏi phỏng vấn về filter {#interview}
 
 ### Filter là gì? Khác middleware chỗ nào? <Badge type="warning" text="hay gặp" /> {#filters-vs-middleware}
 
@@ -281,4 +382,11 @@ Dùng `ServiceFilter` (filter đăng ký trong DI), `TypeFilter`, hoặc đăng 
 **"Minimal API có filter không?"**
 
 Có endpoint filter (`AddEndpointFilter`), một loại duy nhất, không chia 5 loại như MVC.
+:::
+
+::: details Câu hỏi thường gặp
+- What is a filter and how is it different from middleware?
+- Filter là gì? Khác middleware chỗ nào?
+- Can an exception filter catch errors from middleware?
+- Filter cần inject service thì làm sao?
 :::

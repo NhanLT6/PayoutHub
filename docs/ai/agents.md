@@ -6,7 +6,9 @@ title: Workflow hay agent
 
 Nhân muốn trợ lý tra cứu affiliate và merchant cho back-office. Bắt đầu bằng một lượt lấy dữ liệu rồi gọi LLM (large language model). Tách thành workflow khi các bước đã rõ. Chỉ giao quyền chọn bước tiếp theo cho agent khi kết quả giữa đường thật sự quyết định việc phải làm. Vòng gọi tool đã có ở [Thiết kế tool cho LLM](/ai/llm-tools#loop).
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: từ một lần gọi model tới workflow và agent {#topic-map}
+
+**Một câu hỏi tra cứu đi qua ba mức: lấy dữ kiện rồi gọi model một lần, workflow do code giữ đường đi (nối bước, rẽ nhánh, chạy song song, chia việc, chấm rồi sửa), và agent tự chọn bước theo kết quả tool.** Ba bẫy đánh dấu đỏ: một lần gọi dễ nhầm hồ sơ trùng tên, nhánh biết trước vẫn cần kiểm điều kiện, và ở vòng agent lỗi của một lượt lan sang các vòng sau.
 
 <div class="fig">
 <svg viewBox="0 0 500 371" style="min-width:0; max-width:610px; margin-inline:auto" role="group" aria-label="Một yêu cầu tra cứu đi từ lấy dữ liệu một lần đến workflow có đường cố định, rồi đến vòng agent theo kết quả tool.">
@@ -61,9 +63,23 @@ Nhân muốn trợ lý tra cứu affiliate và merchant cho back-office. Bắt �
 </svg>
 </div>
 
-## 1. Nhân hỏi vì sao payout bị giữ {#problem}
+::: details Câu hỏi thường gặp
+- When should you use a workflow versus an agent?
+- Workflow và agent khác nhau thế nào?
+- What are the common agentic patterns for LLM apps?
+- Có những pattern nào khi xây trợ lý dùng LLM?
+:::
+
+## 1. Trợ lý tra cứu back-office: vì sao payout bị giữ {#problem}
 
 **Chỉ đưa câu hỏi cho model thì nó thiếu dữ kiện để biết affiliate nào và payout đang ở trạng thái gì.** Với câu “Vì sao payout của affiliate AFF-42 ở merchant M-8 đang bị giữ?”, trợ lý cần đọc thông tin mà nhân viên hiện tại được phép xem. Đầu ra là giải thích có căn cứ và link đến bản ghi, để người đọc truy lại được.
+
+::: details Câu hỏi thường gặp
+- Why does an LLM assistant need retrieved data?
+- Vì sao chỉ đưa câu hỏi cho model là không đủ?
+- What should a back-office lookup assistant return?
+- Trợ lý tra cứu payout cần trả về gì?
+:::
 
 ## 2. Một lần lấy dữ kiện, một lần gọi model {#single-call}
 
@@ -84,11 +100,25 @@ sequenceDiagram
 
 Một lượt đủ với câu hỏi có mã rõ. Khi người dùng nhập tên dễ trùng hoặc hỏi nhiều ý một lúc, khó bắt một prompt vừa xác định hồ sơ vừa tự kiểm kết luận. Đó là chỗ tách bước.
 
-## 3. Tách việc khi đường đi đã biết {#workflows}
+::: details Câu hỏi thường gặp
+- What is retrieval in an LLM app?
+- Retrieval là gì, vì sao làm trước khi gọi model?
+- When is a single LLM call enough?
+- Khi nào một lần gọi model là đủ, khi nào phải tách bước?
+:::
+
+## 3. Workflow: tách việc khi đường đi đã biết {#workflows}
 
 **Workflow giữ luồng điều phối trong code. Model xử lý từng việc được giao, còn app quyết định bước nào có thể chạy.** Năm cách dưới đây chữa những điểm đau khác nhau của cùng trợ lý. Chọn theo việc đang vướng.
 
-### Qua cổng kiểm trước khi tóm tắt {#prompt-chaining}
+::: details Câu hỏi thường gặp
+- What is an LLM workflow?
+- Workflow khác agent ở chỗ ai giữ luồng điều phối?
+- Which workflow patterns exist?
+- Chọn pattern workflow nào cho trợ lý?
+:::
+
+### Prompt chaining: qua cổng kiểm trước khi tóm tắt {#prompt-chaining}
 
 **Prompt chaining đưa kết quả của lần gọi trước sang lần gọi sau.** Lượt đầu tách affiliate, merchant và kỳ cần tra. Code kiểm chúng trước khi tra dữ liệu. Lượt sau mới viết câu trả lời.
 
@@ -105,7 +135,14 @@ sequenceDiagram
     end
 ```
 
-### Đưa câu hỏi về đúng nguồn {#routing}
+::: details Câu hỏi thường gặp
+- What is prompt chaining?
+- Prompt chaining là gì?
+- Why add a gate between chained LLM calls?
+- Vì sao code kiểm kết quả trước khi gọi lượt sau?
+:::
+
+### Routing: đưa câu hỏi về đúng nguồn {#routing}
 
 **Routing chọn một nhánh từ những nhánh đã định.** Tra cứu lý do giữ payout và tra điều kiện của merchant dùng nguồn khác nhau. Với mã rõ, dùng rule. Nếu cần phân loại câu tự nhiên, model chỉ chọn trong danh sách nhánh hợp lệ.
 
@@ -116,7 +153,14 @@ flowchart LR
     Q -. Chưa rõ .-> C["Hỏi thêm mã"]
 ```
 
-### Lấy hai phần độc lập cùng lúc {#parallelization}
+::: details Câu hỏi thường gặp
+- What is routing in an LLM workflow?
+- Routing là gì?
+- Should routing use rules or a model?
+- Khi nào phân nhánh bằng rule, khi nào để model chọn?
+:::
+
+### Parallelization: lấy hai phần độc lập cùng lúc {#parallelization}
 
 **Parallelization chạy những phần đã biết cùng lúc rồi gom kết quả.** Ví dụ kiểm trạng thái payout và kỳ đối soát cùng lúc khi đã đủ khoá và hai truy vấn độc lập. Luồng tổng hợp vẫn chờ phần bắt buộc chậm nhất.
 
@@ -135,7 +179,14 @@ sequenceDiagram
     Note over S: Ghép dữ kiện sau khi đủ cả hai
 ```
 
-### Chia việc theo câu hỏi lần này {#orchestrator-workers}
+::: details Câu hỏi thường gặp
+- What is parallelization in LLM workflows?
+- Parallelization là gì?
+- When can LLM subtasks run in parallel?
+- Chạy song song thì luồng tổng hợp chờ đến khi nào?
+:::
+
+### Orchestrator-workers: chia việc theo câu hỏi lần này {#orchestrator-workers}
 
 **Orchestrator là model chia việc, workers là các lượt xử lý từng phần.** Câu “vì sao ba affiliate bị giữ ở các merchant khác nhau?” có số nhóm và nguồn tra khác nhau theo đầu vào. Model đầu chia nhóm. App kiểm các nhóm, chạy worker và gom kết quả theo cấu trúc định sẵn.
 
@@ -153,7 +204,14 @@ sequenceDiagram
     Note over S: Gom theo affiliate
 ```
 
-### Chấm bản nháp rồi sửa {#evaluator-optimizer}
+::: details Câu hỏi thường gặp
+- What is the orchestrator-workers pattern?
+- Orchestrator-workers là gì?
+- How does an orchestrator split tasks?
+- Ai kiểm quyền khi model tự chia việc?
+:::
+
+### Evaluator-optimizer: chấm bản nháp rồi sửa {#evaluator-optimizer}
 
 **Evaluator-optimizer cho một model viết và một model chấm theo tiêu chí có thể kiểm.** Bản nháp báo AFF-42 bị giữ phải trỏ tới bản ghi đúng merchant. Code kiểm được mã. Model chấm phần diễn giải có bám dữ kiện hay không.
 
@@ -169,7 +227,14 @@ sequenceDiagram
 
 Đặt trần số lần sửa. Nếu hết lượt mà chưa đạt, đưa nguồn đã xác nhận cho người dùng và nêu phần chưa kết luận được.
 
-## 4. Để kết quả quyết định bước kế tiếp {#agent-loop}
+::: details Câu hỏi thường gặp
+- What is the evaluator-optimizer pattern?
+- Evaluator-optimizer là gì?
+- How do you stop an endless revise loop?
+- Hết lượt sửa mà chưa đạt thì làm gì?
+:::
+
+## 4. Agent: để kết quả quyết định bước kế tiếp {#agent-loop}
 
 **Agent chọn tool và bước tiếp theo dựa trên kết quả vừa nhận.** Một lần tra cho thấy AFF-42 có lịch sử chuyển merchant. Lịch sử mới chỉ ra một mã tham chiếu cũ. Agent chọn tra theo mã đó khi cần, hoặc dừng để hỏi người dùng nếu còn nhiều hồ sơ không phân giải được.
 
@@ -191,7 +256,15 @@ sequenceDiagram
 - *Context* là phần thông tin model thấy ở lượt hiện tại. Qua mỗi lượt, giữ mã nguồn, dữ kiện đã kiểm và điều cần làm tiếp. Lấy thêm bản ghi khi mã tham chiếu chỉ tới nó.
 - Lời gọi nối tiếp tăng chi phí và độ trễ. Sai liên kết ở một lượt có thể kéo các lượt sau sang sai hồ sơ.
 
-## 5. Biến thể và trade-off {#trade-offs}
+::: details Câu hỏi thường gặp
+- What makes something an agent rather than a workflow?
+- Agent là gì, khác workflow thế nào?
+- What is context in an agent loop?
+- Rủi ro của agent loop là gì (chi phí, độ trễ, lỗi lan)?
+- Agent tự chọn tool thì backend giữ quyền ra sao?
+:::
+
+## 5. Trade-off khi chọn workflow, agent hay framework {#trade-offs}
 
 **Chỉ tăng độ tự do khi các câu hỏi thật cần bước đi chưa thể định trước.**
 
@@ -199,7 +272,15 @@ sequenceDiagram
 - Gọi API trực tiếp để kiểm soát cách ghép context ở workflow ngắn. Framework có thể gánh ghi lịch sử, gọi tool hoặc khôi phục vòng chạy, đổi lại thêm một lớp cần hiểu khi debug.
 - Với agent, đo cả tỷ lệ trả lời có căn cứ, số lượt gọi và trường hợp phải hỏi lại. Chọn bản phức tạp hơn khi nó chữa được nhóm lỗi đủ quan trọng (nhận định).
 
-## Câu hỏi phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- When is it worth adding an agent?
+- Khi nào nên tăng độ tự do cho trợ lý?
+- Should you use an agent framework or call the API directly?
+- Dùng framework hay gọi API trực tiếp?
+- What should you measure when moving to an agent?
+:::
+
+## Câu hỏi phỏng vấn về workflow và agent {#interview}
 
 ### Khi nào workflow đủ, khi nào cần agent? {#workflow-vs-agent}
 
@@ -215,6 +296,13 @@ Dùng [workflow](#workflows) khi code biết các nhánh. Dùng [agent](#agent-l
 
 ::: warning Bẫy & follow-up
 Có tool chưa đủ để gọi là agent. Hỏi ai quyết định bước kế tiếp.
+:::
+
+::: details Câu hỏi thường gặp
+- When is a workflow enough and when do you need an agent?
+- Khi nào workflow đủ, khi nào cần agent?
+- Is any LLM app with tools an agent?
+- Có tool thì đã là agent chưa?
 :::
 
 ### Parallelization khác orchestrator-workers ở đâu? {#parallel-vs-orchestrator}
@@ -233,6 +321,13 @@ Có tool chưa đủ để gọi là agent. Hỏi ai quyết định bước k�
 Chạy nhiều lượt song song chỉ có ích nếu các việc độc lập hoặc đang lấy nhiều góc đánh giá.
 :::
 
+::: details Câu hỏi thường gặp
+- What is the difference between parallelization and orchestrator-workers?
+- Parallelization khác orchestrator-workers ở đâu?
+- Who decides the subtasks in each pattern?
+- Chạy song song nhiều lượt khi nào mới có ích?
+:::
+
 ### Khi nào framework đáng dùng? {#framework-or-direct}
 
 ::: tip Trả lời nhanh
@@ -249,11 +344,34 @@ Bắt đầu bằng [workflow nhỏ gọi API trực tiếp](#trade-offs). Cân 
 Framework không thay việc xác định quyền, giới hạn hay tiêu chí kết thúc.
 :::
 
-## Tự kiểm tra {#self-check}
+::: details Câu hỏi thường gặp
+- When is an agent framework worth using?
+- Khi nào nên dùng framework cho agent?
+- What does a framework not replace?
+- Framework có thay được việc xác định quyền và giới hạn không?
+:::
 
-- Nếu câu hỏi đã có mã affiliate và merchant, bước nào thực sự cần model?
-- Nếu tra lịch sử trả về nhiều hồ sơ trùng tên, dữ liệu nào giúp chọn bước kế tiếp?
-- Nếu một lượt chấm phản hồi không có tiêu chí cụ thể, vì sao vòng sửa dễ tốn thêm mà không tốt lên?
+## Tự kiểm tra: workflow hay agent {#self-check}
+
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
+
+1. Nếu câu hỏi đã có mã affiliate và merchant, bước nào thực sự cần model?
+
+   ::: details Đáp án
+   Chỉ bước viết câu trả lời. Code tự kiểm quyền, tra trạng thái và lý do giữ payout theo mã, rồi mới đưa dữ kiện cho LLM viết giải thích. Xem [Một lần lấy dữ kiện, một lần gọi model](#single-call).
+   :::
+
+2. Nếu tra lịch sử trả về nhiều hồ sơ trùng tên, dữ liệu nào giúp chọn bước kế tiếp?
+
+   ::: details Đáp án
+   Dữ kiện vừa tra được, ví dụ lịch sử chuyển merchant chỉ ra một mã tham chiếu cũ: agent tra tiếp theo mã đó. Nếu vẫn còn nhiều hồ sơ không phân giải được thì dừng và hỏi lại người dùng. Xem [Agent](#agent-loop) và [Prompt chaining](#prompt-chaining).
+   :::
+
+3. Nếu một lượt chấm phản hồi không có tiêu chí cụ thể, vì sao vòng sửa dễ tốn thêm mà không tốt lên?
+
+   ::: details Đáp án
+   Evaluator-optimizer chỉ có ích khi model chấm theo tiêu chí kiểm được (vd trích dẫn phải đúng merchant), vì phản hồi đó cho model viết biết phải sửa gì. Không có tiêu chí thì mỗi vòng chỉ thêm lượt gọi; vì vậy phải đặt trần số lần sửa. Xem [Evaluator-optimizer](#evaluator-optimizer).
+   :::
 
 ## Nguồn {#sources}
 

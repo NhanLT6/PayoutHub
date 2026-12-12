@@ -8,7 +8,17 @@ title: "OOP"
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="oA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker><marker id="oBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker><marker id="oMut" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path style="fill:var(--vp-c-text-3)" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: bốn tính chất OOP trên ví dụ payout {#topic-map}
+
+**Bốn tính chất OOP trên ví dụ payout: encapsulation chỉ cho đổi `Status` qua method có kiểm luật, abstraction chỉ lộ `IPayoutGateway.SendAsync()` và che HTTP, ký HMAC, retry phía sau, inheritance cho `BankPayout` và `PayPalPayout` có sẵn phần chung của `Payout`, polymorphism cho một lời gọi `gateway.SendAsync(p)` chạy code theo object thật.** Hàng dưới là cơ chế (compiler hay runtime chọn code: `override` theo object, `new` theo kiểu biến) và composition over inheritance (kế thừa khi thật sự is-a, còn lại ghép). Các bẫy đỏ: abstraction khác encapsulation, C# chỉ cho một cha, ai chọn object trước lời gọi polymorphism, `new` đi theo kiểu biến, và đổi cha là vỡ con.
+
+::: details Câu hỏi thường gặp
+- What are the four pillars of OOP?
+- Bốn tính chất của OOP là gì, cho ví dụ thật?
+- Encapsulation và abstraction khác nhau thế nào?
+- When should you use composition instead of inheritance?
+- Override và `new` khác nhau ra sao?
+:::
 
 <div class="fig">
 <svg viewBox="0 0 720 740" role="img" aria-label="Bốn tính chất OOP trên ví dụ Payout: hộp kín có nút bấm, một mặt interface che máy phía sau, khuôn cha truyền xuống con, một lời gọi rẽ theo object thật">
@@ -174,6 +184,8 @@ title: "OOP"
 
 ## 1. Vấn đề: nút Pay viết dồn một chỗ {#problem}
 
+**Một event handler Web Forms vừa đọc DB, vừa kiểm luật, vừa gọi ngân hàng, vừa cập nhật trạng thái, nên mỗi chỗ đau của nó là một tính chất OOP còn thiếu.**
+
 Code Web Forms quen thuộc: một event handler vừa đọc DB, vừa kiểm luật, vừa gọi ngân hàng, vừa cập nhật trạng thái.
 
 ```csharp
@@ -195,10 +207,24 @@ Ba chỗ đau, mỗi chỗ là một tính chất OOP còn thiếu:
 - **Page biết chi tiết ngân hàng.** Đổi cách ký request là sửa page.
 - **`if` theo loại payout.** Thêm Wise là tìm và sửa mọi chỗ có `if` này; quên một chỗ thì nổ lúc chạy.
 
+::: details Câu hỏi thường gặp
+- What problems does OOP solve compared to procedural code?
+- Code dồn hết vào event handler thì đau ở đâu?
+- Why is putting business rules in the UI a problem?
+- Vì sao `if` theo loại payout là dấu hiệu thiếu polymorphism?
+:::
+
 
 ## 2. Bốn bước tách nút Pay {#oop-evolve}
 
-Mỗi bước chữa một chỗ đau ở trên; tên tính chất là nhãn dán lên bước đó.
+**Nút Pay được tách qua bốn bước, mỗi bước chữa một chỗ đau của code dồn một chỗ; tên tính chất (encapsulation, abstraction, inheritance, polymorphism) là nhãn dán lên bước đó.**
+
+::: details Câu hỏi thường gặp
+- How do you refactor a Web Forms button handler using OOP?
+- Tách nút Pay theo bốn tính chất OOP thế nào?
+- Can you explain OOP with a real example?
+- Cho ví dụ thật về bốn tính chất OOP?
+:::
 
 ### Bước 1: Encapsulation, luật trạng thái về ở trong object {#encapsulation}
 
@@ -217,11 +243,25 @@ public void MarkPaid(string reference)
 
 Viết `p.Status = PayoutStatus.Paid` ở bất cứ đâu ngoài class là lỗi compile. Dùng EF Core vẫn giữ được điều này (private setter, private constructor, backing field): [Entity giàu hành vi với EF Core](/data/ef-core#rich-entity).
 
+::: details Câu hỏi thường gặp
+- What is encapsulation?
+- Encapsulation là gì, cho ví dụ?
+- What is an invariant and how does encapsulation protect it?
+- Vì sao `Status` nên có `private set`?
+:::
+
 ### Bước 2: Abstraction, page chỉ thấy "gửi tiền" {#abstraction}
 
 **Bên gọi chỉ thấy một mặt nhỏ nói bằng ngôn ngữ nghiệp vụ; cách làm nằm phía sau.** `IPayoutGateway` chỉ có `SendAsync(payout)`. HTTP, ký HMAC, retry, dịch mã lỗi ngân hàng nằm trong `BankTransferGateway`; đổi chúng không chạm vào bên gọi.
 
 Encapsulation và abstraction hay bị nói lẫn vì cả hai đều "giấu". Khác ở chỗ giấu để làm gì: encapsulation giấu **dữ liệu** để không ai phá luật bên trong (bước 1); abstraction giấu **độ phức tạp** để bên ngoài dùng đơn giản (bước này).
+
+::: details Câu hỏi thường gặp
+- What is abstraction in OOP?
+- Abstraction là gì?
+- What is the difference between encapsulation and abstraction?
+- Encapsulation và abstraction đều "giấu", khác nhau ở đâu?
+:::
 
 ### Bước 3: Inheritance, Bank và PayPal dùng chung luật duyệt {#inheritance}
 
@@ -235,6 +275,13 @@ public class BankPayout(decimal amount, string accountNo) : Payout(amount)
 ```
 
 `Payout` là `abstract` vì không có "payout chung chung" để `new`; chỉ có payout qua kênh cụ thể. Inheritance có giá: con dính chặt vào cha. Khi nào nên ghép object thay vì kế thừa: [Composition over inheritance](#composition).
+
+::: details Câu hỏi thường gặp
+- What is inheritance?
+- Inheritance là gì, quan hệ is-a nghĩa là sao?
+- Why is the base `Payout` class abstract?
+- Kế thừa có cái giá gì?
+:::
 
 ### Bước 4: Polymorphism, một lời gọi chạy code theo object thật {#polymorphism}
 
@@ -250,7 +297,16 @@ TransferResult result = await gateway.SendAsync(payout, ct); // không có if th
 
 Vì không còn `if` theo loại, thêm Wise là thêm một class `WiseGateway` và một dòng đăng ký DI; processor không đổi. Đó chính là [Open/Closed](/dotnet/solid-patterns#ocp). Đây là **runtime polymorphism**. **Compile-time polymorphism** là overloading: `Log(string)` và `Log(Exception)` cùng tên, compiler chọn theo kiểu tham số. Hai đường chọn này khác nhau ra sao: [mục 3](#mechanism).
 
+::: details Câu hỏi thường gặp
+- What is polymorphism?
+- Polymorphism là gì, cho ví dụ thật?
+- Runtime polymorphism vs compile-time polymorphism?
+- Ai chọn object trước khi gọi qua interface?
+:::
+
 ### Code đầy đủ của bốn bước {#oop-example}
+
+**Code đầy đủ chia theo file, mỗi file ứng với một bước tách nút Pay.**
 
 Mỗi file ứng với một bước: `Payout.cs` (bước 1, và lớp cha cho bước 3), `IPayoutGateway.cs` cùng hai gateway (bước 2), `BankPayout.cs`, `PayPalPayout.cs` (bước 3), `PayoutProcessor.cs` (bước 4).
 
@@ -421,9 +477,31 @@ builder.Services.AddScoped<PayoutProcessor>();
 
 :::
 
+::: details Câu hỏi thường gặp
+- Show the full code for the payout OOP example.
+- Code đầy đủ của ví dụ payout OOP gồm những file nào?
+- How is `PayoutProcessor` implemented without if/else by type?
+- Mỗi file trong ví dụ ứng với tính chất OOP nào?
+:::
+
+### Đăng ký gateway là typed client bằng delegate {#gateway-registration}
+
+**`IPayoutGateway` được đăng ký bằng delegate để container đưa ra đúng typed client có `HttpClient` đã cấu hình, thay vì tự `new` gateway với client mặc định.**
+
 **Vì sao đăng ký `IPayoutGateway` bằng delegate:** `AddHttpClient<BankTransferGateway>()` đăng ký gateway là một **typed client**: khi được xin, `IHttpClientFactory` tạo gateway và đưa vào đúng `HttpClient` đã cấu hình cho nó. Dòng delegate chỉ nói "xin `IPayoutGateway` thì lấy typed client đó". Nếu viết thường `AddTransient<IPayoutGateway, BankTransferGateway>()`, container tự `new` gateway, và `HttpClient` nó nhận là client mặc định không có `BaseAddress` hay handler nào: build vẫn chạy, gọi ngân hàng thì lỗi.
 
 Cách viết gọn hơn là `AddHttpClient<IPayoutGateway, BankTransferGateway>("bank", ...)`, **phải đặt tên**: tên mặc định của typed client là tên của kiểu đầu (`IPayoutGateway`), nên hai gateway không đặt tên sẽ dùng chung một cấu hình.
+
+::: details Câu hỏi thường gặp
+- How do you register multiple typed HttpClients behind one interface?
+- Vì sao không dùng `AddTransient<IPayoutGateway, BankTransferGateway>()`?
+- What is a typed client in `IHttpClientFactory`?
+- Hai typed client cùng interface mà không đặt tên thì sao?
+:::
+
+### Luồng gọi khi finance bấm trả payout 42 {#pay-flow}
+
+**Khi trả payout 42, controller gọi `PayoutProcessor`, processor lấy `BankPayout` từ repository, chọn gateway bằng `CanHandle`, gọi `SendAsync` (polymorphism), rồi `MarkPaid` (encapsulation) và lưu lại.**
 
 Luồng gọi khi finance bấm trả payout 42 (bấm vào hình để phóng to):
 
@@ -453,6 +531,13 @@ sequenceDiagram
     P-->>C: xong
     C-->>U: 204 No Content
 ```
+
+::: details Câu hỏi thường gặp
+- Walk me through the call flow when paying a payout.
+- Luồng gọi từ controller tới API ngân hàng đi qua những bước nào?
+- Where do polymorphism and encapsulation happen in the pay flow?
+- DI container tạo `PayoutProcessor` với những gì?
+:::
 
 
 ## 3. Bên trong một lời gọi: compiler chọn hay runtime chọn {#mechanism}
@@ -501,6 +586,14 @@ x.B();   // "Base.B":    new đi theo kiểu khai báo của biến
 
 Quên ghi `override` thì compiler cảnh báo và coi như `new`. `new` chỉ nên dùng khi class cha (thường từ thư viện) thêm method trùng tên với method bạn đã có. **`sealed`** chặn kế thừa class hoặc chặn override tiếp một method; vì không còn con nào override được, <T>JIT</T> có thể gọi thẳng không qua vtable.
 
+::: details Câu hỏi thường gặp
+- How does the runtime decide which method to call?
+- Compiler chọn hay runtime chọn method khi gọi?
+- What is a vtable?
+- `override` và `new` khác nhau thế nào khi gọi qua biến kiểu cha?
+- What does `sealed` do?
+:::
+
 ### Abstract class hay interface {#abstract-or-interface}
 
 **Interface là danh sách ô method không có dữ liệu; abstract class là một class dở dang, có field, constructor và code chung, nhưng mỗi class chỉ kế thừa được một cha.** Vì vậy:
@@ -510,12 +603,35 @@ Quên ghi `override` thì compiler cảnh báo và coi như `new`. `new` chỉ n
 
 Từ C# 8 interface có default method, từ C# 11 có `static abstract`, nhưng vẫn không có instance field và constructor. Default method sinh ra để thêm member vào một interface đã public mà không làm vỡ các class đang implement, không phải để thay abstract class. Abstract class giữ một luồng chung và để con override vài bước chính là <T>Template Method</T> (vd `ReportBase` lấy data, build header, xuất file; con chỉ override phần tính toán).
 
+::: details Câu hỏi thường gặp
+- When should I use an abstract class instead of an interface?
+- Khi nào dùng abstract class, khi nào dùng interface?
+- Do default interface methods replace abstract classes?
+- Interface có default method rồi thì còn khác abstract class không?
+:::
 
-## 4. Trade-off {#tradeoffs}
+
+## 4. Trade-off khi dùng kế thừa trong OOP {#tradeoffs}
+
+**Trade-off chính của OOP nằm ở kế thừa: nó nối con vào cha lúc compile, nên chỉ dùng khi thật sự is-a, còn lại thì ghép object.**
+
+::: details Câu hỏi thường gặp
+- What are the trade-offs of inheritance?
+- Kế thừa có nhược điểm gì?
+- When is inheritance the wrong choice?
+- Khi nào không nên dùng kế thừa?
+:::
 
 ### Composition over inheritance {#composition}
 
 **Kế thừa nối con vào cha lúc compile: con nhận mọi thứ của cha, đổi cha là ảnh hưởng mọi con, và C# chỉ cho một cha.** Vì vậy chỉ kế thừa khi thật sự là "is-a" và cần chia sẻ hành vi, như `BankPayout` với `Payout`. Còn lại thì ghép: `PayoutProcessor` không kế thừa gì, nó **có** một danh sách `IPayoutGateway` nhận qua <T>DI</T>, nên thay gateway lúc chạy hoặc trong test được mà không đụng cây kế thừa. Nhiều team để class mặc định `sealed` khi không thiết kế để kế thừa.
+
+::: details Câu hỏi thường gặp
+- What does composition over inheritance mean?
+- Composition over inheritance nghĩa là gì?
+- Why does `PayoutProcessor` compose gateways instead of inheriting?
+- Vì sao nhiều team để class mặc định `sealed`?
+:::
 
 
 ## Câu hỏi phỏng vấn {#interview}
@@ -538,6 +654,13 @@ Encapsulation protects the inside: in my payout example, Status has a private se
 **"Composition over inheritance nghĩa là gì?"** Xem [trade-off](#composition).
 :::
 
+::: details Câu hỏi thường gặp
+- What are the four pillars of OOP?
+- Bốn tính chất của OOP là gì?
+- Explain OOP with an example from your project.
+- Polymorphism có mấy loại?
+:::
+
 ### Abstract class vs interface {#abstract-vs-interface}
 
 ::: tip Trả lời nhanh
@@ -550,6 +673,13 @@ An interface is a contract: a list of members with no instance state, and a clas
 
 ::: warning Bẫy & follow-up
 **"Interface có default method rồi thì khác gì abstract class?"** Vẫn không có instance field và constructor. Default method để thêm member vào interface đã public mà không làm vỡ các class đang implement.
+:::
+
+::: details Câu hỏi thường gặp
+- Abstract class vs interface?
+- Abstract class và interface khác nhau thế nào?
+- Why is `Payout` an abstract class but `IPayoutGateway` an interface?
+- Interface có default method thì khác gì abstract class?
 :::
 
 ### Overriding vs overloading vs `new` (method hiding) {#override-overload-new}
@@ -568,9 +698,32 @@ Overloading is several methods with the same name and different parameters; the 
 **"`sealed` dùng làm gì?"** Chặn kế thừa hoặc chặn override tiếp; <T>JIT</T> có thể gọi thẳng không qua vtable.
 :::
 
+::: details Câu hỏi thường gặp
+- What is the difference between overriding and overloading?
+- Override, overload và `new` khác nhau thế nào?
+- What is method hiding in C#?
+- Quên ghi `override` thì chuyện gì xảy ra?
+:::
 
-## Tự kiểm tra
+
+## Tự kiểm tra: OOP {#self-check}
+
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
 1. Trong [bản đồ](#topic-map), ô Polymorphism: `gateway.SendAsync(p)` chạy code nào, và ai đã chọn object đó trước?
+
+   ::: details Đáp án
+   Runtime chạy `SendAsync` của object thật mà biến `gateway` đang giữ (vd payout là `BankPayout` thì ra code ngân hàng). Việc chọn object làm trước đó: DI đưa vào danh sách gateway, và `gateways.First(g => g.CanHandle(payout))` chọn gateway trả `true`. Xem [Bước 4: Polymorphism](#polymorphism).
+   :::
+
 2. Bỏ `private set` của `Status` đi thì bước nào trong bốn bước hỏng, và lỗi đó lộ ra ở đâu?
+
+   ::: details Đáp án
+   Bước 1 (encapsulation) hỏng: bất cứ đâu ngoài class cũng gán được `p.Status = PayoutStatus.Paid` mà không qua `MarkPaid()` kiểm "đã duyệt chưa". Trước đó đây là lỗi compile; bỏ đi thì không còn lỗi compile nào, và object có thể bị đưa vào trạng thái sai lúc chạy. Xem [Bước 1: Encapsulation](#encapsulation).
+   :::
+
 3. `Base x = new Derived(); x.B();` với `B` khai báo bằng `new` ra gì? Đổi thành `override` thì sao?
+
+   ::: details Đáp án
+   Với `new` ra `"Base.B"`, vì method không virtual đi đường compiler, chọn theo kiểu khai báo của biến. Đổi thành `override` (và `B` ở `Base` là `virtual`) thì ra `"Derived.B"`, vì runtime tra vtable của object thật. Xem [Compiler chọn hay runtime chọn](#mechanism).
+   :::

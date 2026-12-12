@@ -6,7 +6,16 @@ title: Transaction và lock
 
 Hai người cùng bấm Duyệt payout 42. Transaction quyết định những ghi nào cùng commit. Isolation và lock quyết định người đến sau thấy gì, phải chờ ở đâu và còn được duyệt hay không. Ví dụ dùng schema minh hoạ của PayoutHub. Đọc cùng [Concurrency trong EF Core](/data/ef-core#concurrency).
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: transaction và lock khi duyệt payout {#topic-map}
+
+**Hai làn A và B cùng bấm Duyệt payout 42 và đi qua các chặng: isolation level quyết định ai đọc thấy `Pending` (RCSI theo từng câu), lock có thể kẹt deadlock khi hai S cùng xin X, chọn chờ (pessimistic) hay làm lại (optimistic), `UPDATE` có điều kiện trả 1 hoặc 0 dòng, và payout cùng audit commit hoặc rollback chung.** Bẫy hay bị hỏi: hai lần `SaveChanges` vẫn duyệt hai lần, và hai khoá S cùng xin X thành deadlock.
+
+::: details Câu hỏi thường gặp
+- How do transactions, isolation and locks fit together when two users approve the same row?
+- Transaction và lock trong SQL Server gồm những phần nào?
+- What prevents double approval of a payout?
+- Hai người cùng duyệt một payout thì cần cơ chế gì?
+:::
 
 <div class="fig">
 <svg viewBox="0 0 440 489" style="min-width: 0; max-width: 530px; margin-inline: auto" role="group" aria-label="Hai làn A và B cùng tiến về payout 42. Bấm từng điểm để xem cơ chế.">
@@ -67,6 +76,13 @@ Hai người cùng bấm Duyệt payout 42. Transaction quyết định những 
 
 **A và B đều đọc `Pending` trước lần ghi đầu. Với `UPDATE` chỉ lọc theo `Id`, cả hai lần duyệt đều ghi được.** Hai request chạy ở `READ COMMITTED`, mỗi bên dùng một `DbContext`. Cả hai thêm một audit, tức bản ghi ai đã duyệt và khi nào.
 
+::: details Câu hỏi thường gặp
+- Why can two users both approve the same payout?
+- Vì sao hai người cùng duyệt một payout đều ghi được?
+- What is a lost update / race condition on approval?
+- UPDATE chỉ lọc theo Id thì có vấn đề gì?
+:::
+
 ## 2. Tất cả hoặc không gì {#atomicity}
 
 **Gom payout và audit vào một transaction để lỗi khi ghi audit không để lại payout đã duyệt thiếu lịch sử.**
@@ -84,6 +100,13 @@ sequenceDiagram
 
 **ACID** gom bốn thuộc tính. **Atomicity** gom hai ghi. **Consistency** giữ các constraint đang được thực thi, chẳng hạn foreign key của audit. **Isolation** quy định request khác thấy gì. **Durability** giữ kết quả sau sự cố với fully durable commit, mặc định của SQL Server.
 
+::: details Câu hỏi thường gặp
+- What does atomicity mean in a transaction?
+- ACID gồm những gì, ví dụ trong PayoutHub?
+- Why group the payout update and the audit in one transaction?
+- Audit lỗi thì payout có bị rollback không?
+:::
+
 ### Khi cần BeginTransaction {#ef-transactions}
 
 **EF Core mặc định bảo đảm một `SaveChanges` là nguyên tử với provider hỗ trợ transaction.** Nếu một câu SQL đã có transaction ngầm, EF có thể không cần mở transaction tường minh. Dùng `BeginTransaction` khi cần cùng commit qua nhiều lời gọi.
@@ -97,6 +120,13 @@ await tx.CommitAsync(ct);
 ```
 
 Đoạn trích giả định cùng `DbContext` và có lý do cần hai lần flush. Nếu exception thoát khỏi scope, dispose rollback transaction chưa commit. Nếu bật `EnableRetryOnFailure`, bọc cả đơn vị công việc bằng [execution strategy](https://learn.microsoft.com/en-us/ef/core/miscellaneous/connection-resiliency#execution-strategies-and-transactions).
+
+::: details Câu hỏi thường gặp
+- Is SaveChanges atomic in EF Core?
+- Khi nào cần BeginTransaction trong EF Core?
+- How do transactions work with EnableRetryOnFailure?
+- Exception thoát khỏi scope thì transaction chưa commit ra sao?
+:::
 
 ## 3. Isolation level: người đọc thấy gì? {#isolation}
 
@@ -125,15 +155,36 @@ sequenceDiagram
 - `REPEATABLE READ` giữ shared lock trên các dòng đã đọc đến cuối transaction, nên chặn sửa payout 42. Một insert khớp predicate vẫn có thể xuất hiện.
 - `SERIALIZABLE` bảo vệ cả phạm vi đã đọc đến cuối transaction, nên chặn insert tạo phantom trong phạm vi.
 
+::: details Câu hỏi thường gặp
+- What are the SQL Server isolation levels?
+- Dirty read, non-repeatable read, phantom khác nhau thế nào?
+- What is the default isolation level in SQL Server?
+- REPEATABLE READ và SERIALIZABLE chặn được gì?
+:::
+
 ### READ COMMITTED khi bật RCSI {#rcsi}
 
 **`READ_COMMITTED_SNAPSHOT` (RCSI) cho mỗi câu đọc thường ở `READ COMMITTED` xem dữ liệu đã commit tại lúc câu đó bắt đầu.** Khi A đang ghi, B có thể đọc phiên bản `Pending`. Câu sau khi A commit có thể thấy `Approved`. Khi RCSI tắt, câu đọc theo lock có thể phải chờ A.
 
 RCSI mặc định tắt trên SQL Server, bật trên Azure SQL Database. Kiểm tra `sys.databases.is_read_committed_snapshot_on`. Nếu cần góc nhìn theo transaction, bật `ALLOW_SNAPSHOT_ISOLATION` rồi dùng `SNAPSHOT`. Hai writer vẫn tranh quyền ghi.
 
+::: details Câu hỏi thường gặp
+- What is Read Committed Snapshot Isolation (RCSI)?
+- RCSI khác SNAPSHOT isolation thế nào?
+- Is RCSI enabled by default on SQL Server and Azure SQL?
+- Bật RCSI thì reader còn phải chờ writer không?
+:::
+
 ## 4. Đụng nhau thì làm lại hay chờ? {#concurrency-strategies}
 
 **B vẫn có thể ra quyết định từ bản đã cũ. Optimistic phát hiện lúc ghi, pessimistic buộc người ghi sau chờ từ lúc đọc.** Khi ít va chạm, dùng [concurrency token](/data/ef-core#concurrency), tức giá trị phiên bản EF Core so lúc ghi. Khi thường tranh cùng dòng và tính lại tốn kém, cân nhắc `UPDLOCK` trong transaction ngắn (nhận định).
+
+::: details Câu hỏi thường gặp
+- What is the difference between optimistic and pessimistic concurrency?
+- Khi nào dùng concurrency token, khi nào dùng UPDLOCK?
+- How does EF Core detect concurrency conflicts?
+- Đụng nhau thì nên làm lại hay chờ?
+:::
 
 ## 5. UPDATE có điều kiện {#conditional-update}
 
@@ -148,6 +199,13 @@ SELECT @@ROWCOUNT AS UpdatedPayouts;
 
 Chỉ ghi audit khi update được một dòng và gom cả hai ghi trong cùng transaction. Xem [ExecuteUpdate trong EF Core 7+](/data/ef-core#conditional-update) và [bậc 1 của Flash sale](/system-design/flash-sale#rung-atomic).
 
+::: details Câu hỏi thường gặp
+- How do you prevent double approval with a single SQL statement?
+- UPDATE có điều kiện chống duyệt hai lần thế nào?
+- What does it mean when the conditional update affects 0 rows?
+- Đặt Status trong WHERE có tác dụng gì?
+:::
+
 ### Tự thử với hai cửa sổ query {#mini-lab}
 
 **Giữ lần ghi đầu chưa commit để thấy bên kia chờ rồi kiểm lại điều kiện.** Trong database lab riêng, cửa sổ A tạo bảng sau. Ở cả hai cửa sổ, dùng `SET TRANSACTION ISOLATION LEVEL READ COMMITTED` và chạy câu update bên trên, thay `@payoutId` bằng `42` và `dbo.Payouts` bằng `dbo.PayoutApprovalLab`.
@@ -158,6 +216,13 @@ INSERT dbo.PayoutApprovalLab VALUES (42, 'Pending');
 ```
 
 A mở `BEGIN TRANSACTION`, update và để transaction mở. B update, rồi quay về A chạy `COMMIT` để B trả 0, hoặc `ROLLBACK` để B trả 1. Sau khi cả hai xong, xoá bảng lab.
+
+::: details Câu hỏi thường gặp
+- How can I reproduce blocking with two query windows?
+- Làm sao thử hai cửa sổ cùng update một payout?
+- What happens to the second update after the first commits or rolls back?
+- Lab này cho thấy UPDATE có điều kiện chờ và kiểm lại ra sao?
+:::
 
 ## 6. Lock và deadlock trong SQL Server {#deadlock}
 
@@ -170,9 +235,23 @@ flowchart LR
     B -.->|Ví dụ B là victim| C["Rollback B<br/>Lỗi 1205"]
 ```
 
+::: details Câu hỏi thường gặp
+- What is a deadlock in SQL Server?
+- Vì sao hai transaction giữ S rồi xin X lại deadlock?
+- What is error 1205 and the deadlock victim?
+- REPEATABLE READ có làm tăng deadlock không?
+:::
+
 ### Từ S sang U rồi X {#lock-modes}
 
 **S (shared) tương thích với S và U (update), nhưng hai U xung đột và X (exclusive) cần độc chiếm.** Nếu cả hai lần đọc để sửa cùng xin `UPDLOCK` trên một key trong transaction, B đợi ngay lúc xin U. A có thể chuyển lên X nếu không còn lock xung đột khác. `UPDLOCK` giữ khoá đến cuối transaction. Vòng chờ trên nhiều resource vẫn có thể xảy ra.
+
+::: details Câu hỏi thường gặp
+- What are S, U and X locks?
+- UPDLOCK hoạt động thế nào?
+- Why are two U locks incompatible?
+- UPDLOCK có chặn hết deadlock không?
+:::
 
 ### Đọc deadlock graph theo vòng chờ {#deadlock-graph}
 
@@ -182,9 +261,23 @@ flowchart LR
 2. Trong `resource-list`, đọc `owner-list` và `waiter-list`. Với ví dụ trên A giữ S, xin X vì vướng S của B, và B cũng vậy. `requestType="convert"` là xin đổi lock mode. Với optimized locking có thể gặp resource `xactlock`.
 3. Đối chiếu `executionStack`, `inputbuf` và log để tìm câu lệnh và thứ tự lấy khoá. Nếu thử lại, thực hiện lại **cả transaction** theo trạng thái mới.
 
-## 7. Biến thể và trade-off {#trade-offs}
+::: details Câu hỏi thường gặp
+- How do you read a SQL Server deadlock graph?
+- Tìm deadlock report ở đâu trong SQL Server?
+- What do owner-list and waiter-list mean?
+- Gặp deadlock thì retry thế nào cho đúng?
+:::
+
+## 7. Trade-off khi chọn cách giữ khoá {#trade-offs}
 
 **Điều kiện cần bảo vệ quyết định phạm vi giữ khoá.** Với một chuyển trạng thái, `UPDATE` có điều kiện đủ bảo vệ row. Với thao tác dựa trên bản đã hiển thị, chuyển [token qua request](/data/ef-core#version-round-trip). Với luật phụ thuộc tập dòng, `SERIALIZABLE` có thể bảo vệ phạm vi nhưng tăng chờ. Đo blocking trước khi tăng isolation (nhận định).
+
+::: details Câu hỏi thường gặp
+- How do you choose between conditional update, row version and SERIALIZABLE?
+- Khi nào nên tăng isolation level?
+- What are the costs of SERIALIZABLE?
+- Chọn phạm vi giữ khoá dựa vào đâu?
+:::
 
 ## Câu hỏi phỏng vấn {#interview}
 
@@ -203,6 +296,13 @@ Mỗi request commit payout và audit của mình. Cả hai có thể thấy cù
 Chỉ ghi audit khi update thắng. Giữ cả hai ghi trong cùng transaction.
 :::
 
+::: details Câu hỏi thường gặp
+- SaveChanges is atomic, so why can a payout be approved twice?
+- SaveChanges atomic rồi sao vẫn duyệt hai lần?
+- How do you recheck state at write time?
+- Ghi audit khi nào thì đúng?
+:::
+
 ### READ COMMITTED giữ được gì khi bật RCSI? {#read-committed-vs-rcsi}
 
 ::: tip Trả lời nhanh
@@ -216,6 +316,13 @@ Chỉ ghi audit khi update thắng. Giữ cả hai ghi trong cùng transaction.
 
 ::: warning Bẫy & follow-up
 Hai writer trên cùng payout vẫn có thể phải chờ nhau.
+:::
+
+::: details Câu hỏi thường gặp
+- What does READ COMMITTED guarantee when RCSI is on?
+- RCSI còn chặn dirty read không?
+- Statement-level versus transaction-level snapshot?
+- Bật RCSI thì hai writer có còn chờ nhau không?
 :::
 
 ### Khi nào check version, khi nào dùng UPDLOCK? {#choose-concurrency-control}
@@ -233,6 +340,13 @@ Va chạm hiếm thì kiểm version khi ghi. Va chạm thường xuyên và tí
 Nếu rule nằm trong một predicate, dùng một `UPDATE` có điều kiện.
 :::
 
+::: details Câu hỏi thường gặp
+- When do you use a version check versus UPDLOCK?
+- Optimistic hay pessimistic cho duyệt payout?
+- When is a single conditional UPDATE enough?
+- Va chạm thường xuyên thì nên chọn cách nào?
+:::
+
 ### Vì sao UPDLOCK tránh vòng chờ S sang X? {#why-updlock}
 
 ::: tip Trả lời nhanh
@@ -248,11 +362,34 @@ Hai U không cùng tồn tại trên một resource nên bên thứ hai [chờ t
 Dùng lock trên nhiều resource theo thứ tự khác nhau vẫn có thể deadlock.
 :::
 
-## Tự kiểm tra {#self-check}
+::: details Câu hỏi thường gặp
+- Why does UPDLOCK avoid S-to-X conversion deadlocks?
+- Vì sao UPDLOCK tránh được vòng chờ S sang X?
+- Can UPDLOCK still deadlock?
+- Hai U lock trên cùng resource thì sao?
+:::
 
-- Nếu A rollback, tại sao B ở `READ UNCOMMITTED` có thể từng thấy `Approved`?
-- Nếu A commit giữa hai câu đọc của B, B có thể thấy gì khi bật RCSI?
-- Nếu audit lỗi sau khi câu update đã commit, vì sao rollback lần lưu audit không trả payout về `Pending`?
+## Tự kiểm tra: transaction và lock {#self-check}
+
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
+
+1. Nếu A rollback, tại sao B ở `READ UNCOMMITTED` có thể từng thấy `Approved`?
+
+   ::: details Đáp án
+   `READ UNCOMMITTED` có thể thấy ghi chưa commit (dirty read): B đọc `Approved` khi A chưa commit, rồi A rollback nên giá trị B thấy chưa từng tồn tại. Xem [Isolation level](#isolation).
+   :::
+
+2. Nếu A commit giữa hai câu đọc của B, B có thể thấy gì khi bật RCSI?
+
+   ::: details Đáp án
+   RCSI cho mỗi câu đọc xem dữ liệu đã commit tại lúc câu đó bắt đầu: câu đầu thấy `Pending`, câu sau khi A commit có thể thấy `Approved`. Muốn góc nhìn theo transaction thì dùng `SNAPSHOT`. Xem [READ COMMITTED khi bật RCSI](#rcsi).
+   :::
+
+3. Nếu audit lỗi sau khi câu update đã commit, vì sao rollback lần lưu audit không trả payout về `Pending`?
+
+   ::: details Đáp án
+   Câu update đã commit riêng, nên nó không nằm trong transaction đang rollback. Chỉ khi gom payout và audit vào cùng một transaction thì lỗi audit mới đưa payout về `Pending`. Xem [Tất cả hoặc không gì](#atomicity) và [Khi cần BeginTransaction](#ef-transactions).
+   :::
 
 ## Nguồn {#sources}
 

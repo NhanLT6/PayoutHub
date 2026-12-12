@@ -28,6 +28,14 @@ JIT, load assembly, khởi tạo DI, mở connection pool, warm cache. Giảm b�
 Không. MVC Controllers **không** hỗ trợ AOT vì dựa nhiều vào reflection. Minimal API hỗ trợ, nhờ source generator sinh code binding lúc compile. Đây là một lý do để chọn [Minimal API](/aspnet-core/questions#controllers-vs-minimal).
 :::
 
+::: details Câu hỏi thường gặp
+- How does C# code actually run? What are CLR, IL and JIT?
+- IL và JIT là gì?
+- Why is the first request after deploy slow?
+- Native AOT khác ReadyToRun thế nào?
+- Controllers có publish Native AOT được không?
+:::
+
 ## Value type vs reference type, stack vs heap <Badge type="warning" text="hay bị trả lời sai" /> {#value-vs-reference}
 
 ::: tip Trả lời nhanh
@@ -64,6 +72,14 @@ Không. Field của class, phần tử array, biến bị closure hoặc async c
 Gần như luôn do đệ quy không có điểm dừng (kể cả property gọi lại chính nó). Không catch được: process chết luôn.
 :::
 
+::: details Câu hỏi thường gặp
+- What is the difference between a value type and a reference type?
+- Value type có luôn nằm trên stack không?
+- Where does a struct field inside a class live?
+- Stack và heap khác nhau thế nào?
+- Khi nào bị StackOverflowException?
+:::
+
 ## Boxing / unboxing {#boxing}
 
 ::: tip Trả lời nhanh
@@ -89,6 +105,13 @@ long ok = (int)o;      // unbox về int rồi mới đổi sang long
 Với value type, JIT sinh code riêng cho từng kiểu (`List<int>` có code riêng), nên phần tử được lưu thẳng là `int`, không cần bọc vào object.
 :::
 
+::: details Câu hỏi thường gặp
+- What is boxing and unboxing?
+- Boxing hay xảy ra ngầm ở đâu?
+- How do generics avoid boxing?
+- Vì sao unbox int sang long bị InvalidCastException?
+:::
+
 ## GC hoạt động thế nào? <Badge type="warning" text="gần như chắc chắn bị hỏi" /> {#gc}
 
 ::: tip Trả lời nhanh
@@ -110,6 +133,14 @@ Ví dụ dễ kể: export báo cáo bằng cách load cả bảng vào `List` r
 **"C# khác C++ về quản lý bộ nhớ thế nào?"**
 
 C++ tự `new`/`delete` (hoặc smart pointer, RAII): giải phóng ngay, xác định được thời điểm, nhưng dễ leak và dangling pointer. C# có GC: an toàn hơn, nhưng không biết chính xác lúc nào bộ nhớ được thu và có thể có pause.
+:::
+
+::: details Câu hỏi thường gặp
+- How does the .NET garbage collector work?
+- GC generation 0, 1, 2 là gì?
+- What is the Large Object Heap?
+- Vì sao object lớn làm Gen2 chạy liên tục?
+- C# quản lý bộ nhớ khác C++ thế nào?
 :::
 
 ## GC chạy khi nào? Làm sao biết nó đang chạy và có vấn đề? {#gc-diagnostics}
@@ -140,6 +171,14 @@ Hầu như không. Nó phá heuristic của runtime, và còn đẩy object đan
 **"Workstation GC và Server GC khác nhau thế nào?"**
 
 Workstation: một heap, ưu tiên pause ngắn, ít memory, mặc định cho app desktop. Server: mỗi core một heap và một GC thread, throughput cao hơn nhưng tốn memory hơn, mặc định cho ASP.NET Core. Từ .NET 9, chế độ **DATAS** bật mặc định với Server GC để tự co giãn số heap theo tải, hợp với container.
+:::
+
+::: details Câu hỏi thường gặp
+- When does the GC run?
+- Làm sao biết GC đang có vấn đề?
+- Should I call GC.Collect()?
+- Workstation GC và Server GC khác nhau thế nào?
+- How do you monitor GC in production?
 :::
 
 ## `IDisposable`, `using`, finalizer {#idisposable}
@@ -176,6 +215,14 @@ Không. Mỗi lần dispose là đóng connection; socket kẹt ở TIME_WAIT, t
 Lấy từ <T>DI</T> thì container dispose khi hết scope (hết request). Tự `new` hoặc lấy qua `IDbContextFactory` thì phải tự `using`.
 :::
 
+::: details Câu hỏi thường gặp
+- What is IDisposable and when do you need it?
+- Dispose có giải phóng memory không?
+- What is the difference between Dispose and a finalizer?
+- Có nên bọc HttpClient trong using mỗi request không?
+- DbContext có tự dispose không?
+:::
+
 ## Có GC rồi sao vẫn bị memory leak? {#memory-leak}
 
 ::: tip Trả lời nhanh
@@ -192,6 +239,13 @@ GC chỉ thu object không còn ai tham chiếu. Leak trong .NET nghĩa là vô 
 
 ::: details Ở dự án thật
 App Web Forms hay có `static Dictionary` làm cache tra cứu (danh sách merchant, tỷ giá) mà không có hết hạn. Memory của w3wp tăng dần cho tới khi app pool recycle. Cách đúng: `MemoryCache` có expiration và `SizeLimit`. Cách tìm: chụp 2 bản heap cách nhau một khoảng thời gian rồi so sánh xem loại object nào tăng.
+:::
+
+::: details Câu hỏi thường gặp
+- How can you have a memory leak in .NET if there is a GC?
+- Memory leak trong .NET thường do đâu?
+- How do you find a memory leak?
+- Static Dictionary làm cache có vấn đề gì?
 :::
 
 ## `Span<T>`, `Memory<T>`, `ArrayPool` <Badge type="warning" text="điểm cộng senior" /> {#span-memory}
@@ -214,4 +268,12 @@ decimal amount = decimal.Parse(line[(line.LastIndexOf(',') + 1)..]);
 **"Bạn có dùng mấy thứ này ở code business không?"**
 
 Câu trả lời thật: hiếm. Chúng đáng dùng ở hot path (parse file lớn, xử lý luồng dữ liệu nhiều). Code business thường bị chậm vì query và I/O trước, nên đo trước rồi mới tối ưu ở mức này.
+:::
+
+::: details Câu hỏi thường gặp
+- What is `Span<T>` and when would you use it?
+- `Span<T>` khác `Memory<T>` thế nào?
+- Why can't a Span be used across await?
+- ArrayPool dùng để làm gì?
+- Code business có cần Span không?
 :::

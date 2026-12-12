@@ -6,19 +6,27 @@ title: "Collections & LINQ"
 
 Câu hỏi ở đây thường không dừng ở "khác nhau thế nào" mà hỏi tiếp "bên trong nó cài đặt ra sao" và "<T k="big-o">độ phức tạp</T> bao nhiêu".
 
-## Độ phức tạp cần thuộc {#complexity}
+## Độ phức tạp của các collection .NET cần thuộc {#complexity}
 
-| Collection | Truy cập | Tìm | Thêm | Xóa | Bên trong |
-|---|---|---|---|---|---|
-| `T[]` | O(1) | O(n) | không đổi kích thước | không | Vùng nhớ liên tục |
-| `List<T>` | O(1) | O(n) | O(1)* cuối, O(n) giữa | O(n) | Array, đầy thì cấp mảng gấp đôi và copy |
-| `Dictionary<K,V>` | O(1)* theo key | O(1)* | O(1)* | O(1)* | <T>Hash table</T>: bucket theo `GetHashCode`, so khớp bằng `Equals` |
-| `HashSet<T>` | không | O(1)* | O(1)* | O(1)* | Như Dictionary nhưng chỉ có key |
-| `SortedDictionary` | O(log n) | O(log n) | O(log n) | O(log n) | Cây đỏ đen, luôn có thứ tự |
-| `LinkedList<T>` | O(n) | O(n) | O(1) nếu có node | O(1) nếu có node | Danh sách liên kết đôi |
-| `Queue` / `Stack` | chỉ phần tử đầu/đỉnh | O(1)* | O(1) | Array vòng / array |
+**Độ phức tạp của mỗi collection suy ra từ cấu trúc bên trong nó: vùng nhớ liên tục thì truy cập theo index O(1), hash table thì tìm theo key O(1) trung bình, cây thì mọi thao tác O(log n).**
+
+- **`T[]`**: vùng nhớ liên tục. Truy cập O(1), tìm O(n). Không đổi kích thước, không thêm/xóa được.
+- **`List<T>`**: array bên trong, đầy thì cấp mảng gấp đôi và copy. Truy cập O(1), tìm O(n). Thêm O(1)* ở cuối, O(n) ở giữa. Xóa O(n).
+- **`Dictionary<K,V>`**: <T>Hash table</T>, bucket theo `GetHashCode`, so khớp bằng `Equals`. Truy cập theo key, tìm, thêm, xóa đều O(1)*.
+- **`HashSet<T>`**: như Dictionary nhưng chỉ có key. Không truy cập theo index. Tìm, thêm, xóa O(1)*.
+- **`SortedDictionary`**: cây đỏ đen, luôn có thứ tự. Truy cập, tìm, thêm, xóa đều O(log n).
+- **`LinkedList<T>`**: danh sách liên kết đôi. Truy cập O(n), tìm O(n). Thêm, xóa O(1) nếu đã có node.
+- **`Queue` / `Stack`**: array vòng / array. Chỉ truy cập phần tử đầu/đỉnh; các thao tác còn lại O(1)* và O(1).
 
 * trung bình hoặc <T>amortized</T>. Dictionary/HashSet tệ nhất là O(n) khi hash bị trùng nhiều.
+
+::: details Câu hỏi thường gặp
+- What is the time complexity of List, Dictionary and HashSet operations?
+- Độ phức tạp của các collection trong .NET là bao nhiêu?
+- Why is adding to a List amortized O(1)?
+- Khi nào Dictionary tra cứu chậm tới O(n)?
+- SortedDictionary bên trong là gì?
+:::
 
 ## Dictionary hoạt động bên trong thế nào? {#dictionary}
 
@@ -40,6 +48,14 @@ Không được đảm bảo, dù thực tế thường thấy đúng thứ tự
 `FrozenDictionary` (.NET 8): tạo chậm hơn nhưng đọc nhanh hơn, và không sửa được.
 :::
 
+::: details Câu hỏi thường gặp
+- How does a Dictionary work internally in .NET?
+- Dictionary bên trong hoạt động thế nào?
+- What do you need to use a custom object as a dictionary key?
+- Dùng object tự định nghĩa làm key cần override gì?
+- Dictionary có giữ thứ tự thêm vào không?
+:::
+
 ## Nên nhận và trả về kiểu collection nào? {#collection-types}
 
 ::: tip Trả lời nhanh
@@ -50,6 +66,13 @@ Tham số: nhận kiểu **tổng quát nhất** mà method cần (`IEnumerable<
 **"Trả về `IEnumerable<T>` từ repository có vấn đề gì?"**
 
 Caller không biết dữ liệu đã nạp hay chưa. Nếu bên dưới là query chưa chạy, mỗi lần duyệt lại là một lần query DB, và có thể chạy sau khi <T>DbContext</T> đã bị <T>dispose</T>. Trả `IReadOnlyList` sau khi `ToListAsync()` thì rõ ràng hơn.
+:::
+
+::: details Câu hỏi thường gặp
+- Should a method accept `IEnumerable<T>` or `List<T>`?
+- Nên nhận và trả về kiểu collection nào?
+- Is returning `IEnumerable<T>` from a repository a bad idea?
+- Vì sao nên trả `IReadOnlyList<T>` thay vì `IEnumerable<T>`?
 :::
 
 ## `IEnumerable` vs `IQueryable` <Badge type="warning" text="gần như chắc chắn bị hỏi" /> {#ienumerable-vs-iqueryable}
@@ -83,6 +106,14 @@ EF không dịch được sang SQL. Từ EF Core 3.0 nó ném lỗi thay vì âm
 Linh hoạt cho caller, nhưng làm rò rỉ chi tiết EF ra ngoài: caller có thể viết query không dịch được, và không còn chỗ tập trung để tối ưu query. Đây là trade-off, nói rõ bạn chọn bên nào và vì sao.
 :::
 
+::: details Câu hỏi thường gặp
+- What is the difference between `IEnumerable` and `IQueryable`?
+- `IEnumerable` và `IQueryable` khác nhau thế nào?
+- Why does `AsEnumerable()` pull the whole table into memory?
+- Repository có nên trả `IQueryable` không?
+- Gọi method C# trong `Where` của EF thì sao?
+:::
+
 ## Deferred execution và multiple enumeration {#deferred-execution}
 
 ::: tip Trả lời nhanh
@@ -113,16 +144,24 @@ var n = big.Count();                // lọc với 1000
 Biến `IEnumerable` đó đang bị duyệt nhiều lần. Nếu nguồn đắt (DB, file, generator) thì vật hóa một lần bằng `ToList()`.
 :::
 
+::: details Câu hỏi thường gặp
+- What is deferred execution in LINQ?
+- Deferred execution trong LINQ là gì?
+- What does "possible multiple enumeration" mean?
+- Khi nào query LINQ thực sự chạy?
+- `yield return` liên quan gì tới deferred execution?
+:::
+
 ## Các cặp toán tử LINQ hay bị hỏi {#linq-pairs}
 
+**Các cặp toán tử LINQ hay bị hỏi khác nhau ở chỗ dừng sớm hay phải quét hết, chạy ngay hay deferred, và trả một giá trị hay trải phẳng.**
+
 ::: info Bản chất
-| Cặp | Khác nhau |
-|---|---|
-| `First` / `Single` | `First` lấy phần tử đầu, dừng ngay khi gặp. `Single` khẳng định có đúng 1, phải quét tiếp để chắc không có cái thứ 2 (SQL dùng `TOP 2`). Không có phần tử: cả hai ném lỗi; bản `OrDefault` trả default. |
-| `Any()` / `Count() > 0` | `Any` dừng ở phần tử đầu tiên (SQL `EXISTS`); `Count` phải đếm hết. |
-| `Select` / `SelectMany` | `Select` biến mỗi phần tử thành 1 giá trị; `SelectMany` trải phẳng danh sách con (merchant → tất cả transaction). |
-| `GroupBy` / `ToLookup` | `GroupBy` <T k="deferred execution">deferred</T>; `ToLookup` chạy ngay và cho tra cứu theo key nhiều lần. |
-| `Distinct` / `DistinctBy` | `DistinctBy(x => x.Email)` (.NET 6) lọc trùng theo một thuộc tính. |
+- **`First` / `Single`**: `First` lấy phần tử đầu, dừng ngay khi gặp. `Single` khẳng định có đúng 1, phải quét tiếp để chắc không có cái thứ 2 (SQL dùng `TOP 2`). Không có phần tử: cả hai ném lỗi; bản `OrDefault` trả default.
+- **`Any()` / `Count() > 0`**: `Any` dừng ở phần tử đầu tiên (SQL `EXISTS`); `Count` phải đếm hết.
+- **`Select` / `SelectMany`**: `Select` biến mỗi phần tử thành 1 giá trị; `SelectMany` trải phẳng danh sách con (merchant → tất cả transaction).
+- **`GroupBy` / `ToLookup`**: `GroupBy` <T k="deferred execution">deferred</T>; `ToLookup` chạy ngay và cho tra cứu theo key nhiều lần.
+- **`Distinct` / `DistinctBy`**: `DistinctBy(x => x.Email)` (.NET 6) lọc trùng theo một thuộc tính.
 :::
 
 ::: details Live coding hay gặp
@@ -152,6 +191,14 @@ Khi live coding, nói độ phức tạp ngay sau khi viết xong: group anagram
 Có overhead (delegate, iterator, cấp phát) so với vòng lặp tay. Với code business thì không đáng kể so với một lần gọi DB, nên ưu tiên đọc dễ. Chỉ thay bằng vòng lặp ở hot path sau khi đã đo.
 :::
 
+::: details Câu hỏi thường gặp
+- What is the difference between `First` and `Single`?
+- `Any()` và `Count() > 0` khác nhau thế nào?
+- `Select` và `SelectMany` khác nhau ra sao?
+- Is LINQ slow compared to a for loop?
+- `GroupBy` và `ToLookup` khác nhau thế nào?
+:::
+
 ## Big-O và các bẫy O(n²) ẩn trong code business {#hidden-on2}
 
 ::: tip Trả lời nhanh
@@ -176,6 +223,8 @@ foreach (var p in payouts)
     var m = byId[p.MerchantId];
 ```
 
+Bảng dưới ghép mỗi thao tác hay gây O(n²) khi nằm trong vòng lặp với cách thay thế.
+
 | Bên trong vòng lặp | Thay bằng |
 |---|---|
 | `Contains`, `Any`, `First`, `Where` trên List | `HashSet`, `Dictionary`, `ToLookup` dựng trước vòng lặp |
@@ -193,4 +242,12 @@ foreach (var p in payouts)
 **"Lúc nào O(n²) vẫn chấp nhận được?"**
 
 Khi n nhỏ và cố định, ví dụ vài chục currency. Chỉ tối ưu khi n lớn lên theo dữ liệu thật: số merchant, số transaction, số dòng export.
+:::
+
+::: details Câu hỏi thường gặp
+- What is Big-O notation?
+- Big-O là gì, giải thích bằng ví dụ thật?
+- Why is string concatenation in a loop O(n²)?
+- Vì sao `First` trong vòng lặp là O(n²) ẩn?
+- Khi nào O(n²) vẫn chấp nhận được?
 :::

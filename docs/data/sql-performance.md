@@ -10,14 +10,26 @@ Cùng hình dạng với hệ thống đặt phòng: bảng `Bookings` lọc `Ho
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="eAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker><marker id="eInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="eOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="eBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: SQL chậm và index {#topic-map}
+
+**Sửa một query chậm đi theo ba bước rồi đo lại: đo xem thời gian đi đâu (log EF, logical reads, Query Store, Extended Events), đọc execution plan từ phải sang trái để tìm cờ đỏ (Scan, Sort, Key Lookup, ước lượng lệch), rồi sửa bằng index (danh bạ đã sắp xếp, thứ tự cột, sargable, INCLUDE, filtered index, keyset).** Bẫy hay bị hỏi (chữ đỏ): đọc 5 triệu dòng để trả 50, đảo vế trong `WHERE` thì không sao, bọc cột trong hàm như `YEAR(CreatedAt)` thì thành Scan. Hai thẻ dưới đứng riêng: ý tưởng `ORDER BY Id` cho khỏi Sort (hết Sort nhưng vẫn quét và đổi nghĩa query) và giá của index ở mỗi lần ghi.
 
 <div class="fig">
 <svg viewBox="0 0 720 624" role="img" aria-label="Bản đồ chủ đề SQL chậm: đo, đọc plan, sửa bằng index (thứ tự cột, sargable, INCLUDE), đo lại; ORDER BY Id và giá của index"><rect class="box dash" x="10" y="8" width="226" height="480" rx="10"/><text x="22" y="28" font-size="12.5" font-weight="600" class="muted">Bước 1 · Đo: thời gian đi đâu</text><a href="#measure" style="text-decoration:none"><rect class="box" x="10" y="48" width="226" height="92" rx="8"/><circle cx="30" cy="70" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="30" cy="70" r="12"/><text x="30" y="75" font-size="13" text-anchor="middle" font-weight="700" class="accT">1</text><text x="50" y="75" font-size="13" font-weight="600">Query nào chậm?</text><text x="24" y="98" font-size="11.5">log EF: Executed DbCommand (ms)</text><text x="24" y="114" font-size="11.5">Query Store: hộp đen máy bay</text><text x="24" y="130" font-size="11.5">đang chậm: Extended Events</text></a><line class="ln" x1="123" y1="140" x2="123" y2="152" marker-end="url(#eInk)"/><a href="#statistics-io" style="text-decoration:none"><rect class="boxAcc" x="10" y="154" width="226" height="74" rx="8"/><circle cx="30" cy="176" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="30" cy="176" r="12"/><text x="30" y="181" font-size="13" text-anchor="middle" font-weight="700" class="accT">2</text><text x="50" y="181" font-size="13" font-weight="600" class="accT">Logical reads</text><text x="24" y="204" font-size="11.5">SET STATISTICS IO, TIME ON</text><text x="24" y="220" font-size="11.5">số page đọc: ổn định hơn giây</text></a><rect class="box dash" x="247" y="8" width="226" height="480" rx="10"/><text x="259" y="28" font-size="12.5" font-weight="600" class="muted">Bước 2 · Đọc execution plan</text><a href="#plan-direction" style="text-decoration:none"><rect class="box" x="247" y="48" width="226" height="74" rx="8"/><circle cx="267" cy="70" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="267" cy="70" r="12"/><text x="267" y="75" font-size="13" text-anchor="middle" font-weight="700" class="accT">3</text><text x="287" y="75" font-size="13" font-weight="600">Đọc từ phải sang trái</text><text x="261" y="98" font-size="11.5">mũi tên dày = nhiều dòng chảy</text><text x="261" y="114" font-size="11.5" class="badT">đọc 5 triệu để trả 50 = cờ đỏ</text></a><line class="ln" x1="360" y1="122" x2="360" y2="134" marker-end="url(#eInk)"/><a href="#red-flags" style="text-decoration:none"><rect class="boxBad" x="247" y="136" width="226" height="74" rx="8"/><circle cx="267" cy="158" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="267" cy="158" r="12"/><text x="267" y="163" font-size="13" text-anchor="middle" font-weight="700" class="accT">4</text><text x="287" y="163" font-size="13" font-weight="600" class="badT">Bốn cờ đỏ</text><text x="261" y="186" font-size="11.5">Scan · Sort · Key Lookup</text><text x="261" y="202" font-size="11.5">ước lượng ≠ thực tế</text></a><line class="ln" x1="360" y1="210" x2="360" y2="222" marker-end="url(#eInk)"/><a href="#missing-index-hint" style="text-decoration:none"><rect class="box" x="247" y="224" width="226" height="74" rx="8"/><circle cx="267" cy="246" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="267" cy="246" r="12"/><text x="267" y="251" font-size="13" text-anchor="middle" font-weight="700" class="accT">5</text><text x="287" y="251" font-size="13" font-weight="600">Missing index hint</text><text x="261" y="274" font-size="11.5">gợi ý cho 1 query,</text><text x="261" y="290" font-size="11.5">không áp dụng mù</text></a><rect class="boxOk dash" x="484" y="8" width="226" height="480" rx="10"/><text x="496" y="28" font-size="12.5" font-weight="600" class="muted">Bước 3 · Sửa bằng index</text><a href="#btree" style="text-decoration:none"><rect class="boxOk" x="484" y="48" width="226" height="74" rx="8"/><circle cx="504" cy="70" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="504" cy="70" r="12"/><text x="504" y="75" font-size="13" text-anchor="middle" font-weight="700" class="accT">6</text><text x="524" y="75" font-size="13" font-weight="600" class="okT">Danh bạ đã sắp xếp</text><text x="498" y="98" font-size="11.5">(Status, CreatedAt): seek tới</text><text x="498" y="114" font-size="11.5">Pending, đọc ra đã đúng thứ tự</text></a><line class="ln" x1="597" y1="122" x2="597" y2="134" marker-end="url(#eInk)"/><a href="#column-order" style="text-decoration:none"><rect class="boxOk" x="484" y="136" width="226" height="74" rx="8"/><circle cx="504" cy="158" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="504" cy="158" r="12"/><text x="504" y="163" font-size="13" text-anchor="middle" font-weight="700" class="accT">7</text><text x="524" y="163" font-size="13" font-weight="600" class="okT">Bằng trước, range sau</text><text x="498" y="186" font-size="11.5">cột bằng đầu, range/ORDER BY sau</text><text x="498" y="202" font-size="11.5" class="badT">đảo vế trong WHERE: không sao</text></a><line class="ln" x1="597" y1="210" x2="597" y2="222" marker-end="url(#eInk)"/><a href="#sargable" style="text-decoration:none"><rect class="boxOk" x="484" y="224" width="226" height="74" rx="8"/><circle cx="504" cy="246" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="504" cy="246" r="12"/><text x="504" y="251" font-size="13" text-anchor="middle" font-weight="700" class="accT">8</text><text x="524" y="251" font-size="13" font-weight="600" class="okT">Cột trần mới seek được</text><text x="498" y="274" font-size="11.5" class="badT">YEAR(CreatedAt) = 2026 → Scan</text><text x="498" y="290" font-size="11.5">→ CreatedAt &gt;= … AND &lt; …</text></a><line class="ln" x1="597" y1="298" x2="597" y2="310" marker-end="url(#eInk)"/><a href="#covering" style="text-decoration:none"><rect class="boxOk" x="484" y="312" width="226" height="74" rx="8"/><circle cx="504" cy="334" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="504" cy="334" r="12"/><text x="504" y="339" font-size="13" text-anchor="middle" font-weight="700" class="accT">9</text><text x="524" y="339" font-size="13" font-weight="600" class="okT">INCLUDE, bỏ SELECT *</text><text x="498" y="362" font-size="11.5">danh bạ chép thêm cột</text><text x="498" y="378" font-size="11.5">→ hết lật sang bảng (Key Lookup)</text></a><line class="ln" x1="597" y1="386" x2="597" y2="398" marker-end="url(#eInk)"/><a href="#filtered-index" style="text-decoration:none"><rect class="box" x="484" y="400" width="226" height="74" rx="8"/><circle cx="504" cy="422" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="504" cy="422" r="12"/><text x="504" y="427" font-size="13" text-anchor="middle" font-weight="700" class="accT">10</text><text x="524" y="427" font-size="13" font-weight="600">Filtered index · keyset</text><text x="498" y="450" font-size="11.5">WHERE Status = 'Pending';</text><text x="498" y="466" font-size="11.5">TOP + WHERE CreatedAt &gt; @last</text></a><line class="lnAcc" x1="236" y1="85" x2="245" y2="85" marker-end="url(#eAcc)"/><line class="lnAcc" x1="473" y1="85" x2="482" y2="85" marker-end="url(#eAcc)"/><a href="#re-measure" style="text-decoration:none"><rect class="boxAcc" x="10" y="502" width="700" height="44" rx="8"/><circle cx="30" cy="524" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="30" cy="524" r="12"/><text x="30" y="529" font-size="13" text-anchor="middle" font-weight="700" class="accT">11</text><text x="52" y="529" font-size="13" font-weight="600" class="accT">Đo lại</text><text x="110" y="529" font-size="11.5">so logical reads trước / sau: 62.500 → khoảng 100. Không giảm thì quay lại bước 2.</text></a><path class="lnAcc dash" d="M597 488 L597 500" marker-end="url(#eAcc)"/><path class="lnAcc dash" d="M123 502 L123 490" marker-end="url(#eAcc)"/><a href="#order-by-id" style="text-decoration:none"><rect class="boxBad" x="10" y="558" width="344" height="58" rx="8"/><circle cx="30" cy="580" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="30" cy="580" r="12"/><text x="30" y="585" font-size="13" text-anchor="middle" font-weight="700" class="accT">12</text><text x="52" y="585" font-size="13" font-weight="600" class="badT">ORDER BY Id cho khỏi Sort?</text><text x="24" y="606" font-size="11.5">hết Sort, nhưng vẫn quét tìm Pending và đổi nghĩa query</text></a><a href="#index-cost" style="text-decoration:none"><rect class="box" x="366" y="558" width="344" height="58" rx="8"/><circle cx="386" cy="580" r="12" style="fill:var(--vp-c-bg)"/><circle class="boxAcc" cx="386" cy="580" r="12"/><text x="386" y="585" font-size="13" text-anchor="middle" font-weight="700" class="accT">13</text><text x="408" y="585" font-size="13" font-weight="600">Giá của index</text><text x="380" y="606" font-size="11.5">mỗi INSERT / UPDATE ghi thêm vào từng index</text></a></svg>
 <p class="fig-caption">Ba bước trái sang phải, rồi đo lại. Hai thẻ dưới đứng riêng: một ý tưởng hay gặp và cái giá phải trả. Chữ đỏ là bẫy hay bị hỏi. Ôn lại: nhìn từng ô, tự nói được "làm gì, vì sao"; ô nào không nói được thì bấm vào.</p>
 </div>
 
-## 1. Vấn đề: một query, 5 triệu dòng {#problem}
+::: details Câu hỏi thường gặp
+- How do you troubleshoot a slow SQL query?
+- Query SQL chậm thì xử lý theo các bước nào?
+- How do you find which index to add?
+- Làm sao biết nên thêm index gì?
+- Quy trình đo, đọc plan, sửa index là gì?
+:::
+
+## 1. Vấn đề của query chậm: đọc 5 triệu dòng để lấy 20.000 {#problem}
+
+**Không có index nào giúp tìm `Pending`, nên DB đọc cả bảng 5 triệu dòng, tự sắp xếp theo `CreatedAt` và trả mọi cột, dù chỉ cần 20.000 dòng.**
 
 Bảng `Payouts` có khoá chính `Id` (identity, clustered index, mặc định khi EF tạo khoá chính trên SQL Server) và chưa có index nào khác. Trong 5 triệu dòng, khoảng 20.000 dòng đang `Pending` (0,4%), phần lớn là payout mới tạo gần đây.
 
@@ -36,7 +48,14 @@ Trên máy dev với 1.000 dòng, query trả về tức thì. Trên production 
 
 Ba mục tiếp theo đi đúng thứ tự bạn sẽ làm khi gặp chuyện này: đo, đọc plan, sửa.
 
-## 2. Bước 1: đo xem thời gian đi đâu {#measure}
+::: details Câu hỏi thường gặp
+- Why is a query fast on dev but slow in production?
+- Vì sao query chạy nhanh trên máy dev mà chậm trên production?
+- What does the database do without an index?
+- Không có index thì DB phải làm những gì?
+:::
+
+## 2. Bước 1: đo xem thời gian query đi đâu {#measure}
 
 **Phần lớn thời gian của một query đọc dữ liệu là đọc page.** SQL Server lưu dữ liệu thành các page 8 KB; query đọc càng nhiều page thì càng chậm. Vì vậy con số cần theo dõi là **số page đọc** (logical reads), không chỉ số giây: số giây đổi theo việc page đã nằm sẵn trong RAM hay chưa (cache "nóng" hay "nguội") và theo tải của server, còn số page đọc thì gần như không đổi giữa các lần chạy.
 
@@ -49,6 +68,14 @@ flowchart LR
   S -->|"mọi query, plan, số liệu<br/>theo giờ, giữ nhiều ngày"| Q["Query Store<br/>hộp đen máy bay"]
   S -->|"bắt sự kiện đang xảy ra<br/>vd câu chạy quá 1 s"| X["Extended Events"]
 ```
+
+::: details Câu hỏi thường gặp
+- How do you measure SQL query performance?
+- Đo hiệu năng query SQL bằng gì?
+- What are logical reads?
+- Logical reads là gì, vì sao quan trọng hơn số giây?
+- Tìm query chậm ở đâu?
+:::
 
 ### Từ app: EF Core đã log sẵn mọi câu {#ef-log}
 
@@ -116,6 +143,14 @@ builder.Services.AddDbContext<PayoutDbContext>((sp, options) => options
 
 :::
 
+::: details Câu hỏi thường gặp
+- How do you log slow queries in EF Core?
+- Làm sao log query chậm trong EF Core?
+- What is a DbCommandInterceptor?
+- EF Core log câu SQL ở category nào, mức nào?
+- Vì sao production không log mọi câu SQL ở Information?
+:::
+
 ### Trong SSMS: logical reads và actual plan {#statistics-io}
 
 **Có câu SQL rồi thì chạy lại nó trong <T>SSMS</T> với số đo page và plan thật.** Bật **Include Actual Execution Plan** (Ctrl+M), rồi chạy:
@@ -138,6 +173,13 @@ Table 'Payouts'. Scan count 1, logical reads 62500, physical reads 0, read-ahead
 - **physical reads**: page phải đọc từ đĩa vì chưa có trong RAM. Chạy lần hai thường về 0, đó là lý do số giây lần đầu và lần sau khác nhau.
 - Tab **Execution plan** là thứ đọc ở bước 2.
 
+::: details Câu hỏi thường gặp
+- What does SET STATISTICS IO show?
+- `SET STATISTICS IO` cho biết gì?
+- Logical reads khác physical reads thế nào?
+- How do you get the actual execution plan in SSMS?
+:::
+
 ### Trên production: Query Store, hộp đen máy bay {#query-store}
 
 **<T>Query Store</T> giống hộp đen máy bay: nó ghi liên tục từng query, plan query đó dùng và số liệu chạy (thời gian, logical reads, CPU) theo từng khoảng giờ, lưu ngay trong database.** Vì đã ghi sẵn nên sau sự cố vẫn hỏi được "14h hôm qua câu nào tốn nhất", không cần tái hiện.
@@ -145,6 +187,14 @@ Table 'Payouts'. Scan count 1, logical reads 62500, physical reads 0, read-ahead
 - Có từ SQL Server 2016. Bật mặc định với database mới trên SQL Server 2022 và Azure SQL Database; bản cũ hơn phải bật: `ALTER DATABASE PayoutHub SET QUERY_STORE = ON;`.
 - SSMS: database → **Query Store** → **Top Resource Consuming Queries** (sắp theo logical reads hoặc duration: tìm câu tốn nhất) và **Regressed Queries** (câu chậm đi so với trước, thường vì **đổi plan**, vd sau khi thống kê cập nhật). Đó là manh mối cho "hôm qua còn nhanh".
 - Thấy plan cũ tốt hơn thì **Force Plan** ngay trong report để chữa cháy, rồi mới tìm nguyên nhân.
+
+::: details Câu hỏi thường gặp
+- What is Query Store in SQL Server?
+- Query Store là gì, dùng khi nào?
+- A query was fast yesterday and slow today. How do you find out why?
+- Hôm qua còn nhanh, hôm nay chậm thì tra ở đâu?
+- Force Plan dùng để làm gì?
+:::
 
 ### Đang chậm lúc này: Extended Events {#extended-events}
 
@@ -165,11 +215,25 @@ Xem kết quả trong SSMS: **Management** → **Extended Events** → **Session
 `EXPLAIN (ANALYZE, BUFFERS) SELECT ...` chạy query và in plan kèm thời gian thật và số buffer (`shared hit` = trong RAM, `read` = từ đĩa), tương đương actual plan + STATISTICS IO. Trên production dùng extension `pg_stat_statements` thay cho Query Store, và `log_min_duration_statement` để log câu chậm.
 :::
 
-## 3. Bước 2: đọc execution plan {#read-plan}
+::: details Câu hỏi thường gặp
+- How do you catch slow queries happening right now?
+- Đang chậm lúc này thì bắt query bằng gì?
+- Extended Events khác SQL Profiler thế nào?
+- What is the PostgreSQL equivalent of Query Store?
+:::
+
+## 3. Bước 2: đọc execution plan của query {#read-plan}
 
 **<T>Execution plan</T> là một cây operator; dữ liệu đi từ lá (đọc bảng, đọc index) lên gốc (`SELECT`).** SSMS vẽ gốc ở bên trái, nên đọc từ **phải sang trái**. Giá của một plan chủ yếu là số page nó đọc, nên cờ đỏ chung của mọi plan xấu là **đọc hàng triệu dòng để trả về vài dòng**.
 
-### Cách đọc: mũi tên dày và cost cao {#plan-direction}
+::: details Câu hỏi thường gặp
+- How do you read an execution plan?
+- Đọc execution plan thế nào?
+- Why read the plan from right to left?
+- Dấu hiệu chung của một plan xấu là gì?
+:::
+
+### Cách đọc execution plan: mũi tên dày và cost cao {#plan-direction}
 
 **Độ dày mũi tên tỉ lệ với số dòng chảy qua nó, nên chỗ đáng ngờ là nơi một mũi tên dày đi vào và một mũi tên mảnh đi ra.** Ví dụ: trang đầu của màn hình finance chỉ cần 50 payout `Pending` cũ nhất, `SELECT TOP (50) * FROM Payouts WHERE Status = 'Pending' ORDER BY CreatedAt`.
 
@@ -220,7 +284,17 @@ Xem kết quả trong SSMS: **Management** → **Extended Events** → **Session
 2. **Operator có cost % cao nhất**. Cost % là con số **ước lượng** của optimizer, kể cả trong actual plan; ước lượng sai (cờ đỏ 4) thì cost % cũng sai. Mũi tên và số dòng thật mới là số đo.
 3. **Icon cảnh báo** (tam giác vàng): spill, implicit conversion, thiếu thống kê. Plan "sau" vẫn có Key Lookup, nhưng 50 lần là rẻ; nó chỉ thành vấn đề khi hàng chục nghìn lần, xem [INCLUDE](#covering).
 
-### Bốn cờ đỏ {#red-flags}
+::: details Câu hỏi thường gặp
+- What should you look for first in an execution plan?
+- Nhìn execution plan thì nhìn gì trước?
+- Can you trust the cost percentage in a plan?
+- Cost % trong plan có đáng tin không?
+- Mũi tên dày trong plan nghĩa là gì?
+:::
+
+### Bốn cờ đỏ trong execution plan: Scan và Sort {#red-flags}
+
+**Một plan xấu thường có bốn cờ đỏ: Scan đọc cả bảng, Sort vì không index nào cho sẵn thứ tự, Key Lookup cho từng dòng, và số dòng ước lượng lệch xa số dòng thật.** Hình dưới là plan của câu không có `TOP`: ô Scan đọc 5 triệu dòng, ô Sort có cảnh báo spill xuống tempdb, và dòng "20.000 of 1.200" là số dòng thật so với ước lượng. Mục này nói hai cờ đầu; hai cờ sau ở [mục kế tiếp](#red-flags-lookup-estimate).
 
 <div class="fig">
 <svg viewBox="0 0 720 250" role="img" aria-label="Execution plan của query: Clustered Index Scan đọc 5 triệu dòng, Sort có cảnh báo spill, rồi SELECT; gợi ý missing index ở trên">
@@ -256,11 +330,33 @@ Xem kết quả trong SSMS: **Management** → **Extended Events** → **Session
 
 **Cờ 2: Sort, nghĩa là không có index nào cho sẵn thứ tự.** Dữ liệu ra khỏi Scan theo thứ tự `Id`, nên muốn `ORDER BY CreatedAt` thì phải sắp lại. Sort cần một vùng nhớ (memory grant) được cấp **trước khi chạy**, dựa trên số dòng ước lượng. Ước lượng 1.200 dòng mà thật là 20.000 thì không đủ chỗ, Sort tràn ra <T>tempdb</T> trên đĩa: đó là tam giác vàng "Operator used tempdb to spill data".
 
+::: details Câu hỏi thường gặp
+- What does a Clustered Index Scan mean in a plan?
+- Clustered Index Scan trong plan nghĩa là gì?
+- Is a table scan always bad?
+- Vì sao plan có Sort và spill xuống tempdb?
+- What are the red flags in an execution plan?
+:::
+
+### Cờ đỏ Key Lookup và số dòng ước lượng lệch {#red-flags-lookup-estimate}
+
+**Hai cờ đỏ còn lại là Key Lookup (index tìm được dòng nhưng thiếu cột, nên mỗi dòng nhảy về bảng) và số dòng ước lượng lệch xa số dòng thật vì thống kê cũ hoặc parameter sniffing.**
+
 **Cờ 3: Key Lookup, nghĩa là index tìm được dòng nhưng thiếu cột.** Index phụ (nonclustered) chỉ chứa các cột của nó cộng với `Id`; cột nào `SELECT` cần thêm thì **mỗi dòng** phải nhảy về bảng theo `Id` (khoảng 3 page mỗi lần). 50 lần như plan "sau" ở trên là rẻ; 20.000 lần là khoảng 60.000 logical reads, ngang đọc cả bảng, nên optimizer bỏ luôn index và quay về Scan. Hình danh bạ và cách sửa ở [INCLUDE và covering](#covering).
 
 **Cờ 4: số dòng ước lượng lệch xa số dòng thật.** Optimizer chọn plan (dùng index nào, join kiểu gì, cấp bao nhiêu RAM) dựa trên **thống kê** (statistics): bảng phân bố giá trị của cột. Thống kê cũ thì ước lượng sai, plan sai theo. SSMS in dưới mỗi operator dạng `20.000 of 1.200 (1666%)`: thật 20.000, ước lượng 1.200. Thống kê tự cập nhật khi đủ nhiều dòng đổi; với bảng 5 triệu dòng, ngưỡng là khoảng 70.000 dòng (SQL Server 2016+, compatibility level 130+), nên vừa insert 18.000 payout `Pending` thì thống kê chưa kịp biết. Sửa ngay: `UPDATE STATISTICS dbo.Payouts;`. Ước lượng lệch còn có thể do <T>parameter sniffing</T>: plan được dựng cho giá trị tham số lần đầu và dùng lại cho giá trị khác hẳn.
 
+::: details Câu hỏi thường gặp
+- What is a Key Lookup and when is it a problem?
+- Key Lookup là gì, khi nào thành vấn đề?
+- Why do estimated rows differ from actual rows?
+- Vì sao số dòng ước lượng lệch số dòng thật?
+- Thống kê (statistics) cũ ảnh hưởng plan thế nào?
+:::
+
 ### Missing index hint: gợi ý, không phải đáp án {#missing-index-hint}
+
+**Missing index hint chỉ là gợi ý của optimizer cho riêng một query: nó không xét `ORDER BY`, hay nhét mọi cột vào INCLUDE và không biết các index đã có.**
 
 Dòng chữ xanh trên plan là gợi ý của optimizer, kèm sẵn câu `CREATE INDEX`. Nó được sinh khi optimizer thấy một index sẽ giúp **riêng query này**, và có ba giới hạn:
 
@@ -270,7 +366,22 @@ Dòng chữ xanh trên plan là gợi ý của optimizer, kèm sẵn câu `CREAT
 
 Dùng nó như manh mối "cột nào đang thiếu index", rồi tự thiết kế theo bước 3.
 
-## 4. Bước 3: sửa bằng index {#fix}
+::: details Câu hỏi thường gặp
+- Should you create the missing index suggested by the execution plan?
+- Có nên tạo luôn index mà missing index hint gợi ý không?
+- What are the limits of missing index hints?
+- Vì sao áp từng missing index hint sinh ra index trùng?
+:::
+
+## 4. Bước 3: sửa query chậm bằng index {#fix}
+
+**Bước sửa đi từ hình index là một danh bạ đã sắp xếp, rồi suy ra thứ tự cột, điều kiện sargable, INCLUDE, filtered index, phân trang, và kết thúc bằng đo lại logical reads.**
+
+::: details Câu hỏi thường gặp
+- How do you design an index for a slow query?
+- Thiết kế index cho một query chậm thế nào?
+- Sửa query chậm bằng index gồm những ý nào?
+:::
 
 ### Index là một danh bạ đã sắp xếp {#btree}
 
@@ -334,6 +445,14 @@ Dùng nó như manh mối "cột nào đang thiếu index", rồi tự thiết k
 
 Nhìn cột `Id` bên trái: trong cùng `Status` và `CreatedAt`, dòng vẫn được sắp theo `Id`. Đó là vì trên SQL Server, index phụ không unique luôn mang theo khoá của clustered index (`Id`) như cột khoá cuối. Chi tiết này có ích ở [phân trang keyset](#keyset).
 
+::: details Câu hỏi thường gặp
+- How does a B-tree index work?
+- Index B-tree hoạt động thế nào?
+- What is the difference between an index seek and a scan?
+- Seek khác scan thế nào?
+- Vì sao index phụ trên SQL Server mang theo Id?
+:::
+
 ### Thứ tự cột: so sánh bằng trước, khoảng và sắp xếp sau {#column-order}
 
 **Cột đứng đầu quyết định các dòng khớp có nằm liền nhau hay không; cột sau chỉ được sắp liên tục bên trong một giá trị cố định của cột trước.** Mọi quy tắc về thứ tự cột suy ra từ câu này và hình danh bạ ở trên:
@@ -341,6 +460,8 @@ Nhìn cột `Id` bên trái: trong cùng `Status` và `CreatedAt`, dòng vẫn �
 1. **Cột so sánh bằng đứng đầu** (`Status = 'Pending'`, `HotelId = @h`): tất cả dòng khớp gom thành một khối, và trong khối đó cột thứ hai đã sắp sẵn. Nên seek tới `(Pending, @from)`, đọc tới là xong, không Sort.
 2. **Cột range đứng đầu thì hỏng**: index `(CreatedAt, Status)` sắp theo ngày trước, các trạng thái xen kẽ nhau (bên phải hình), nên phải đọc cả khoảng ngày rồi lọc `Pending`. Vì vậy "bằng trước, range / `ORDER BY` sau" là hệ quả, không cần học thuộc.
 3. **Thứ tự viết trong `WHERE` không liên quan**: optimizer nhận cả biểu thức rồi tự ghép với cột của index, nên `WHERE CreatedAt >= @from AND Status = 'Pending'` dùng index `(Status, CreatedAt)` y hệt. Chỉ thứ tự cột **trong index** quyết định.
+
+Bảng dưới ghép từng dạng query với index nên tạo, theo quy tắc "bằng trước, range / `ORDER BY` sau".
 
 | Query | Index |
 |---|---|
@@ -350,6 +471,14 @@ Nhìn cột `Id` bên trái: trong cùng `Status` và `CreatedAt`, dòng vẫn �
 | `WHERE HotelId = @h AND CheckIn >= @from AND CheckIn < @to ORDER BY CheckIn` | `(HotelId, CheckIn)` |
 
 Một index `(Status, CreatedAt)` cũng phục vụ luôn query chỉ lọc `WHERE Status = @s` (dùng phần đầu của khoá), nên không cần thêm index riêng cho `(Status)`.
+
+::: details Câu hỏi thường gặp
+- How do you choose the column order in a composite index?
+- Thứ tự cột trong index ghép chọn thế nào?
+- Does the order of conditions in WHERE matter?
+- Đảo vế trong `WHERE` có ảnh hưởng index không?
+- Có cần index riêng cho `(Status)` khi đã có `(Status, CreatedAt)`?
+:::
 
 ### Sargable: đừng bọc cột trong hàm {#sargable}
 
@@ -401,6 +530,14 @@ Một index `(Status, CreatedAt)` cũng phục vụ luôn query chỉ lọc `WHE
 - **Sửa: viết lại thành khoảng nửa mở trên cột trần**, `WHERE CreatedAt >= '2026-01-01' AND CreatedAt < '2027-01-01'`. Phía EF Core cũng vậy: `p.CreatedAt.Year == 2026` được dịch thành `DATEPART(year, [p].[CreatedAt]) = 2026`, cũng không seek được; viết `p.CreatedAt >= from && p.CreatedAt < to`.
 - **Cùng họ, cùng lý do**: `LIKE 'Ng%'` seek được (biết tiền tố, như mở tới chữ N), `LIKE '%son'` thì không (EF: `StartsWith` ra `LIKE 'x%'`, `EndsWith`/`Contains` thì không seek). `ISNULL(Col, 0) = 0`, `Amount * 2 > @x` cũng là bọc cột.
 - **Implicit conversion**: cột `varchar` so với tham số `nvarchar` (kiểu mặc định EF gửi cho `string` khi không khai báo `IsUnicode(false)`) thì SQL convert **cột** sang `nvarchar`, tức là bọc cột trong hàm; plan có tam giác vàng `CONVERT_IMPLICIT`. Mức độ hỏng tuỳ collation, nhưng cách sửa luôn là khai báo đúng kiểu cột trong EF để tham số cùng kiểu.
+
+::: details Câu hỏi thường gặp
+- What is a sargable predicate?
+- Sargable là gì?
+- Why does wrapping a column in a function prevent index seek?
+- Vì sao `YEAR(CreatedAt) = 2026` không dùng được index?
+- Implicit conversion làm hỏng index thế nào?
+:::
 
 ### INCLUDE: index trả lời được cả câu hỏi (covering) {#covering}
 
@@ -471,6 +608,14 @@ builder.HasIndex(p => new { p.Status, p.CreatedAt })
        .IncludeProperties(p => new { p.AffiliateId, p.Amount });   // SQL Server và Npgsql đều có
 ```
 
+::: details Câu hỏi thường gặp
+- What is a covering index?
+- Covering index là gì?
+- When should you use INCLUDE columns?
+- Khi nào dùng INCLUDE?
+- Vì sao có index mà optimizer vẫn chọn Scan?
+:::
+
 ### Filtered index: chỉ index phần nhỏ cần tìm {#filtered-index}
 
 **Filtered index chỉ chứa những dòng khớp điều kiện `WHERE` của nó.** `Pending` chỉ là 0,4% bảng, nên index chỉ chứa 20.000 dòng thay vì 5 triệu: nhỏ hơn khoảng 250 lần, và INSERT/UPDATE các dòng không phải `Pending` không phải động tới nó.
@@ -492,31 +637,66 @@ builder.HasIndex(p => p.CreatedAt)
 
 Dùng khi giá trị cần tìm là phần nhỏ và cố định (`Pending`, `IsDeleted = 0`). Nếu màn hình còn lọc `Approved`, `Rejected` thì index `(Status, CreatedAt)` thường gọn hơn là mỗi trạng thái một filtered index.
 
-### Phân trang: dừng sớm nhờ thứ tự {#keyset}
+::: details Câu hỏi thường gặp
+- What is a filtered index?
+- Filtered index là gì, khi nào dùng?
+- Why is my filtered index not used?
+- Vì sao query có tham số không dùng được filtered index?
+- Partial index trong PostgreSQL là gì?
+:::
+
+### Phân trang keyset: dừng sớm nhờ thứ tự của index {#keyset}
 
 **Index cho ra dòng đã sắp xếp, nên `TOP 50` dừng được ngay sau 50 dòng, vài page.** Nhưng `OFFSET 10000 ROWS FETCH NEXT 50` vẫn phải đi qua 10.000 dòng trước đó để đếm, vì index lưu giá trị chứ không lưu số thứ tự. Keyset pagination tránh việc đó bằng cách seek thẳng tới giá trị của dòng cuối trang trước (`WHERE CreatedAt < @lastCreatedAt ...`). Toàn bộ chuyện OFFSET, keyset, cursor, dòng mới chen vào và cách tối ưu một API `page=37` đang chậm nằm ở trang [Phân trang](/data/pagination).
 
-### Đo lại {#re-measure}
+::: details Câu hỏi thường gặp
+- Why is OFFSET pagination slow on deep pages?
+- Vì sao `OFFSET` lớn lại chậm?
+- What is keyset pagination?
+- Keyset pagination là gì?
+:::
+
+### Đo lại logical reads sau mỗi thay đổi index {#re-measure}
+
+**Sau mỗi thay đổi, chạy lại với `SET STATISTICS IO ON` và so logical reads: query ví dụ đi từ ~62.500 xuống ~4 qua từng nấc.**
 
 Chạy lại với `SET STATISTICS IO ON` sau mỗi thay đổi, so **logical reads**. Đây là chuyện của query ví dụ qua từng nấc (số minh hoạ, cỡ độ lớn; máy bạn sẽ khác):
 
-| Nấc | Thay đổi | Plan | Logical reads |
-|---|---|---|---|
-| 0 | Chưa có index | Clustered Index Scan + Sort | ~62.500 |
-| 1 | Index `(Status)`, vẫn `SELECT *` | Seek + Key Lookup × 20.000 + Sort; optimizer thường bỏ index, quay về Scan | ~60.000 |
-| 2 | Index `(Status, CreatedAt)`, vẫn `SELECT *` | Seek + Key Lookup, **hết Sort** | ~60.000 |
-| 3 | Thêm `TOP 50` (trang đầu), vẫn `SELECT *` | Seek + Key Lookup × 50 (hình [plan trước/sau](#plan-direction)) | ~150 |
-| 4 | Thêm `INCLUDE (AffiliateId, Amount)`, chỉ lấy 4 cột | Index Seek, hết Lookup, dừng sau 50 dòng (không `TOP` thì ~120) | ~4 |
+- **Nấc 0, chưa có index**: plan Clustered Index Scan + Sort. Logical reads ~62.500.
+- **Nấc 1, index `(Status)`, vẫn `SELECT *`**: Seek + Key Lookup × 20.000 + Sort; optimizer thường bỏ index, quay về Scan. Logical reads ~60.000.
+- **Nấc 2, index `(Status, CreatedAt)`, vẫn `SELECT *`**: Seek + Key Lookup, **hết Sort**. Logical reads ~60.000.
+- **Nấc 3, thêm `TOP 50` (trang đầu), vẫn `SELECT *`**: Seek + Key Lookup × 50 (hình [plan trước/sau](#plan-direction)). Logical reads ~150.
+- **Nấc 4, thêm `INCLUDE (AffiliateId, Amount)`, chỉ lấy 4 cột**: Index Seek, hết Lookup, dừng sau 50 dòng (không `TOP` thì ~120). Logical reads ~4.
 
 Hai nấc 1 và 2 cho thấy vì sao "đã thêm index mà không nhanh hơn": index đúng thứ tự nhưng chưa phủ cột, Key Lookup ăn hết phần lợi. Logical reads không giảm thì quay lại đọc plan, đừng đoán.
 
-## 5. "ORDER BY Id cho khỏi Sort?" {#order-by-id}
+::: details Câu hỏi thường gặp
+- I added an index but the query is not faster. Why?
+- Đã thêm index mà query không nhanh hơn, vì sao?
+- How do you verify an index actually helped?
+- Làm sao biết index có tác dụng?
+:::
+
+## 5. "ORDER BY Id cho khỏi Sort?": phần đúng và phần sai {#order-by-id}
+
+**`ORDER BY Id` thay cho `ORDER BY CreatedAt` chỉ chữa cờ đỏ Sort (clustered index đã sắp theo `Id`), không chữa cờ đỏ Scan, và lặng lẽ đổi nghĩa query khi thứ tự `Id` khác thứ tự `CreatedAt`.**
 
 Ý tưởng: clustered index trên `Id` vốn đã sắp xếp, `Id` identity tăng dần theo lúc insert, vậy `ORDER BY Id` thay cho `ORDER BY CreatedAt` là hết Sort mà không cần index mới.
 
 **Phần đúng:** clustered index chính là bảng sắp theo `Id`, nên đọc nó theo thứ tự là ra đúng `ORDER BY Id`, operator Sort biến mất. Và với dữ liệu insert theo thời gian thực, thứ tự `Id` gần trùng thứ tự `CreatedAt`.
 
 **Phần sai:** nó chỉ chữa cờ đỏ Sort, không chữa cờ đỏ Scan.
+
+::: details Câu hỏi thường gặp
+- Can I use ORDER BY Id instead of ORDER BY CreatedAt to avoid a sort?
+- Dùng `ORDER BY Id` thay `ORDER BY CreatedAt` cho khỏi Sort được không?
+- Is identity order the same as creation time order?
+- Thứ tự `Id` identity có trùng thứ tự `CreatedAt` không?
+:::
+
+### Vì sao ORDER BY Id vẫn quét bảng và đổi nghĩa query {#order-by-id-pitfalls}
+
+**Không có index bắt đầu bằng `Status` thì `ORDER BY Id` vẫn phải đi clustered index và lọc từng dòng, còn thứ tự `Id` lệch thứ tự `CreatedAt` ngay khi có import hay backfill.** Hình dưới: gần hết các dòng `Pending` dồn về cuối clustered index vì là payout mới, và một đoạn `Id` import có `CreatedAt` cũ làm hai thứ tự khác nhau.
 
 <div class="fig">
 <svg viewBox="0 0 720 270" role="img" aria-label="Clustered index theo Id: Pending nằm gần cuối, ORDER BY Id phải đi từ đầu bảng; đoạn Id import có CreatedAt cũ làm thứ tự Id khác thứ tự CreatedAt">
@@ -549,7 +729,15 @@ Hai nấc 1 và 2 cho thấy vì sao "đã thêm index mà không nhanh hơn": i
 
 Chấp nhận được khi đó là **quyết định có chủ đích**: hai thứ tự thật sự tương đương (bảng chỉ insert, `CreatedAt` do server gán `= now`, không bao giờ import), hoặc yêu cầu thật sự là "thứ tự vào hệ thống"; và ghi lại lý do trong code. Còn mục tiêu là "query nhanh" thì sửa bằng index, không bằng đổi ý nghĩa.
 
-## 6. Giá của index {#index-cost}
+::: details Câu hỏi thường gặp
+- What goes wrong with ORDER BY Id after a data import?
+- Có dữ liệu import thì `ORDER BY Id` sai thế nào?
+- When is ordering by Id acceptable?
+- Khi nào chấp nhận sắp theo `Id`?
+- Vì sao `TOP 50 ... ORDER BY Id` vẫn đọc gần hết bảng?
+:::
+
+## 6. Giá của index: mỗi lần ghi phải cập nhật từng bản sao {#index-cost}
 
 **Mỗi index là một bản sao đã sắp xếp mà DB phải giữ cho đúng ở mọi lần ghi.** Từ đó:
 
@@ -558,6 +746,18 @@ Chấp nhận được khi đó là **quyết định có chủ đích**: hai th
 - **Dung lượng và RAM**: index chiếm đĩa, và khi được dùng thì chiếm <T>buffer pool</T>, tranh chỗ với dữ liệu khác.
 - **Index trùng nhau**: `(Status)` thừa khi đã có `(Status, CreatedAt)`, vì index sau dùng được phần đầu khoá.
 - **Chiều đọc**: mỗi câu SELECT chỉ dùng index optimizer chọn, index thừa không làm nó chậm trực tiếp. Cái giá gián tiếp: index tranh RAM với dữ liệu cần đọc, optimizer có thêm lựa chọn để cân, và lần ghi chậm hơn thì giữ lock lâu hơn, câu đọc phải chờ lâu hơn (khi chưa bật RCSI).
+
+::: details Câu hỏi thường gặp
+- What is the cost of adding an index?
+- Thêm index thì tốn gì?
+- Do indexes slow down INSERT and UPDATE?
+- Index có làm chậm SELECT không?
+- Vì sao index trùng nhau là thừa?
+:::
+
+### Tìm index không ai đọc bằng sys.dm_db_index_usage_stats {#unused-indexes}
+
+**Chỉ tạo index cho query thật sự chạy thường xuyên và thật sự chậm, rồi định kỳ xem index nào bị ghi nhiều mà không ai đọc.**
 
 Nên chỉ tạo index cho query **thật sự chạy thường xuyên và thật sự chậm** (Query Store cho biết là query nào), và định kỳ xem index nào không ai đọc:
 
@@ -571,9 +771,26 @@ WHERE s.database_id = DB_ID() AND s.object_id = OBJECT_ID('dbo.Payouts');
 
 `user_updates` cao mà seek/scan/lookup gần 0 là index chỉ tốn tiền.
 
+::: details Câu hỏi thường gặp
+- How do you find unused indexes in SQL Server?
+- Tìm index không dùng tới thế nào?
+- What does user_updates in index usage stats mean?
+- Khi nào nên xoá một index?
+:::
+
+### Selectivity thấp: cột ít giá trị không đáng index một mình {#selectivity}
+
+
 **Cột ít giá trị khác nhau (selectivity thấp) không đáng index một mình.** `Status` chỉ có 4 giá trị. Index `(Status)` để tìm `Approved` (4,9 triệu dòng) thì vẫn là đọc gần cả bảng cộng Key Lookup, optimizer sẽ chọn Scan. Nhưng làm **cột đầu so sánh bằng** của index ghép thì nó tốt: nó gom các dòng cần tìm thành một khối, cột sau (`CreatedAt`) lo thứ tự và giới hạn. Câu hỏi đúng không phải "cột này có selective không" mà là "index này có đưa query tới một khối nhỏ, đúng thứ tự không".
 
-## Câu hỏi phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- Should you index a low-selectivity column like Status?
+- Cột ít giá trị như `Status` có nên index không?
+- What is index selectivity?
+- Selectivity là gì, có quan trọng không?
+:::
+
+## Câu hỏi phỏng vấn về SQL chậm và index {#interview}
 
 ### Một query chậm trên production. Bạn điều tra thế nào? <Badge type="warning" text="gần như chắc chắn bị hỏi" /> {#slow-query}
 
@@ -604,6 +821,13 @@ Xem lại plan: có thể còn Key Lookup cho từng dòng (index chưa phủ c�
 **"Lúc nhanh lúc chậm với cùng một query?"**
 
 Cache nóng/nguội (so logical reads thay vì giây), blocking do transaction khác giữ khoá, hoặc parameter sniffing. Query Store cho thấy plan có đổi không. Ở mức API, xem thêm [API chậm dần khi tải tăng](/aspnet-core/questions#slow-api).
+:::
+
+::: details Câu hỏi thường gặp
+- How do you investigate a slow query in production?
+- Một query chậm trên production, bạn điều tra thế nào?
+- Walk me through troubleshooting a slow SQL query.
+- Query lúc nhanh lúc chậm thì kiểm tra gì?
 :::
 
 ### `WHERE Status = 'Pending' ORDER BY CreatedAt`: tạo index gì? {#index-where-order-by}
@@ -640,6 +864,13 @@ Còn. Optimizer tự ghép điều kiện với cột của index; chỉ thứ t
 Không tốt bằng: mỗi index chỉ giải một nửa (tìm hoặc sắp xếp), optimizer thường chỉ dùng một rồi Sort hoặc Lookup phần còn lại.
 :::
 
+::: details Câu hỏi thường gặp
+- What index would you create for WHERE Status = ? ORDER BY CreatedAt?
+- `WHERE Status = ... ORDER BY CreatedAt` thì tạo index gì?
+- Two single-column indexes or one composite index?
+- Index riêng từng cột hay index ghép?
+:::
+
 ### Vì sao `WHERE YEAR(CheckIn) = 2026` chậm? {#sargable-question}
 
 ::: tip Trả lời nhanh
@@ -670,6 +901,13 @@ SQL Server có ngoại lệ riêng cho `CAST(... AS date)` trên cột `datetime
 Được, index trên computed column seek được đúng biểu thức đó. Nhưng đó là thêm một index phải ghi ở mọi INSERT; viết lại điều kiện thành khoảng thì miễn phí. Xem [Giá của index](#index-cost).
 :::
 
+::: details Câu hỏi thường gặp
+- Why is WHERE YEAR(date) = 2026 slow?
+- Vì sao `WHERE YEAR(CheckIn) = 2026` chậm?
+- How do you filter by year without losing the index?
+- Sao không dùng `BETWEEN` cho khoảng ngày?
+:::
+
 ### Sao không index hết các cột cho nhanh? {#too-many-indexes}
 
 ::: tip Trả lời nhanh
@@ -690,48 +928,93 @@ Một mình thì yếu, nhưng làm cột đầu so sánh bằng của index gh�
 Không trực tiếp; nhưng nhiều index tương tự làm optimizer tốn thời gian chọn hơn, và chiếm RAM của buffer pool mà dữ liệu khác cần.
 :::
 
-## Hỏi đáp
+::: details Câu hỏi thường gặp
+- Why not index every column?
+- Sao không index hết các cột cho nhanh?
+- How many indexes are too many?
+- Index nhiều có hại gì?
+:::
+
+## Hỏi đáp về đo hiệu năng và clustered index {#faq}
+
+**Hai câu đào sâu: vì sao số giây không đáng tin bằng logical reads, và clustered index có phải luôn là khoá chính không.**
 
 ### Vì sao số giây không đáng tin bằng logical reads {#seconds-vs-reads}
+
+**Số giây đổi theo việc page đã nằm trong buffer pool hay phải đọc từ đĩa, còn logical reads cho biết query thật sự đọc bao nhiêu page.**
 
 ::: details "Chạy lần đầu 3 giây, lần hai 0,2 giây. Index có tác dụng chưa?"
 Chưa biết. Lần đầu page phải đọc từ đĩa (physical reads), lần hai đã nằm trong buffer pool. Nhìn logical reads: nếu cả hai lần đều 62.500 thì query vẫn đọc cả bảng, chỉ là đọc từ RAM. Production có lúc RAM bị dữ liệu khác chiếm, khi đó lại về 3 giây. Index có tác dụng khi logical reads giảm.
 :::
 
+::: details Câu hỏi thường gặp
+- Why is the second run of a query much faster?
+- Chạy lần hai nhanh hơn hẳn thì index có tác dụng chưa?
+- Should I compare seconds or logical reads?
+:::
+
+### Clustered index có phải luôn là khoá chính không {#clustered-vs-pk}
+
+**Trên SQL Server khoá chính mặc định thành clustered index, nhưng hai thứ độc lập và có thể tách ra.**
+
 ::: details "Clustered index có phải luôn là khoá chính không?"
 Mặc định trên SQL Server thì khoá chính được tạo thành clustered index, và EF Core làm theo mặc định đó. Nhưng hai thứ độc lập: có thể đặt clustered index lên cột khác và để khoá chính là nonclustered. Bảng chỉ có một clustered index vì dữ liệu chỉ sắp được theo một thứ tự. Khoá `Id` identity tăng dần là lựa chọn an toàn vì insert luôn nối vào cuối, không phải chen giữa.
 :::
 
-## Tự kiểm tra {#self-check}
-
-::: details 1. Vì sao so logical reads chứ không so số giây?
-Số giây đổi theo cache nóng/nguội và tải của server; logical reads là số page query cần đọc, gần như cố định giữa các lần chạy.
+::: details Câu hỏi thường gặp
+- Is the clustered index always the primary key?
+- Clustered index có phải luôn là khoá chính?
+- Why can a table have only one clustered index?
 :::
 
-::: details 2. Plan có Index Seek nhưng vẫn chậm, kèm Nested Loops và Key Lookup. Chuyện gì xảy ra, sửa thế nào?
-Index tìm được dòng nhưng thiếu cột, nên mỗi dòng nhảy về clustered index lấy phần còn lại. Thêm cột cần vào `INCLUDE` và bỏ `SELECT *` để index phủ được query.
-:::
+## Tự kiểm tra: SQL chậm và index {#self-check}
 
-::: details 3. Index (CreatedAt, Status) cho query WHERE Status = 'Pending' ORDER BY CreatedAt: có Sort không? Có nhanh không?
-Không Sort, vì đọc index theo `CreatedAt` là đúng thứ tự. Nhưng không nhanh: `Pending` rải khắp index nên phải quét gần hết để lọc.
-:::
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
-::: details 4. Có filtered index WHERE Status = 'Pending', query EF viết p.Status == status (biến). Có dùng được index không?
-Không: biến thành tham số SQL, plan phải đúng với mọi giá trị nên không dùng được index chỉ chứa `Pending`. Viết hằng số `PayoutStatus.Pending` trong biểu thức thì EF đưa literal vào SQL.
-:::
+1. Vì sao so logical reads chứ không so số giây?
 
-::: details 5. Đổi ORDER BY CreatedAt thành ORDER BY Id: được gì, mất gì?
-Được: hết Sort (clustered index đã sắp theo `Id`). Mất: vẫn quét tìm `Pending`; thứ tự sai khi có dữ liệu import hoặc `CreatedAt` là giờ nghiệp vụ; nghĩa query đổi mà không ai thấy.
-:::
+   ::: details Đáp án
+   Số giây đổi theo cache nóng/nguội và tải của server; logical reads là số page query cần đọc, gần như cố định giữa các lần chạy. Xem [Trong SSMS: logical reads](#statistics-io).
+   :::
 
-::: details 6. Index (Status) và index (Status, CreatedAt) cùng tồn tại. Nên làm gì?
-Xoá `(Status)`: index sau dùng được phần đầu khoá cho mọi query chỉ lọc `Status`, còn index trước chỉ làm chậm ghi.
-:::
+2. Plan có Index Seek nhưng vẫn chậm, kèm Nested Loops và Key Lookup. Chuyện gì xảy ra, sửa thế nào?
 
-::: details 7. Có index (CreatedAt), query EF viết p.CreatedAt.Year == 2026. Plan ra Seek hay Scan? Tại sao?
-Scan: EF dịch thành `DATEPART(year, CreatedAt) = 2026`, giá trị phải tính cho từng dòng và không có trong index. Viết `p.CreatedAt >= from && p.CreatedAt < to` để so trên cột trần.
-:::
+   ::: details Đáp án
+   Index tìm được dòng nhưng thiếu cột, nên mỗi dòng nhảy về clustered index lấy phần còn lại. Thêm cột cần vào `INCLUDE` và bỏ `SELECT *` để index phủ được query. Xem [INCLUDE và covering](#covering).
+   :::
 
-::: details 8. Plan "sau" có Key Lookup × 50. Có cần thêm INCLUDE không? Nếu query trả 30.000 dòng thì sao?
-50 lần lật khoảng 150 page, chấp nhận được. 30.000 lần thì optimizer sẽ chọn Scan và bỏ index; lúc đó mới cần INCLUDE và bỏ `SELECT *`.
-:::
+3. Index (CreatedAt, Status) cho query WHERE Status = 'Pending' ORDER BY CreatedAt: có Sort không? Có nhanh không?
+
+   ::: details Đáp án
+   Không Sort, vì đọc index theo `CreatedAt` là đúng thứ tự. Nhưng không nhanh: `Pending` rải khắp index nên phải quét gần hết để lọc. Xem [Thứ tự cột](#column-order).
+   :::
+
+4. Có filtered index WHERE Status = 'Pending', query EF viết p.Status == status (biến). Có dùng được index không?
+
+   ::: details Đáp án
+   Không: biến thành tham số SQL, plan phải đúng với mọi giá trị nên không dùng được index chỉ chứa `Pending`. Viết hằng số `PayoutStatus.Pending` trong biểu thức thì EF đưa literal vào SQL. Xem [Filtered index](#filtered-index).
+   :::
+
+5. Đổi ORDER BY CreatedAt thành ORDER BY Id: được gì, mất gì?
+
+   ::: details Đáp án
+   Được: hết Sort (clustered index đã sắp theo `Id`). Mất: vẫn quét tìm `Pending`; thứ tự sai khi có dữ liệu import hoặc `CreatedAt` là giờ nghiệp vụ; nghĩa query đổi mà không ai thấy. Xem [ORDER BY Id](#order-by-id).
+   :::
+
+6. Index (Status) và index (Status, CreatedAt) cùng tồn tại. Nên làm gì?
+
+   ::: details Đáp án
+   Xoá `(Status)`: index sau dùng được phần đầu khoá cho mọi query chỉ lọc `Status`, còn index trước chỉ làm chậm ghi. Xem [Giá của index](#index-cost).
+   :::
+
+7. Có index (CreatedAt), query EF viết p.CreatedAt.Year == 2026. Plan ra Seek hay Scan? Tại sao?
+
+   ::: details Đáp án
+   Scan: EF dịch thành `DATEPART(year, CreatedAt) = 2026`, giá trị phải tính cho từng dòng và không có trong index. Viết `p.CreatedAt >= from && p.CreatedAt < to` để so trên cột trần. Xem [Sargable](#sargable).
+   :::
+
+8. Plan "sau" có Key Lookup × 50. Có cần thêm INCLUDE không? Nếu query trả 30.000 dòng thì sao?
+
+   ::: details Đáp án
+   50 lần lật khoảng 150 page, chấp nhận được. 30.000 lần thì optimizer sẽ chọn Scan và bỏ index; lúc đó mới cần INCLUDE và bỏ `SELECT *`. Xem [INCLUDE và covering](#covering).
+   :::

@@ -8,7 +8,9 @@ title: "LINQ to SQL: ORM trước EF, đặt cạnh EF Core"
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="lInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="lAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker><marker id="lOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="lBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: LINQ to SQL đặt cạnh EF Core {#topic-map}
+
+**LINQ to SQL không phải LINQ in-memory: `db.Payouts.Where(...)` được dịch ra SQL; project đi chiều database-first, không migration; mỗi lần ghi đi qua ba chặng query, track (chụp bản gốc), `SubmitChanges` (sinh `UPDATE`), và không có async.** Hai chỗ đỏ hay gây lỗi: lazy loading bật sẵn nên mỗi dòng grid thêm một query (1 + N), và concurrency mặc định đưa mọi cột vào `WHERE` trong khi EF Core mặc định không kiểm. Ô cuối là lên EF Core, nơi mặc định đổi ngầm: lazy thành `null`, check concurrency mất, `LoadWith` thành `Include`, sync thành async.
 
 <div class="fig">
 <svg viewBox="0 0 720 395" role="img" aria-label="Bản đồ chủ đề LINQ to SQL: không phải LINQ in-memory, database-first, query track submit, lazy loading bật sẵn, concurrency kiểm mọi cột, lên EF Core">
@@ -94,7 +96,14 @@ title: "LINQ to SQL: ORM trước EF, đặt cạnh EF Core"
 <p class="fig-caption">Đỏ là chỗ hay bị hỏi hoặc hay gây lỗi. Ôn lại: nhìn từng ô và tự giải thích vì sao; ô nào không nói được thì bấm vào.</p>
 </div>
 
-## 1. Vấn đề: "LINQ" bị nghe thành lọc trong memory {#provider}
+::: details Câu hỏi thường gặp
+- What is LINQ to SQL?
+- LINQ to SQL là gì, khác EF Core ở đâu?
+- How does LINQ to SQL compare to Entity Framework?
+- Những bẫy chính của LINQ to SQL là gì?
+:::
+
+## 1. Hiểu nhầm "LINQ" là lọc trong memory: provider quyết định nơi chạy {#provider}
 
 **Cùng một dòng `Where`, nơi nó chạy do kiểu của nguồn quyết định, không do cú pháp LINQ.** Nguồn là `List<T>` thì `Where` nhận <T>delegate</T> và lặp trong RAM (LINQ to Objects). Nguồn là `Table<T>` của LINQ to SQL hay `DbSet<T>` của EF Core thì nguồn implement `IQueryable<T>`, `Where` nhận <T>expression tree</T>, và provider dịch nó thành SQL chạy trong SQL Server. Vì vậy khi nói "hệ thống dùng LINQ", người nghe chỉ thấy cú pháp và đoán là in-memory; phải nói tên **nguồn** (`DataContext`, `Table<T>`) để họ biết đó là ORM.
 
@@ -142,7 +151,15 @@ title: "LINQ to SQL: ORM trước EF, đặt cạnh EF Core"
 - **Vì cùng cơ chế**, mọi bẫy của `IQueryable` trong EF Core cũng có ở đây: `.ToList()` đặt quá sớm thì phần sau chạy trong RAM, gọi method C# tự viết trong `Where` thì không dịch được (LINQ to SQL ném `NotSupportedException: Method '...' has no supported translation to SQL`).
 - **Về lịch sử**: LINQ to SQL ra trước (.NET 3.5, 2007), EF ra sau một năm (.NET 3.5 SP1, 2008), và cuối 2008 Microsoft tuyên bố EF là hướng đi tiếp; LINQ to SQL chỉ còn sửa lỗi, không bao giờ có trên .NET Core. Nói "bản tiền nhiệm của EF" là đúng ý, chính xác hơn là "ORM đầu tiên, bị EF thay thế".
 
-## 2. Setup: database có trước, code được sinh ra {#setup}
+::: details Câu hỏi thường gặp
+- Does LINQ to SQL filter data in memory?
+- LINQ to SQL có lọc dữ liệu trong RAM không?
+- What is the difference between IEnumerable and IQueryable?
+- Làm sao chứng minh query LINQ được dịch thành SQL?
+- Is LINQ to SQL the predecessor of Entity Framework?
+:::
+
+## 2. Setup LINQ to SQL: database có trước, code được sinh ra {#setup}
 
 **LINQ to SQL đi theo chiều database-first: bảng đã có trong SQL Server, công cụ đọc schema rồi sinh class; EF Core mặc định đi chiều ngược lại.** Mọi khác biệt về setup suy ra từ chiều mũi tên đó:
 
@@ -186,7 +203,17 @@ title: "LINQ to SQL: ORM trước EF, đặt cạnh EF Core"
 - **Vì schema sống trong DB**, LINQ to SQL **không có migration**: đổi bảng bằng script SQL, rồi xoá bảng khỏi designer và kéo vào lại (hoặc chạy lại SqlMetal). EF Core giữ lịch sử schema thành file migration trong git.
 - **Vì mapping chỉ biết SQL Server**, LINQ to SQL không chạy trên DB khác (chỉ SQL Server và SQL Server Compact). EF Core đổi DB bằng cách đổi provider.
 
-### File .dbml và code sinh ra {#dbml}
+::: details Câu hỏi thường gặp
+- Is LINQ to SQL database-first or code-first?
+- LINQ to SQL là database-first hay code-first?
+- Does LINQ to SQL support migrations?
+- Đổi schema trong LINQ to SQL thế nào?
+- Vì sao không sửa tay file designer.cs?
+:::
+
+### File .dbml, SqlMetal và code sinh ra {#dbml}
+
+**Project LINQ to SQL sinh code từ file `.dbml`: designer trong Visual Studio hoặc SqlMetal đọc schema rồi tạo `designer.cs`, còn connection string nằm trong `Web.config`.**
 
 Trong Visual Studio: **Add New Item → LINQ to SQL Classes** tạo ba file: `PayoutDb.dbml` (XML mapping), `PayoutDb.dbml.layout` (vị trí các hộp trên designer) và `PayoutDb.designer.cs` (code). Kéo bảng từ Server Explorer vào designer là có class; kéo stored procedure vào là có method. Bản dòng lệnh là <T>SqlMetal</T>: `sqlmetal /server:. /database:PayoutHub /code:PayoutDb.cs /namespace:PayoutHub.Data`.
 
@@ -200,7 +227,14 @@ Connection string nằm trong `Web.config`, constructor không tham số của `
 </connectionStrings>
 ```
 
-### DataContext và entity: hai project đặt cạnh nhau {#structure}
+::: details Câu hỏi thường gặp
+- What is a .dbml file?
+- File .dbml là gì?
+- What is SqlMetal?
+- Connection string của LINQ to SQL đặt ở đâu?
+:::
+
+### DataContext và entity LINQ to SQL đặt cạnh DbContext {#structure}
 
 **`DataContext` đóng vai `DbContext`: giữ connection, theo dõi object, và mỗi bảng là một property `Table<T>` như `DbSet<T>`. Khác ở chỗ mapping nằm trên attribute của class sinh ra, không phải Fluent API.** Bản rút gọn của code sinh ra (giữ đúng hình dạng thật, bỏ bớt cột):
 
@@ -387,7 +421,15 @@ public async Task<IActionResult> Approve(int id, CancellationToken ct)
 - **Vì `DataContext` giữ mọi object nó đã load** (xem [identity map](#identity-map)), nó là một <T>unit of work</T> ngắn: một `using` cho một lần bấm, giống `DbContext` scoped theo request. Không có DI container trong Web Forms nên tự `new`.
 - **Vì entity phải theo hình dạng designer sinh** (`EntityRef<T>`, `EntitySet<T>`, setter gọi `SendPropertyChanging`), entity LINQ to SQL gắn chặt với ORM. EF Core cho entity là class thường có `private set`, xem [Entity giàu hành vi](/data/ef-core#rich-entity).
 
-## 3. Bên trong một lần duyệt payout {#request-flow}
+::: details Câu hỏi thường gặp
+- What is DataContext in LINQ to SQL?
+- DataContext khác DbContext thế nào?
+- How is mapping defined in LINQ to SQL?
+- Thêm logic vào entity sinh ra bằng cách nào?
+- Vì sao một DataContext cho một lần bấm?
+:::
+
+## 3. Bên trong DataContext khi duyệt một payout {#request-flow}
 
 **`DataContext` làm ba việc nối nhau: dịch query khi được enumerate, giữ một object cho mỗi khoá và chép bản gốc trước lần sửa đầu tiên, rồi `SubmitChanges` so bản gốc với hiện tại để sinh `UPDATE`.** Đây cũng là ba việc của `DbContext`; khác nhau nằm ở mặc định của từng chặng. Theo chiếc `ApproveButton_Click` ở trên:
 
@@ -414,7 +456,14 @@ sequenceDiagram
     D->>S: COMMIT
 ```
 
-### Bước 1 đến 4: query thành SQL lúc enumerate {#translate}
+::: details Câu hỏi thường gặp
+- How does LINQ to SQL work internally?
+- DataContext làm gì khi query và SubmitChanges?
+- What happens when you call SubmitChanges?
+- Một lần duyệt payout đi qua những bước nào trong LINQ to SQL?
+:::
+
+### Bước 1 đến 4: query LINQ to SQL thành SQL lúc enumerate {#translate}
 
 **`Table<T>` là `IQueryable<T>`, nên `Where` chỉ ghép thêm vào expression tree; SQL chỉ được sinh và gửi khi có ai đó cần kết quả** (`Single`, `ToList`, `foreach`, bind vào grid). Đây là <T>deferred execution</T>, giống hệt EF Core.
 
@@ -422,12 +471,26 @@ sequenceDiagram
 - Tham số luôn đi dạng `@p0`, nên LINQ không bị SQL injection; chỉ nguy hiểm khi tự nối chuỗi vào `db.ExecuteQuery<T>(...)` (xem [stored procedure](#stored-procedures)).
 - Mỗi query mở và đóng connection (connection lấy từ <T>connection pool</T>), trừ khi bạn tự mở `db.Connection`.
 
-### Bước 5: identity map, một object cho mỗi khoá {#identity-map}
+::: details Câu hỏi thường gặp
+- When does LINQ to SQL execute the query?
+- Khi nào LINQ to SQL thật sự gửi SQL?
+- How do you see the SQL generated by LINQ to SQL?
+- LINQ to SQL có bị SQL injection không?
+:::
+
+### Bước 5: identity map của DataContext, một object cho mỗi khoá {#identity-map}
 
 **Mỗi `DataContext` giữ một bảng tra khoá chính → object; dòng nào đã có object thì query sau trả lại đúng object cũ, không ghi đè bằng dữ liệu mới từ DB.** Từ đó suy ra:
 
 - **Context sống lâu thì dữ liệu cũ dần**: người khác sửa payout 42, context của bạn vẫn trả object cũ. Và bảng tra chỉ lớn lên, nên RAM tăng mãi.
 - Vì vậy anti-pattern kinh điển của code Web Forms cũ là một `DataContext` **static** hoặc để trong `Session`: dữ liệu cũ, RAM phình, và nhiều request dùng chung một context không <T>thread-safe</T>. Chữa: một context cho một đơn vị công việc.
+
+::: details Câu hỏi thường gặp
+- What is the identity map in LINQ to SQL?
+- Identity map là gì?
+- Why is a static DataContext a bad idea?
+- Vì sao không để DataContext trong Session hay static?
+:::
 
 ### Bước 7 và 8: change tracking chép bản gốc khi bị sửa lần đầu {#change-tracking}
 
@@ -436,7 +499,14 @@ sequenceDiagram
 - **Chỉ đọc**: tắt cho cả context bằng `db.ObjectTrackingEnabled = false`, phải đặt **trước query đầu tiên**. Sau đó `SubmitChanges` ném lỗi, và lazy loading cũng tắt theo. EF Core tắt theo từng query bằng `AsNoTracking()`.
 - **Xem sẽ ghi gì**: `db.GetChangeSet()` trả ba danh sách Inserts, Updates, Deletes.
 
-### Bước 9 đến 13: SubmitChanges {#submit-changes}
+::: details Câu hỏi thường gặp
+- How does change tracking work in LINQ to SQL?
+- Change tracking của LINQ to SQL hoạt động thế nào?
+- How do you disable tracking for read-only queries?
+- `ObjectTrackingEnabled = false` khác `AsNoTracking()` thế nào?
+:::
+
+### Bước 9 đến 13: SubmitChanges ghi trong một transaction {#submit-changes}
 
 **`SubmitChanges` lấy change set, mở transaction nếu chưa có, chạy từng `INSERT/UPDATE/DELETE`, rồi commit; một câu lỗi thì rollback cả lần.** Thêm và xoá phải báo trước:
 
@@ -449,7 +519,14 @@ db.SubmitChanges();                      // EF Core: await db.SaveChangesAsync(c
 - **Không có bản async**: không có `SubmitChangesAsync`, không có `ToListAsync`. Mỗi query giữ thread trong lúc chờ DB. Trên .NET Framework với lượng người dùng back-office thì chịu được; dưới tải cao thì đó là lý do thread pool cạn, xem [vì sao await giải phóng thread](/runtime/async-flow).
 - Mặc định dừng ở conflict đầu tiên; `SubmitChanges(ConflictMode.ContinueOnConflict)` chạy hết rồi báo mọi conflict một lần.
 
-### Load dữ liệu liên quan: lazy loading bật sẵn {#loading}
+::: details Câu hỏi thường gặp
+- Does SubmitChanges use a transaction?
+- SubmitChanges có chạy trong transaction không?
+- Does LINQ to SQL support async?
+- Thêm, xoá object trong LINQ to SQL thế nào?
+:::
+
+### Load dữ liệu liên quan trong LINQ to SQL: lazy loading bật sẵn {#loading}
 
 **`EntityRef<T>` và `EntitySet<T>` tự chạy một query lúc được đọc lần đầu, vì `DeferredLoadingEnabled` mặc định là `true`.** Đây là chỗ khác EF Core quan trọng nhất về hiệu năng:
 
@@ -465,7 +542,15 @@ db.SubmitChanges();                      // EF Core: await db.SaveChangesAsync(c
   Hoặc `Select` sang kiểu ẩn danh / DTO: một câu SQL có JOIN, giống [projection](/data/ef-core#projection) bên EF Core.
 - **Giới hạn hay bị bỏ quên**: `LoadWith` hai collection một-nhiều ngang hàng thì chỉ một cái được JOIN, cái còn lại vẫn query theo từng dòng cha. Và đọc navigation sau khi context đã dispose thì ném `ObjectDisposedException`.
 
-### Concurrency: mặc định kiểm mọi cột {#concurrency}
+::: details Câu hỏi thường gặp
+- Is lazy loading enabled by default in LINQ to SQL?
+- LINQ to SQL có bật lazy loading sẵn không?
+- How do you fix N+1 in LINQ to SQL?
+- DataLoadOptions là gì, khác Include thế nào?
+- Vì sao grid 50 dòng chạy 51 query?
+:::
+
+### Concurrency trong LINQ to SQL: mặc định kiểm mọi cột {#concurrency}
 
 **Mỗi `[Column]` có `UpdateCheck`, mặc định là `Always`, nên câu `UPDATE` đưa giá trị gốc của mọi cột vào `WHERE`; ai đó sửa bất kỳ cột nào trước bạn thì 0 dòng khớp và `SubmitChanges` ném `ChangeConflictException`.** Đây là optimistic concurrency có sẵn mà không phải bật gì. Từ đó:
 
@@ -476,7 +561,15 @@ db.SubmitChanges();                      // EF Core: await db.SaveChangesAsync(c
 
 Disconnected (postback mới = context mới): gắn lại object bằng `db.Payouts.Attach(current, original)` hoặc `Attach(entity, true)` (cần cột version). Cùng bài toán [version phải đi qua client](/data/ef-core#version-round-trip) của Web API, và nổi tiếng là khó dùng trong LINQ to SQL.
 
-### Stored procedure và SQL viết tay {#stored-procedures}
+::: details Câu hỏi thường gặp
+- How does LINQ to SQL handle optimistic concurrency?
+- LINQ to SQL xử lý concurrency thế nào?
+- What is UpdateCheck in LINQ to SQL?
+- ChangeConflictException xảy ra khi nào?
+- EF Core mặc định có kiểm concurrency không?
+:::
+
+### Stored procedure và SQL viết tay trong LINQ to SQL {#stored-procedures}
 
 **Kéo stored procedure vào designer thì nó thành một method trên `DataContext`, kết quả map vào class sinh sẵn.** Hệ thống back-office cũ thường dùng cái này nhiều hơn cả query LINQ:
 
@@ -491,31 +584,45 @@ int n = db.ExecuteCommand("UPDATE dbo.Payouts SET Status = 'Expired' WHERE Creat
 
 EF Core tương ứng: `db.Payouts.FromSql($"EXEC dbo.usp_GetPendingPayouts {affiliateId}")`, `db.Database.SqlQuery<T>(...)` và `db.Database.ExecuteSql(...)`; chuỗi interpolated cũng thành tham số.
 
-## 4. Bảng tra: cùng việc, tên khác {#name-map}
+::: details Câu hỏi thường gặp
+- How do you call a stored procedure in LINQ to SQL?
+- Gọi stored procedure trong LINQ to SQL thế nào?
+- Is ExecuteQuery safe from SQL injection?
+- Raw SQL trong EF Core tương ứng là gì?
+:::
+
+## 4. Bảng tra tên: cùng việc trong LINQ to SQL và EF Core {#name-map}
+
+**Gần như mọi khái niệm LINQ to SQL có tên tương ứng bên EF Core; khác biệt đáng nhớ là lazy loading bật sẵn, concurrency kiểm mọi cột, cấu hình theo cả context, chỉ SQL Server và không async.**
 
 Dùng khi đọc code cũ hoặc khi cần nói "cái này bên EF gọi là gì":
 
-| Việc | LINQ to SQL | EF Core |
-|---|---|---|
-| Unit of work | `DataContext` | `DbContext` |
-| Một bảng | `Table<T>` | `DbSet<T>` |
-| Mapping | attribute `[Table]`, `[Column]`, `[Association]` hoặc file XML | Fluent API trong `OnModelCreating`, hoặc attribute |
-| Sinh code từ DB | O/R Designer, SqlMetal (`.dbml`) | `Scaffold-DbContext` / `dotnet ef dbcontext scaffold` |
-| Đổi schema | script SQL + kéo lại bảng | migration |
-| Thêm, xoá | `InsertOnSubmit`, `DeleteOnSubmit` | `Add`, `Remove` |
-| Ghi | `SubmitChanges()` | `SaveChanges()` / `SaveChangesAsync()` |
-| Load kèm | `DataLoadOptions.LoadWith`, cả context | `Include`, từng query |
-| Lazy loading | **bật sẵn** (`DeferredLoadingEnabled`) | tắt, phải bật Proxies |
-| Chỉ đọc | `ObjectTrackingEnabled = false`, cả context | `AsNoTracking()`, từng query |
-| Concurrency | **mặc định kiểm mọi cột** (`UpdateCheck.Always`), hoặc `IsVersion` | mặc định không; `IsRowVersion()` / `IsConcurrencyToken()` |
-| Lỗi conflict | `ChangeConflictException` | `DbUpdateConcurrencyException` |
-| Xem SQL | `db.Log` | `LogTo`, `ILogger` |
-| Navigation | `EntityRef<T>`, `EntitySet<T>` | property thường, `ICollection<T>` |
-| Kế thừa | chỉ TPH | TPH, TPT, TPC |
-| Database | SQL Server | SQL Server, PostgreSQL, SQLite, ... |
-| Async | không | có |
+- **Unit of work**: LINQ to SQL: `DataContext`. EF Core: `DbContext`.
+- **Một bảng**: LINQ to SQL: `Table<T>`. EF Core: `DbSet<T>`.
+- **Mapping**: LINQ to SQL: attribute `[Table]`, `[Column]`, `[Association]` hoặc file XML. EF Core: Fluent API trong `OnModelCreating`, hoặc attribute.
+- **Sinh code từ DB**: LINQ to SQL: O/R Designer, SqlMetal (`.dbml`). EF Core: `Scaffold-DbContext` / `dotnet ef dbcontext scaffold`.
+- **Đổi schema**: LINQ to SQL: script SQL + kéo lại bảng. EF Core: migration.
+- **Thêm, xoá**: LINQ to SQL: `InsertOnSubmit`, `DeleteOnSubmit`. EF Core: `Add`, `Remove`.
+- **Ghi**: LINQ to SQL: `SubmitChanges()`. EF Core: `SaveChanges()` / `SaveChangesAsync()`.
+- **Load kèm**: LINQ to SQL: `DataLoadOptions.LoadWith`, cả context. EF Core: `Include`, từng query.
+- **Lazy loading**: LINQ to SQL: **bật sẵn** (`DeferredLoadingEnabled`). EF Core: tắt, phải bật Proxies.
+- **Chỉ đọc**: LINQ to SQL: `ObjectTrackingEnabled = false`, cả context. EF Core: `AsNoTracking()`, từng query.
+- **Concurrency**: LINQ to SQL: **mặc định kiểm mọi cột** (`UpdateCheck.Always`), hoặc `IsVersion`. EF Core: mặc định không; `IsRowVersion()` / `IsConcurrencyToken()`.
+- **Lỗi conflict**: LINQ to SQL: `ChangeConflictException`. EF Core: `DbUpdateConcurrencyException`.
+- **Xem SQL**: LINQ to SQL: `db.Log`. EF Core: `LogTo`, `ILogger`.
+- **Navigation**: LINQ to SQL: `EntityRef<T>`, `EntitySet<T>`. EF Core: property thường, `ICollection<T>`.
+- **Kế thừa**: LINQ to SQL: chỉ TPH. EF Core: TPH, TPT, TPC.
+- **Database**: LINQ to SQL: SQL Server. EF Core: SQL Server, PostgreSQL, SQLite, ...
+- **Async**: LINQ to SQL: không. EF Core: có.
 
-## 5. Lên EF Core: query giữ nguyên, mặc định đổi ngầm {#migrate}
+::: details Câu hỏi thường gặp
+- What is the EF Core equivalent of DataContext?
+- DataContext, Table, SubmitChanges bên EF Core gọi là gì?
+- LINQ to SQL vs EF Core naming cheat sheet.
+- Tên tương ứng giữa LINQ to SQL và EF Core?
+:::
+
+## 5. Lên EF Core từ LINQ to SQL: query giữ nguyên, mặc định đổi ngầm {#migrate}
 
 **Vì cả hai đều là `IQueryable` dịch sang SQL, phần lớn câu query LINQ chép sang chạy được; thứ vỡ là những mặc định khác nhau, và chúng vỡ không báo lỗi lúc compile.** Theo thứ tự nguy hiểm:
 
@@ -528,7 +635,16 @@ Dùng khi đọc code cũ hoặc khi cần nói "cái này bên EF gọi là gì
 
 Kế hoạch tổng thể khi chuyển cả app .NET Framework lên .NET hiện đại (chạy song song, chuyển dần) nằm ở [Migrate lên .NET 8](/dotnet/framework-vs-core#migration-strategy) và [schema qua EF Core model](/dotnet/framework-vs-core#db-schema).
 
-## 6. Biến thể và trade-off {#trade-offs}
+::: details Câu hỏi thường gặp
+- How do you migrate from LINQ to SQL to EF Core?
+- Chuyển từ LINQ to SQL sang EF Core cần chú ý gì?
+- What breaks silently when moving to EF Core?
+- Những mặc định nào đổi ngầm khi lên EF Core?
+:::
+
+## 6. Trade-off khi giữ LINQ to SQL hay chuyển EF Core {#trade-offs}
+
+**Chỉ giữ LINQ to SQL trong app .NET Framework đang chạy ổn, không chọn cho code mới; lazy loading bật sẵn, `UPDATE` dài khi kiểm mọi cột và việc không async là những lý do thật để chuyển sang EF Core.**
 
 - **Vì LINQ to SQL đã đóng băng và không có trên .NET Core**, chỉ giữ nó trong app .NET Framework đang chạy ổn; không chọn nó cho code mới.
 - **Vì nó nhỏ, database-first, chỉ SQL Server**, với app back-office có schema ổn định nó gọn hơn <T>EF6</T> (không EDMX, ít cấu hình). Nhiều hệ thống cũ chạy nó hơn mười năm không có vấn đề.
@@ -536,7 +652,14 @@ Kế hoạch tổng thể khi chuyển cả app .NET Framework lên .NET hiện 
 - **Vì `UpdateCheck.Always` đưa mọi cột vào `WHERE`**, bảng rộng sinh câu `UPDATE` dài; thêm cột `rowversion` vừa gọn vừa giữ check.
 - **Vì không async**, dưới tải cao nó giữ thread trong lúc chờ DB; đó là một lý do thật (không chỉ "cho mới") để chuyển sang EF Core.
 
-## Câu hỏi phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- Should you still use LINQ to SQL today?
+- Có nên dùng LINQ to SQL cho code mới không?
+- When is it worth migrating from LINQ to SQL?
+- Khi nào nên giữ LINQ to SQL?
+:::
+
+## Câu hỏi phỏng vấn về LINQ to SQL {#interview}
 
 ### "Hệ thống bạn dùng ORM gì?" Giới thiệu LINQ to SQL cho người chưa nghe tên <Badge type="warning" text="từng bị hiểu nhầm" /> {#what-is-linq-to-sql}
 
@@ -566,6 +689,13 @@ Query LINQ luôn có tham số `@p0`. `ExecuteQuery` với placeholder `{0}` cũ
 Không có đường nâng cấp tại chỗ: LINQ to SQL không chạy trên .NET Core, nên chuyển ORM đi cùng việc chuyển framework. Nêu đúng các chỗ đổi hành vi ở [Lên EF Core](#migrate) cho thấy bạn hiểu rủi ro.
 :::
 
+::: details Câu hỏi thường gặp
+- Which ORM does your system use? Explain LINQ to SQL.
+- Hệ thống bạn dùng ORM gì? Giới thiệu LINQ to SQL thế nào?
+- Is LINQ to SQL just an old version of EF?
+- Giải thích LINQ to SQL cho người chưa nghe tên.
+:::
+
 ### LINQ to SQL khác EF Core thế nào? {#linq-to-sql-vs-ef-core}
 
 ::: tip Trả lời nhanh
@@ -587,6 +717,13 @@ Câu SQL sinh ra cho query đơn giản gần như nhau. Khác biệt thật n�
 **"Change tracking của LINQ to SQL khác gì?"**
 
 Entity sinh ra báo `PropertyChanging`, nên tracker chỉ chép bản gốc khi object bị sửa lần đầu. EF Core mặc định chụp snapshot mọi entity lúc load. Xem [change tracking](#change-tracking).
+:::
+
+::: details Câu hỏi thường gặp
+- What are the differences between LINQ to SQL and EF Core?
+- LINQ to SQL khác EF Core thế nào?
+- Which is faster, LINQ to SQL or EF Core?
+- Change tracking hai bên khác gì?
 :::
 
 ### Migrate từ LINQ to SQL sang EF Core cần chú ý gì? <Badge type="warning" text="câu senior" /> {#migrate-linq-to-sql}
@@ -614,24 +751,43 @@ Chạy được nhưng mang nguyên N+1 sang và cần mọi navigation `virtual
 Liệt kê các bảng có ghi đồng thời (duyệt, số dư), thêm `rowversion`, viết integration test hai context cùng sửa một dòng và mong `DbUpdateConcurrencyException`.
 :::
 
-## Tự kiểm tra {#self-check}
-
-::: details 1. Người phỏng vấn nói "LINQ thì lọc trong memory mà". Bạn chứng minh ngược lại bằng gì?
-`db.Payouts` là `Table<T>`, implement `IQueryable<T>`, nên `Where` thành expression tree và được dịch sang SQL. Bằng chứng: `db.Log = Console.Out` in ra `SELECT ... WHERE [Status] = @p0`. Chỉ khi gọi `.ToList()` hoặc `AsEnumerable()` trước thì phần sau mới chạy trong RAM.
+::: details Câu hỏi thường gặp
+- What should you watch out for when migrating LINQ to SQL to EF Core?
+- Migrate LINQ to SQL sang EF Core cần chú ý gì?
+- Should you enable lazy loading proxies to keep old behavior?
+- Làm sao không sót chỗ concurrency khi migrate?
 :::
 
-::: details 2. Một grid 50 dòng bind Eval("Affiliate.Name") chạy chậm. Vì sao, và chữa thế nào trong LINQ to SQL?
-`DeferredLoadingEnabled` mặc định `true`, nên mỗi lần đọc `Affiliate` là một query: 1 + 50. Chữa: `DataLoadOptions.LoadWith<Payout>(p => p.Affiliate)` gắn trước query đầu, hoặc `Select` sang kiểu chỉ có cột cần.
-:::
+## Tự kiểm tra: LINQ to SQL và EF Core {#self-check}
 
-::: details 3. Vì sao một DataContext static dùng chung cho cả app là sai, dù code chạy được?
-Identity map giữ mọi object đã load và trả lại object cũ dù DB đã đổi: dữ liệu cũ, RAM tăng mãi. Và `DataContext` không thread-safe, nhiều request dùng chung sẽ hỏng change tracker.
-:::
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
-::: details 4. Code LINQ to SQL không có dòng nào về concurrency, chuyển sang EF Core giữ nguyên logic. Hai người cùng sửa một payout thì khác gì trước?
-Trước: `WHERE` có giá trị gốc mọi cột, người sau nhận `ChangeConflictException`. Sau: `WHERE` chỉ có `Id`, người sau ghi đè im lặng. Phải thêm `IsRowVersion()`.
-:::
+1. Người phỏng vấn nói "LINQ thì lọc trong memory mà". Bạn chứng minh ngược lại bằng gì?
 
-::: details 5. Thêm cột Currency vào bảng Payouts. Việc phải làm ở project LINQ to SQL và ở project EF Core khác nhau thế nào?
-LINQ to SQL: chạy script `ALTER TABLE`, rồi cập nhật `.dbml` (kéo lại bảng hoặc chạy lại SqlMetal) để sinh lại code. EF Core: thêm property vào entity, `dotnet ef migrations add AddCurrency`, `database update`; thay đổi nằm trong git dưới dạng migration.
-:::
+   ::: details Đáp án
+   `db.Payouts` là `Table<T>`, implement `IQueryable<T>`, nên `Where` thành expression tree và được dịch sang SQL. Bằng chứng: `db.Log = Console.Out` in ra `SELECT ... WHERE [Status] = @p0`. Chỉ khi gọi `.ToList()` hoặc `AsEnumerable()` trước thì phần sau mới chạy trong RAM. Xem [Hiểu nhầm LINQ là lọc trong memory](#provider).
+   :::
+
+2. Một grid 50 dòng bind Eval("Affiliate.Name") chạy chậm. Vì sao, và chữa thế nào trong LINQ to SQL?
+
+   ::: details Đáp án
+   `DeferredLoadingEnabled` mặc định `true`, nên mỗi lần đọc `Affiliate` là một query: 1 + 50. Chữa: `DataLoadOptions.LoadWith<Payout>(p => p.Affiliate)` gắn trước query đầu, hoặc `Select` sang kiểu chỉ có cột cần. Xem [Load dữ liệu liên quan](#loading).
+   :::
+
+3. Vì sao một DataContext static dùng chung cho cả app là sai, dù code chạy được?
+
+   ::: details Đáp án
+   Identity map giữ mọi object đã load và trả lại object cũ dù DB đã đổi: dữ liệu cũ, RAM tăng mãi. Và `DataContext` không thread-safe, nhiều request dùng chung sẽ hỏng change tracker. Xem [Identity map](#identity-map).
+   :::
+
+4. Code LINQ to SQL không có dòng nào về concurrency, chuyển sang EF Core giữ nguyên logic. Hai người cùng sửa một payout thì khác gì trước?
+
+   ::: details Đáp án
+   Trước: `WHERE` có giá trị gốc mọi cột, người sau nhận `ChangeConflictException`. Sau: `WHERE` chỉ có `Id`, người sau ghi đè im lặng. Phải thêm `IsRowVersion()`. Xem [Lên EF Core](#migrate).
+   :::
+
+5. Thêm cột Currency vào bảng Payouts. Việc phải làm ở project LINQ to SQL và ở project EF Core khác nhau thế nào?
+
+   ::: details Đáp án
+   LINQ to SQL: chạy script `ALTER TABLE`, rồi cập nhật `.dbml` (kéo lại bảng hoặc chạy lại SqlMetal) để sinh lại code. EF Core: thêm property vào entity, `dotnet ef migrations add AddCurrency`, `database update`; thay đổi nằm trong git dưới dạng migration. Xem [Setup](#setup).
+   :::

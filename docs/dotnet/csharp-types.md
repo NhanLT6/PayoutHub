@@ -8,7 +8,9 @@ Mọi câu "struct vs class", "string ==", "ref vs out", "const vs readonly" đ�
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="oA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker><marker id="oBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker><marker id="oMut" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path style="fill:var(--vp-c-text-3)" d="M0 0L10 5L0 10z"/></marker></defs></svg>
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: kiểu dữ liệu C# value và reference {#topic-map}
+
+**Bản đồ có sáu ô: struct (gán là copy dữ liệu), class (gán là copy địa chỉ), record (`==` so theo giá trị), string (sửa là tạo string mới), `ref`/`out`/`in` (đưa chính biến vào method), và `const`/`static readonly`/`readonly` (chốt giá trị lúc compile, lần đầu dùng type, hay mỗi lần `new`).** Ba bẫy hay bị hỏi: sửa nhầm bản copy của struct, `readonly` chỉ khoá biến chứ không khoá object, `+=` string trong vòng lặp, và `const` bị chép sang DLL gọi nó.
 
 <div class="fig">
 <svg viewBox="0 0 720 362" role="img" aria-label="Bản đồ chủ đề kiểu dữ liệu C#: struct copy dữ liệu, class copy địa chỉ, record so theo giá trị, string sửa là tạo mới, ref đưa chính biến, const readonly chốt ở các thời điểm khác nhau">
@@ -115,7 +117,14 @@ Mọi câu "struct vs class", "string ==", "ref vs out", "const vs readonly" đ�
 <p class="fig-caption">Nhìn từng ô, tự nói lại vì sao; chữ đỏ là bẫy hay bị hỏi. Quên ô nào thì bấm vào ô đó.</p>
 </div>
 
-## 1. Gán là copy biến {#value-reference}
+::: details Câu hỏi thường gặp
+- What is the difference between value types and reference types in C#?
+- Value type và reference type khác nhau thế nào?
+- Kiểu dữ liệu C# có những bẫy nào hay bị hỏi?
+- Why do struct, class, string and record behave differently on assignment?
+:::
+
+## 1. Value type và reference type: gán là copy biến {#value-reference}
 
 **Biến kiểu value (struct, `int`, `decimal`) chứa chính dữ liệu; biến kiểu reference (class, `string`) chứa địa chỉ của object. Phép gán và truyền tham số copy thứ nằm trong biến.** Value thì copy cả dữ liệu, reference thì copy địa chỉ, hai biến cùng trỏ một object.
 
@@ -161,7 +170,15 @@ Hai hệ quả trực tiếp:
 - **class**: gán là copy địa chỉ, sửa qua biến nào cũng thấy. Truyền object vào method rồi sửa property thì bên ngoài thấy; nhưng gán `param = new Payout(...)` trong method chỉ đổi bản copy địa chỉ, bên ngoài không đổi.
 - **`readonly`** khoá **biến**, không khoá object biến trỏ tới: `readonly List<int>` vẫn `Add` được. Muốn khoá nội dung thì dùng `IReadOnlyList` hoặc immutable collection.
 
-### Record: class so sánh theo giá trị {#record}
+::: details Câu hỏi thường gặp
+- What happens when you assign a struct versus a class?
+- Gán struct và gán class khác nhau thế nào?
+- Does `readonly` make a List immutable?
+- Truyền object vào method rồi gán `new` thì bên ngoài có đổi không?
+- Khi nào nên dùng struct?
+:::
+
+### Record trong C#: class so sánh theo giá trị {#record}
 
 **Record (C# 9) vẫn là class, nhưng compiler sinh sẵn `Equals`/`==` so từng property và `with` để tạo bản sao.** Hợp với <T>DTO</T> và <T>value object</T>; `record struct` (C# 10) là bản value type.
 
@@ -176,16 +193,37 @@ var c = a with { Amount = 120 }; // bản sao mới, a không đổi
 
 `==` và `Equals` mặc định so địa chỉ với class; string, record và kiểu tự override thì so nội dung. `ReferenceEquals` luôn so địa chỉ. Tự override `Equals` thì phải override cả `GetHashCode`, vì Dictionary tìm theo hash trước rồi mới gọi `Equals`.
 
-### String: reference nhưng không sửa tại chỗ {#string}
+::: details Câu hỏi thường gặp
+- What is a record in C#?
+- Record khác class thế nào?
+- What does the `with` expression do?
+- Override `Equals` thì có phải override `GetHashCode` không?
+:::
+
+### String trong C#: reference nhưng không sửa tại chỗ {#string}
 
 **String là reference type nhưng immutable: mọi phép "sửa" (`Replace`, `ToUpper`, `+`) tạo string mới, bản cũ giữ nguyên.** Nó là reference vì độ dài thay đổi, copy cả nội dung mỗi lần gán thì quá đắt; còn overload `==` để so nội dung nên dùng giống value type.
 
 - Vì không ai sửa được, string an toàn khi dùng chung giữa các thread và làm key Dictionary.
 - Vì mỗi lần `+=` tạo một bản mới, ghép string trong vòng lặp rất tốn: dùng `StringBuilder` hoặc `string.Join`.
 
-### ref, out, in: đưa chính biến vào method {#ref-params}
+::: details Câu hỏi thường gặp
+- Why is string immutable in C#?
+- Vì sao string là reference type mà dùng giống value type?
+- Ghép string trong vòng lặp có vấn đề gì?
+- Is string thread-safe?
+:::
+
+### Tham số ref, out, in: đưa chính biến vào method {#ref-params}
 
 **Thay vì copy thứ nằm trong biến, `ref`/`out`/`in` đưa chính biến vào method.** `ref` phải gán trước, method đọc và sửa được; `out` method bắt buộc gán (như `int.TryParse`); `in` chỉ đọc, để truyền struct lớn mà không copy.
+
+::: details Câu hỏi thường gặp
+- What do `ref`, `out` and `in` do?
+- `ref` và `out` khác nhau thế nào?
+- Khi nào dùng tham số `in`?
+- Why does `int.TryParse` use `out`?
+:::
 
 ## 2. Giá trị được chốt lúc nào: const, readonly, static readonly {#when-assigned}
 
@@ -193,8 +231,14 @@ var c = a with { Amount = 120 }; // bản sao mới, a không đổi
 
 Vì `const` bị chép vào <T>assembly</T> gọi nó, đổi `const` trong một library mà assembly gọi không build lại thì vẫn dùng giá trị cũ; giá trị có thể đổi theo version thì dùng `static readonly`. Vì static sống theo process, nó dùng chung cho mọi request của mọi user; Web Forms recycle <T>app pool</T> thì static khởi tạo lại, nhiều server thì mỗi server một bản.
 
+::: details Câu hỏi thường gặp
+- When is a const value fixed compared to readonly?
+- `const`, `readonly`, `static readonly` được gán lúc nào?
+- Why can changing a public const in a library break callers?
+- Static field có dùng chung giữa các request không?
+:::
 
-## Câu hỏi phỏng vấn {#interview}
+## Câu hỏi phỏng vấn về kiểu dữ liệu C# {#interview}
 
 ### `const` vs `readonly` vs `static readonly` {#const-readonly}
 
@@ -210,6 +254,13 @@ They differ in when the value is fixed. A const is a compile-time constant: the 
 **"`readonly List<int>` có thêm phần tử được không?"** Được. `readonly` khoá biến, không khoá object. Xem [gán là copy biến](#value-reference).
 
 **"Static constructor ném exception thì sao?"** Xem [Hỏi đáp](#static-ctor-exception).
+:::
+
+::: details Câu hỏi thường gặp
+- What is the difference between const, readonly and static readonly?
+- `const` và `readonly` khác nhau thế nào?
+- Khi nào dùng `static readonly` thay vì `const`?
+- Can you add items to a `readonly List<int>`?
 :::
 
 ### `struct` vs `class` vs `record` {#struct-class-record}
@@ -230,6 +281,13 @@ A struct is a value type: the variable holds the data itself, so assigning or pa
 **"`Tuple` và `ValueTuple`?"** Xem [Hỏi đáp](#tuple).
 :::
 
+::: details Câu hỏi thường gặp
+- What is the difference between struct, class and record?
+- `struct`, `class` và `record` khác nhau thế nào?
+- When should I use a struct?
+- Struct mutable có vấn đề gì?
+:::
+
 ### String immutable nghĩa là gì? `==` vs `Equals` vs `ReferenceEquals` {#string-equality}
 
 ::: tip Trả lời nhanh
@@ -244,6 +302,13 @@ Immutable means a string is never changed in place: Replace, ToUpper or concaten
 **"String là reference type mà sao giống value type?"** Độ dài thay đổi nên không thể là value type cố định kích thước; immutable cộng với overload `==` làm nó dùng giống value type mà vẫn chỉ copy địa chỉ.
 
 **"Override `Equals` cần làm gì thêm?"** Override cả `GetHashCode`. Nếu hash dựa vào field có thể sửa, object "biến mất" khỏi Dictionary/HashSet sau khi sửa.
+:::
+
+::: details Câu hỏi thường gặp
+- What does it mean that strings are immutable?
+- `==`, `Equals` và `ReferenceEquals` khác nhau thế nào?
+- How does string equality work in C#?
+- String immutable nghĩa là gì?
 :::
 
 ### `ref` vs `out` vs `in` {#ref-out-in}
@@ -262,18 +327,47 @@ All three pass the variable itself instead of a copy of its content. With ref, t
 **"Async method dùng `ref`/`out` được không?"** Không; trả về tuple hoặc object kết quả.
 :::
 
+::: details Câu hỏi thường gặp
+- What is the difference between ref, out and in?
+- `ref`, `out`, `in` khác nhau thế nào?
+- Is a reference type passed by reference?
+- Async method có dùng được `ref`/`out` không?
+:::
 
-## Hỏi đáp
+
+## Hỏi đáp về kiểu dữ liệu C# {#qa}
+
+**Hai câu đào sâu: `Tuple` khác `ValueTuple` thế nào, và chuyện gì xảy ra khi static constructor ném exception.**
 
 ### `Tuple` và `ValueTuple` khác nhau thế nào? {#tuple}
 
-`System.Tuple` là class cũ, phần tử chỉ có tên `Item1`, `Item2`. `ValueTuple` `(int Id, string Name)` là struct, đặt tên được, nhưng tên chỉ tồn tại lúc compile và mất khi serialize. Dùng tuple cho giá trị trả về nội bộ; ở API public thì dùng record.
+**`System.Tuple` là class cũ, phần tử chỉ có tên `Item1`, `Item2`. `ValueTuple` `(int Id, string Name)` là struct, đặt tên được, nhưng tên chỉ tồn tại lúc compile và mất khi serialize.** Dùng tuple cho giá trị trả về nội bộ; ở API public thì dùng record.
+
+::: details Câu hỏi thường gặp
+- What is the difference between Tuple and ValueTuple?
+- `Tuple` và `ValueTuple` khác nhau thế nào?
+- Có nên trả tuple từ API public không?
+- Tên phần tử ValueTuple có còn khi serialize không?
+:::
 
 ### Static constructor ném exception thì sao? {#static-ctor-exception}
 
-Mọi lần dùng type sau đó ném `TypeInitializationException`, và <T>CLR</T> không thử chạy lại static constructor: type hỏng tới khi process khởi động lại. Vì vậy đừng gọi DB, file hay API trong static constructor.
+**Mọi lần dùng type sau đó ném `TypeInitializationException`, và <T>CLR</T> không thử chạy lại static constructor: type hỏng tới khi process khởi động lại.** Vì vậy đừng gọi DB, file hay API trong static constructor.
+
+::: details Câu hỏi thường gặp
+- What happens if a static constructor throws an exception?
+- Static constructor ném exception thì sao?
+- What is TypeInitializationException?
+- Có nên gọi DB trong static constructor không?
+:::
 
 
-## Tự kiểm tra
+## Tự kiểm tra: kiểu dữ liệu C# {#self-check}
+
+**Câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
 1. Truyền một `Money` (struct) và một `Payout` (class) vào method rồi sửa bên trong: bên ngoài thấy gì ở mỗi cái? Thêm `ref` thì khác gì?
+
+   ::: details Đáp án
+   `Money` là struct nên method nhận bản copy dữ liệu: sửa bên trong, bên ngoài không thấy. `Payout` là class nên method nhận bản copy địa chỉ, cùng trỏ một object: sửa property thì bên ngoài thấy, nhưng gán `param = new Payout(...)` thì bên ngoài không đổi. Thêm `ref` thì method nhận chính biến, nên sửa `Money` hay gán object mới cho `Payout` đều thấy ở bên ngoài. Xem [Value type và reference type](#value-reference) và [ref, out, in](#ref-params).
+   :::

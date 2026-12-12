@@ -6,7 +6,9 @@ title: "Bảng phình to: partition, archive, sharding"
 
 Bảng ghi hành vi người dùng (xem sản phẩm, nhấn link affiliate) là bảng lớn nhanh nhất trong một hệ affiliate: một sản phẩm có nhiều affiliate quảng bá, mỗi affiliate có rất nhiều người xem, và mỗi lượt là một dòng. Trang này đi theo bảng `Clicks` từ lúc vài triệu dòng tới vài tỷ dòng: mỗi bậc chữa cái đau của bậc trước, sharding là bậc cuối chứ không phải bậc đầu. Phần cuối nói cách sửa khi thiết kế ban đầu không tính tới chuyện này. Đọc trước [SQL chậm và index](/data/sql-performance) nếu chưa quen execution plan.
 
-## Bản đồ chủ đề {#topic-map}
+## Bản đồ chủ đề: bảng phình to, partition, archive, sharding {#topic-map}
+
+**Bảng `Clicks` lên vài tỷ dòng được chữa theo một cái thang năm bậc: index đúng và keyset, bảng tổng hợp `ClickDaily` theo ngày, partition mỗi ngăn một tháng, archive ngăn cũ sang columnstore hoặc blob, và cuối cùng mới là sharding ra nhiều server.** Ba bẫy hay bị hỏi (đánh dấu đỏ): query thiếu `ClickedAt` phải mở mọi ngăn, hot shard, và query phải hỏi mọi shard. Ô cuối là cách sửa khi thiết kế sai từ đầu: từng bước, không dừng hệ thống.
 
 <div class="fig">
 <svg viewBox="0 0 720 360" style="min-width: 0; max-width: 720px; margin-inline: auto" role="group" aria-label="Bảng Clicks chia thành các ngăn theo tháng. Dashboard seek vào ngăn mới nhất, bảng tổng hợp nhận dữ liệu từ các ngăn, ngăn cũ chuyển xuống archive, bên phải là chia ra nhiều server.">
@@ -73,7 +75,15 @@ Bảng ghi hành vi người dùng (xem sản phẩm, nhấn link affiliate) là
 </svg>
 </div>
 
-## 1. Vấn đề: bảng click sau ba năm {#problem}
+::: details Câu hỏi thường gặp
+- How do you handle a table with billions of rows?
+- Bảng vài tỷ dòng thì xử lý thế nào?
+- What is the order: index, aggregate, partition, archive, shard?
+- Thứ tự các bước chữa bảng lớn là gì?
+- Khi nào mới cần sharding?
+:::
+
+## 1. Vấn đề của bảng lớn: bảng click sau ba năm {#problem}
 
 **Bảng lớn không tự làm hệ thống chậm. Chậm là vì mỗi thao tác phải chạm vào quá nhiều dòng: query không có index đúng, báo cáo cộng lại hàng tỷ dòng, job xoá dữ liệu cũ đi qua cả bảng.** Vì vậy mọi bậc dưới đây đều làm cùng một việc: giảm số dòng mà một thao tác phải chạm.
 
@@ -87,7 +97,15 @@ DUNG   5.000.000 × 150 byte          = 750 MB / ngày ≈ 270 GB / năm
 
 Năm đầu không ai thấy gì. Năm thứ ba, ba triệu chứng xuất hiện cùng lúc: dashboard "click 7 ngày qua" của affiliate chậm dần; job `DELETE FROM Clicks WHERE ClickedAt < ...` chạy hàng giờ, khoá bảng và làm transaction log phình; backup và rebuild index không còn vừa khung giờ đêm. Lượng ghi 580 dòng/giây thì một SQL Server vẫn chịu được. Thứ hỏng trước là **đọc** và **bảo trì**, không phải ghi.
 
-## 2. Bậc 1: index đúng và keyset {#index-first}
+::: details Câu hỏi thường gặp
+- Why does a big table make the system slow?
+- Vì sao bảng lớn làm hệ thống chậm?
+- What breaks first when a click table grows: reads, writes or maintenance?
+- Bảng click tăng 1,8 tỷ dòng mỗi năm thì cái gì hỏng trước?
+- Job xoá dữ liệu cũ chạy hàng giờ là vì sao?
+:::
+
+## 2. Bậc 1 cho bảng lớn: index đúng và keyset {#index-first}
 
 **Index tốt làm số dòng phải đọc phụ thuộc vào kết quả cần trả, không phụ thuộc vào kích thước bảng.** Dashboard luôn hỏi "của affiliate này, trong khoảng thời gian này", nên index bắt đầu bằng hai cột đó:
 
@@ -101,7 +119,15 @@ CREATE INDEX IX_Clicks_Affiliate_Time
 - Danh sách click dài thì phân trang bằng keyset (`WHERE ClickedAt < @last`), vì `OFFSET 100000` vẫn phải đọc rồi bỏ 100.000 dòng. Xem [Keyset](/data/pagination#keyset).
 - **Còn đau:** báo cáo cho merchant "tổng click theo affiliate trong quý" vẫn phải cộng hàng trăm triệu dòng, và job xoá dữ liệu cũ vẫn chậm. Index không chữa được hai việc đó.
 
-## 3. Bậc 2: bảng tổng hợp {#rollup}
+::: details Câu hỏi thường gặp
+- Which index should a click dashboard use?
+- Index nào cho dashboard click của affiliate?
+- Does a good index make query time independent of table size?
+- Bảng 2 tỷ dòng thì index có còn seek nhanh không?
+- Vì sao danh sách click dài nên dùng keyset thay vì OFFSET?
+:::
+
+## 3. Bậc 2: bảng tổng hợp cho báo cáo {#rollup}
 
 **Báo cáo gần như không cần từng lượt click, nó cần con số đã cộng. Cộng một lần rồi lưu lại thì mỗi lần mở báo cáo chỉ đọc bảng nhỏ.**
 
@@ -124,7 +150,15 @@ WHEN NOT MATCHED THEN INSERT (AffiliateId, ProductId, Day, Clicks)
 - **Trả giá:** số liệu trễ tới một chu kỳ job, và job phải chạy lại được không cộng trùng (ghi lại mốc `@to` đã xử lý, chạy hai lần cùng một khoảng thì không được cộng hai lần).
 - **Còn đau:** click thô vẫn tăng 1,8 tỷ dòng mỗi năm, và vẫn phải xoá phần cũ.
 
-## 4. Bậc 3: partition theo tháng {#partition}
+::: details Câu hỏi thường gặp
+- How do you speed up reports on a huge event table?
+- Báo cáo trên bảng click lớn chậm thì làm sao?
+- What is a rollup or pre-aggregated table?
+- Job tổng hợp chạy lại thì làm sao không cộng trùng?
+- Bảng tổng hợp làm số liệu trễ bao lâu?
+:::
+
+## 4. Bậc 3: partition bảng theo tháng {#partition}
 
 **Partition chia một bảng thành nhiều ngăn theo giá trị một cột (ở đây là `ClickedAt`), vẫn trên cùng một server và vẫn là một bảng với app. Vì mỗi tháng nằm trong một ngăn riêng, xoá cả tháng chỉ là tháo ngăn đó ra, không phải xoá từng dòng.**
 
@@ -143,7 +177,15 @@ CREATE CLUSTERED INDEX CX_Clicks ON dbo.Clicks (ClickedAt, Id) ON psMonthly (Cli
 - **Query chỉ nhanh hơn khi có điều kiện trên cột partition.** `WHERE ClickedAt >= '2026-11-01'` thì SQL Server chỉ mở ngăn tháng 11 (gọi là partition elimination). Query `WHERE AffiliateId = 7` không có `ClickedAt` thì phải mở **mọi** ngăn, có khi còn chậm hơn bảng không partition. Partition chủ yếu làm **bảo trì** rẻ, không thay được index tốt.
 - **Điều kiện:** index unique (kể cả khoá chính) phải chứa cột partition, nên khoá chính `Id` đơn thuần phải đổi thành `(ClickedAt, Id)`. Partition có ở mọi edition từ SQL Server 2016 SP1, tối đa 15.000 ngăn mỗi bảng. Phải có job tạo sẵn ngăn cho tháng tới (`ALTER PARTITION FUNCTION ... SPLIT RANGE`).
 
-## 5. Bậc 4: archive {#archive}
+::: details Câu hỏi thường gặp
+- What is table partitioning in SQL Server?
+- Partition bảng trong SQL Server là gì?
+- Does partitioning make queries faster?
+- Partition có làm query nhanh hơn không?
+- Xoá dữ liệu cả tháng nhanh bằng cách nào?
+:::
+
+## 5. Bậc 4: archive dữ liệu click cũ {#archive}
 
 **Dữ liệu cũ vẫn phải giữ (đối soát với merchant, chống gian lận, quy định), nhưng hiếm khi được đọc. Vì vậy chuyển nó sang chỗ rẻ hơn và để bảng chính chỉ giữ phần đang dùng.**
 
@@ -151,7 +193,15 @@ CREATE CLUSTERED INDEX CX_Clicks ON dbo.Clicks (ClickedAt, Id) ON psMonthly (Cli
 - Ngăn tháng cũ `SWITCH` sang một bảng archive dùng **clustered columnstore index**: dữ liệu lưu theo cột và nén, Microsoft ghi tới khoảng 10 lần, và rất hợp với query cộng dồn. Hoặc xuất ra file trên blob storage nếu gần như không ai đọc.
 - **Trả giá:** đọc dữ liệu cũ chậm hơn hoặc phải đi đường khác (query bảng archive, nạp lại file). Phải ghi rõ luật này để không ai bất ngờ.
 
-## 6. Bậc 5: sharding {#sharding}
+::: details Câu hỏi thường gặp
+- How do you archive old data from a large table?
+- Archive dữ liệu cũ của bảng lớn thế nào?
+- Why use a clustered columnstore index for archived data?
+- Click thô cần giữ bao lâu?
+- Archive sang blob storage hay bảng columnstore?
+:::
+
+## 6. Bậc 5: sharding ra nhiều database server {#sharding}
 
 **Sharding chia dữ liệu ra nhiều database server, mỗi server giữ một phần dòng theo một khoá chọn trước (shard key). Chỉ đáng làm khi một server không còn chịu nổi lượng ghi hoặc dung lượng, vì đó là thứ duy nhất chỉ thêm server mới tăng được.**
 
@@ -165,9 +215,28 @@ Nếu vẫn phải shard, cái khó là **chọn shard key**, vì nó quyết đ
 
 Không có shard key hoàn hảo: chọn theo **query quan trọng nhất** phải chạy trên một server, và chấp nhận query kia đắt (nhận định).
 
+::: details Câu hỏi thường gặp
+- When should you shard a database?
+- Khi nào mới nên sharding?
+- How do you choose a shard key?
+- Chọn shard key thế nào?
+- Hot shard và fan-out là gì?
+:::
+
 ## 7. Thiết kế sai từ đầu: sửa khi bảng đã lớn {#fix-existing}
 
 **Bảng đã 2 tỷ dòng và hệ thống đang chạy thì không sửa bằng một lệnh lớn. Chia thành nhiều bước nhỏ, mỗi bước chạy song song với traffic thật và quay lui được.**
+
+::: details Câu hỏi thường gặp
+- How do you fix a large table design without downtime?
+- Bảng đã lớn mà thiết kế sai thì sửa thế nào không downtime?
+- What steps do you take to migrate a huge table?
+- Sửa bảng vài tỷ dòng đang chạy thì bắt đầu từ đâu?
+:::
+
+### Đo trước và cầm máu khi bảng đã lớn {#fix-measure}
+
+**Trước khi đổi cấu trúc bảng, đo xem đang đau ở đọc, báo cáo hay xoá, rồi cầm máu bằng index online và xoá theo lô nhỏ.**
 
 **Bước 1. Đo trước.** Xem bảng lớn cỡ nào (`sp_spaceused 'dbo.Clicks'`) và query nào nặng nhất ([Query Store](/data/sql-performance#query-store)). Phải biết đang đau ở đọc, ở báo cáo hay ở xoá, vì mỗi cái chữa bằng một bậc khác nhau.
 
@@ -182,6 +251,18 @@ END
 ```
 
 Lô dưới 5.000 dòng vì khi một câu lệnh giữ khoảng 5.000 lock trên một bảng, SQL Server có thể nâng lên khoá cả bảng (lock escalation), lúc đó mọi request khác phải chờ. Mỗi lô là một transaction ngắn, log cũng không phình.
+
+::: details Câu hỏi thường gặp
+- How do you delete hundreds of millions of rows safely?
+- Xoá hàng trăm triệu dòng thế nào cho an toàn?
+- Why batch deletes under 5,000 rows?
+- Lock escalation là gì và vì sao phải tránh?
+- Tạo index trên bảng lớn mà không khoá bảng thế nào?
+:::
+
+### Chuyển bảng đã lớn sang partition không downtime {#fix-migrate}
+
+**Chuyển sang bảng đã partition bằng rebuild tại chỗ hoặc bảng mới chạy song song, rồi sửa query để được partition elimination.**
 
 **Bước 3. Chuyển sang bảng đã partition.** Có hai cách:
 
@@ -201,13 +282,30 @@ flowchart TB
 
 Cách chia nhỏ này là mẫu chung cho mọi thay đổi schema lớn: mở rộng trước (thêm bảng, cột mới), chuyển dữ liệu dần, rồi mới thu gọn (bỏ cái cũ), gọi là **expand–contract** (nhận định về tên gọi; cách làm thì phổ biến).
 
-## 8. Biến thể và trade-off {#trade-offs}
+::: details Câu hỏi thường gặp
+- How do you migrate a live table to a partitioned table?
+- Chuyển bảng đang chạy sang bảng partition thế nào?
+- What is the expand–contract pattern?
+- Rebuild tại chỗ hay tạo bảng mới chạy song song?
+- Partition xong mà báo cáo vẫn chậm thì thiếu bước gì?
+:::
+
+## 8. Trade-off: khi nào leo lên bậc tiếp theo cho bảng lớn {#trade-offs}
+
+**Bậc nào cũng có cái giá, nên chỉ leo lên bậc tiếp theo khi có tín hiệu rõ, và bảng nhỏ ít xoá thì index tốt là đủ.**
 
 - **Vì bậc nào cũng có cái giá**, chỉ leo khi có tín hiệu: query đã có index đúng mà vẫn chậm thì mới làm bảng tổng hợp; xoá dữ liệu cũ không còn vừa khung giờ thì mới partition; một server đã max cấu hình mà vẫn không chịu nổi lượng ghi thì mới shard.
 - **Bảng nhỏ, ít xoá** (vd bảng payout ở trang [framework](/system-design/framework#estimation): 180 triệu dòng một năm, ghi 60 dòng/giây) thì index tốt là đủ, partition chỉ thêm việc.
 - **Nếu biết trước bảng sẽ lớn**, quyết định rẻ nhất là ngay lúc thiết kế: đặt `ClickedAt` vào khoá chính, ghi rõ luật giữ dữ liệu, và để click thô tách khỏi bảng báo cáo từ đầu.
 
-## Câu hỏi phỏng vấn {#interview}
+::: details Câu hỏi thường gặp
+- When is partitioning overkill?
+- Khi nào không cần partition?
+- What signals tell you to add a rollup table, partition or shard?
+- Biết trước bảng sẽ lớn thì nên thiết kế gì ngay từ đầu?
+:::
+
+## Câu hỏi phỏng vấn về bảng phình to {#interview}
 
 ### Bảng tracking click lên vài tỷ dòng, bạn xử lý thế nào? {#large-click-table}
 
@@ -226,6 +324,13 @@ Cách chia nhỏ này là mẫu chung cho mọi thay đổi schema lớn: mở r
 "Partition làm query nhanh hơn" chỉ đúng khi query lọc theo cột partition. Query không có `ClickedAt` phải mở mọi ngăn.
 :::
 
+::: details Câu hỏi thường gặp
+- How would you handle a click tracking table with billions of rows?
+- Bảng tracking click vài tỷ dòng thì bạn xử lý thế nào?
+- What would you do first when a huge table gets slow?
+- Bảng lớn chậm thì bước đầu tiên là gì?
+:::
+
 ### Partition khác sharding ở đâu? {#partition-vs-shard}
 
 ::: tip Trả lời nhanh
@@ -240,6 +345,13 @@ Partition chia một bảng thành nhiều ngăn **trên cùng một server**, a
 
 ::: warning Bẫy & follow-up
 "Chọn shard key thế nào?" Theo query quan trọng nhất phải chạy trên một server. Nói ra cái giá: hot shard nếu theo merchant, fan-out nếu theo hash affiliate.
+:::
+
+::: details Câu hỏi thường gặp
+- What is the difference between partitioning and sharding?
+- Partition và sharding khác nhau thế nào?
+- Does the application know about partitions?
+- App có phải biết dữ liệu nằm ở partition hay shard nào không?
 :::
 
 ### Lúc đầu không tính tới bảng lớn, giờ sửa sao mà không downtime? {#fix-wrong-design}
@@ -258,12 +370,40 @@ Không làm một lệnh lớn. Cầm máu bằng index online và xoá theo lô
 `DELETE` một lần hàng trăm triệu dòng: khoá cả bảng do lock escalation và log phình. Luôn chia lô.
 :::
 
-## Tự kiểm tra {#self-check}
+::: details Câu hỏi thường gặp
+- How do you fix a table that wasn't designed for scale, without downtime?
+- Thiết kế ban đầu không tính tới bảng lớn, giờ sửa sao không downtime?
+- How do you migrate a large table with dual-write and backfill?
+- Chuyển bảng lớn sang partition mà vẫn quay lui được thế nào?
+:::
 
-- Bảng đã partition theo tháng, query `WHERE AffiliateId = 7` lại chậm hơn trước. Vì sao?
-- Vì sao `TRUNCATE ... WITH (PARTITIONS (1))` xong trong vài giây còn `DELETE` cùng số dòng chạy hàng giờ?
-- Shard theo `MerchantId` thì merchant lớn nhất gây ra chuyện gì? Đổi sang hash `AffiliateId` thì mất gì?
-- Job tổng hợp chạy lại hai lần cùng một giờ thì số liệu sai thế nào, chặn bằng cách gì?
+## Tự kiểm tra: bảng phình to {#self-check}
+
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
+
+1. Bảng đã partition theo tháng, query `WHERE AffiliateId = 7` lại chậm hơn trước. Vì sao?
+
+   ::: details Đáp án
+   Query không có điều kiện trên cột partition `ClickedAt` nên không được partition elimination: SQL Server phải mở mọi ngăn, có khi chậm hơn bảng không partition. Partition chủ yếu làm bảo trì rẻ, không thay được index tốt. Xem [Partition theo tháng](#partition).
+   :::
+
+2. Vì sao `TRUNCATE ... WITH (PARTITIONS (1))` xong trong vài giây còn `DELETE` cùng số dòng chạy hàng giờ?
+
+   ::: details Đáp án
+   `TRUNCATE` một partition (hoặc `SWITCH`) chỉ đổi metadata, không ghi từng dòng vào log. `DELETE` phải đi qua và ghi log từng dòng, giữ lock và làm transaction log phình. Xem [Partition theo tháng](#partition) và [Cầm máu](#fix-measure).
+   :::
+
+3. Shard theo `MerchantId` thì merchant lớn nhất gây ra chuyện gì? Đổi sang hash `AffiliateId` thì mất gì?
+
+   ::: details Đáp án
+   Merchant lớn có số click gấp nghìn lần merchant nhỏ nên dồn tải vào một server (hot shard). Hash `AffiliateId` chia tải đều, nhưng báo cáo "tổng click của merchant X" phải hỏi mọi server rồi cộng lại (fan-out). Xem [Sharding](#sharding).
+   :::
+
+4. Job tổng hợp chạy lại hai lần cùng một giờ thì số liệu sai thế nào, chặn bằng cách gì?
+
+   ::: details Đáp án
+   Click của giờ đó bị cộng hai lần vào `ClickDaily`. Chặn bằng cách ghi lại mốc `@to` đã xử lý, để chạy lại cùng một khoảng thì không cộng nữa. Xem [Bảng tổng hợp](#rollup).
+   :::
 
 ## Nguồn {#sources}
 
