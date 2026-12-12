@@ -751,5 +751,5 @@ Suspend cũng để activity đang chạy tiếp tục. [Quản lý instance](ht
 6. Thắng event duyệt nhưng quên cts.Cancel(). Hậu quả?
 
    ::: details Đáp án
-   Logic chạy đúng nhánh, nhưng timer vẫn còn: instance không Completed tới khi hết 48 giờ, status sai trên UI. Xem [Chờ người duyệt hoặc hết hạn](#human-interaction).
+   Logic chạy đúng nhánh, nhưng timer vẫn còn: instance không Completed tới khi hết 24 giờ, status sai trên UI. Xem [Chờ người duyệt hoặc hết hạn](#human-interaction).
    :::

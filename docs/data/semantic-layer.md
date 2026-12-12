@@ -459,7 +459,7 @@ Không. Model chỉ chọn **measure và dimension có tên** trong một regist
 2. Bot trả 1.204 thành viên Active, màn hình hiện 1.198. Bạn nghi phần nào của core trước?
 
    ::: details Đáp án
-   Core phải sao chép nguyên cách màn hình đang tính, nên so từng điều kiện đó: chỉ lấy dòng quan hệ mới nhất của mỗi cặp (`ROW_NUMBER() ... ORDER BY Id DESC`), công thức `CASE` suy ra trạng thái hiển thị, điều kiện loại tài khoản test, đã xoá, visibility, và lọc trên giá trị thô. Xem [Core phải khớp số trên màn hình](#core).
+   Bot đếm **nhiều hơn** màn hình (1.204 > 1.198), nên nghi trước những điều kiện **loại bớt dòng** mà core có thể đã thiếu: chỉ lấy dòng quan hệ mới nhất của mỗi cặp (`ROW_NUMBER() ... ORDER BY Id DESC`; thiếu thì dòng cũ còn Active cũng bị đếm) và điều kiện loại tài khoản test, đã xoá, visibility. Công thức `CASE` và lọc trên giá trị thô là nghi phạm sau, vì chúng có thể làm lệch theo cả hai chiều. Xem [Core phải khớp số trên màn hình](#core).
    :::
 
 3. Vì sao request Skill × Region bị từ chối thay vì cố trả lời?

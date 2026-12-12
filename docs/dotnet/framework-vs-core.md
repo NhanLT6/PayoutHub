@@ -407,7 +407,7 @@ Hệ quả suy ra từ cơ chế:
 
 **EF Core model là bản trung gian không phụ thuộc engine: scaffold đọc schema cũ thành model C#, migrations sinh schema mới từ model đó.**
 
-Ví dụ thật: ở một công ty sản xuất trước đây, một project chuyển từ SQL Server sang PostgreSQL vì **chi phí license**. Scaffold đọc schema cũ thành model C#, migrations sinh schema mới từ model đó; schema Postgres vì vậy được sinh ra chứ không viết tay, và từ đó trở đi DB đi theo code.
+Ví dụ thật: ở một công ty sản xuất trước đây, một project chuyển từ SQL Server sang PostgreSQL vì **chi phí license**. Nhờ scaffold và migrations, schema Postgres được sinh ra chứ không viết tay, và từ đó trở đi DB đi theo code.
 
 ```mermaid
 flowchart LR
@@ -472,7 +472,7 @@ Bước dọn config là bắt buộc, vì scaffold chép nguyên chi tiết c�
 
 ### Bẫy Postgres: copy id cũ thì phải reset sequence {#postgres-sequence}
 
-**Copy id cũ thì phải reset sequence, vì import dòng kèm id có sẵn không đẩy sequence lên.** Cột identity của Postgres lấy số từ một sequence. Import dòng **kèm id có sẵn** không đẩy sequence lên, nên sequence vẫn ở 1 và lần insert đầu tiên sau cutover bị `duplicate key`. Sau khi load xong, đặt lại cho từng bảng:
+**Copy id cũ thì phải reset sequence, vì import dòng kèm id có sẵn không đẩy sequence lên.** Cột identity của Postgres lấy số từ một sequence, nên sau khi import dòng **kèm id có sẵn**, sequence vẫn ở 1 và lần insert đầu tiên sau cutover bị `duplicate key`. Sau khi load xong, đặt lại cho từng bảng:
 
 ```sql
 SELECT setval(pg_get_serial_sequence('orders', 'id'), (SELECT MAX(id) FROM orders));
@@ -529,7 +529,7 @@ SELECT setval(pg_get_serial_sequence('orders', 'id'), (SELECT MAX(id) FROM order
 
 **Schema do migrations tạo đã có foreign key, nên thứ tự load bị ràng buộc: bảng cha trước, bảng con sau.**
 
-Schema do migrations tạo đã có foreign key, nên **thứ tự load bị ràng buộc**: bảng cha trước, bảng con sau (`merchants` → `orders` → `order_lines`). Không sắp được thứ tự (bảng tự tham chiếu, vòng tham chiếu) thì tạo FK `DEFERRABLE` và `SET CONSTRAINTS ALL DEFERRED` trong transaction load, hoặc load xong mới thêm FK. Công cụ:
+Ví dụ thứ tự load: `merchants` → `orders` → `order_lines`. Không sắp được thứ tự (bảng tự tham chiếu, vòng tham chiếu) thì tạo FK `DEFERRABLE` và `SET CONSTRAINTS ALL DEFERRED` trong transaction load, hoặc load xong mới thêm FK. Công cụ:
 
 - `bcp` xuất từ SQL Server ra file → `COPY ... FROM` (hoặc `\copy` của `psql`) nạp vào Postgres; nhanh nhất cho bảng lớn.
 - <T>pgloader</T>: đọc thẳng từ SQL Server ghi sang Postgres, tự đổi kiểu. Schema đã có từ migrations thì chỉ dùng phần data.
@@ -673,7 +673,7 @@ var diff = a.Except(b).Concat(b.Except(a)).ToList(); // record so sánh theo gi�
 
 **Cutover gần như không downtime bằng cách bulk load khi app vẫn chạy, rồi dùng CDC chép tiếp các thay đổi tới khi lag gần 0.**
 
-**B · Gần như không downtime.** Bulk load khi app vẫn chạy, ghi nhớ vị trí trong transaction log lúc bắt đầu (<T>LSN</T>); sau đó một công cụ đọc log từ vị trí đó và chép từng insert/update/delete sang Postgres, tới khi độ trễ (lag) gần 0. Lúc switch chỉ cần dừng ghi vài giây để những thay đổi cuối kịp sang. Điều kiện phía SQL Server:
+**Cách B.** Lúc bắt đầu bulk load, ghi nhớ vị trí trong transaction log (<T>LSN</T>); sau đó một công cụ đọc log từ vị trí đó và chép từng insert/update/delete sang Postgres, tới khi độ trễ (lag) gần 0. Lúc switch chỉ cần dừng ghi vài giây để những thay đổi cuối kịp sang. Điều kiện phía SQL Server:
 
 - **Change Data Capture** phải bật ở cả DB và từng bảng (`sys.sp_cdc_enable_db`, `sys.sp_cdc_enable_table`); trên SQL Server cài đặt riêng còn cần SQL Server Agent chạy để job capture đọc log. **Change Tracking** nhẹ hơn nhưng chỉ cho biết dòng nào đổi, không có giá trị cũ/mới, công cụ phải đọc lại dòng đó.
 - Bảng cần primary key để công cụ biết update/delete áp vào dòng nào.
@@ -692,7 +692,7 @@ Hợp với hệ thống 24/7 như payout; cái giá là thêm một hạ tầng
 
 **Cả hai cách cutover đều giữ DB cũ để lùi, và không dùng dual write ở tầng app vì hai DB không chung một transaction.**
 
-**Cả hai: giữ DB cũ để lùi.** DB cũ để read-only thì lùi được nhưng **mất các lần ghi sau switch**. Muốn lùi không mất data thì chạy replication ngược (Postgres → SQL Server) một thời gian sau switch.
+DB cũ để read-only thì lùi được nhưng **mất các lần ghi sau switch**. Muốn lùi không mất data thì chạy replication ngược (Postgres → SQL Server) một thời gian sau switch.
 
 **Không <T>dual write</T> ở tầng app.** Cho app ghi cùng lúc vào cả hai DB trông có vẻ đơn giản, nhưng hai DB **không chung một transaction**: ghi vào SQL Server thành công, ghi vào Postgres timeout, và hai bên lệch nhau mà không ai biết; hai request đồng thời còn có thể được áp theo thứ tự khác nhau ở hai DB. CDC không bị vậy vì nó đọc từ **một nguồn sự thật** là transaction log, đúng thứ tự đã commit.
 

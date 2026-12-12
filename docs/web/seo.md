@@ -193,6 +193,7 @@ Hình trên: không có link và sitemap thì Google không biết trang tồn t
 
 - Chỉ khi qua hết bốn bước đầu mới đến chuyện ranking. Nên khi traffic bằng 0, kiểm tra theo thứ tự này trước khi nghĩ tới nội dung.
 - Báo cáo **Pages** trong <T>GSC</T> cho biết trang nào chưa được index và vì sao (bị chặn, có noindex, trùng lặp...).
+- Hai trạng thái hay gặp trong báo cáo đó nằm ở hai bước khác nhau. **Discovered, currently not indexed**: Google đã biết URL nhưng chưa crawl; thường là Google muốn crawl nhưng dự đoán sẽ làm quá tải site nên lùi lịch, vì vậy ngày crawl cuối để trống. **Crawled, currently not indexed**: đã crawl nhưng không lưu; Google không index mọi trang nên trạng thái này phổ biến và không nhất thiết là lỗi ([nguồn](https://support.google.com/webmasters/answer/7440203?hl=en)).
 
 ::: details Câu hỏi thường gặp
 - How does Google crawl, render and index a page?
@@ -1143,7 +1144,7 @@ Dùng để tìm ý và checklist thì tốt, nhưng đừng coi là chuẩn. Nh
 1. Landing page Talksum có trong `sitemap.xml` nhưng GSC báo "Discovered, currently not indexed" và không có link nội bộ nào trỏ tới. Hai nguyên nhân khả dĩ là gì?
 
    ::: details Đáp án
-   Trang này không giải thích riêng trạng thái đó; từ các mục trên, hai nghi phạm là: trang là orphan page (không link nội bộ nào trỏ tới), nên Google coi là không quan trọng kể cả khi có trong sitemap; và nội dung chỉ có sau JS (SPA), nên Googlebot phải xếp hàng chờ render. Xem [Redirect và link hỏng](#redirects) và [JS rendering](#js-rendering).
+   Trạng thái này nghĩa là Google đã biết URL (từ sitemap) nhưng **chưa crawl**, vì Google lùi lịch crawl, xem [Đường đi của một URL](#pipeline). Hai nguyên nhân khả dĩ suy từ trang: (1) trang là orphan page, không link nội bộ nào trỏ tới, nên Google coi là ít quan trọng và không vội crawl dù có trong sitemap, xem [Topic cluster](#topic-cluster); (2) site phục vụ chậm hoặc dễ quá tải, nên Google hoãn crawl để không làm quá tải site. Sửa: thêm internal link từ các trang liên quan, kiểm tra tốc độ server.
    :::
 
 2. Bạn thêm `Disallow: /pricing` để ẩn trang giá cũ, một tuần sau nó vẫn hiện trên Google. Vì sao, và sửa thế nào?
