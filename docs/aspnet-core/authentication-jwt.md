@@ -13,7 +13,7 @@ Phần "**bạn được làm gì**" (policy, role, quyền trên từng payout)
 
 ## Bản đồ chủ đề: authentication và JWT {#topic-map}
 
-**Authentication với JWT gồm chín mảnh: JWT chặn gì, ai ký token (HS256 hay RS256), mỗi request token thành `HttpContext.User`, ba loại token, hết hạn thì đổi ngầm, bị trộm và lưu ở đâu, mô hình khách sạn (thẻ và voucher), máy gọi máy, Entra ID và APIM.** Các bẫy hay bị hỏi: JWT được ký chứ không mã hoá, trộm nguyên token thì lọt, token sai không trả 401 ngay, access token không thu hồi được, chữ ký không chống trộm, voucher cũ quay lại là dấu hiệu bị trộm, client credentials không có refresh token, và có APIM rồi API vẫn phải kiểm token.
+**Authentication với JWT gồm chín mảnh: JWT chặn gì, ai ký token (HS256 hay RS256), mỗi request token thành `HttpContext.User`, ba loại token, hết hạn thì đổi ngầm, bị trộm và lưu ở đâu, mô hình khách sạn (thẻ và phiếu), máy gọi máy, Entra ID và APIM.** Các bẫy hay bị hỏi: JWT được ký chứ không mã hoá, trộm nguyên token thì lọt, token sai không trả 401 ngay, access token không thu hồi được, chữ ký không chống trộm, phiếu cũ quay lại là dấu hiệu bị trộm, client credentials không có refresh token, và có APIM rồi API vẫn phải kiểm token.
 
 <div class="fig">
 <svg viewBox="0 0 720 588" role="img" aria-label="Bản đồ chủ đề authentication: chín ô, mỗi ô một mục của trang">
@@ -77,12 +77,12 @@ Phần "**bạn được làm gì**" (policy, role, quyền trên từng payout)
 </g></a>
 <a href="#why-refresh" style="text-decoration:none"><g transform="translate(10,422)">
 <rect class="box" x="0" y="0" width="228" height="156" rx="10"/>
-<text x="14" y="26" font-size="14" font-weight="600">Khách sạn: thẻ và voucher</text>
+<text x="14" y="26" font-size="14" font-weight="600">Khách sạn: thẻ và phiếu</text>
 <rect class="boxAcc" x="14" y="42" width="92" height="26" rx="5"/><text x="60" y="59" font-size="11.5" text-anchor="middle" class="accT">thẻ 15 phút</text>
 <line class="ln" x1="106" y1="55" x2="150" y2="55" marker-end="url(#jzInk)"/><text x="156" y="59" font-size="12">cửa tự đọc</text>
-<rect class="boxOk" x="14" y="80" width="92" height="26" rx="5"/><text x="60" y="97" font-size="11.5" text-anchor="middle" class="okT">voucher</text>
+<rect class="boxOk" x="14" y="80" width="92" height="26" rx="5"/><text x="60" y="97" font-size="11.5" text-anchor="middle" class="okT">phiếu</text>
 <line class="ln" x1="106" y1="93" x2="150" y2="93" marker-end="url(#jzInk)"/><text x="156" y="97" font-size="12">quầy có sổ</text>
-<text x="14" y="138" font-size="12" class="badT" font-weight="600">voucher cũ quay lại = trộm</text>
+<text x="14" y="138" font-size="12" class="badT" font-weight="600">phiếu cũ quay lại = trộm</text>
 </g></a>
 <a href="#machine-to-machine" style="text-decoration:none"><g transform="translate(246,422)">
 <rect class="box" x="0" y="0" width="228" height="156" rx="10"/>
@@ -488,7 +488,7 @@ public class PayoutsController(IPayoutService payouts) : ControllerBase
 
 ## 4. Access token, refresh token, ID token {#token-types}
 
-**Token tự kiểm được thì nhanh nhưng không thu hồi được; token thu hồi được thì phải tra sổ mỗi lần dùng.** Không loại nào có cả hai, nên hệ thống dùng hai token, mỗi cái giữ một nửa. Toàn bộ phần hết hạn, refresh, rotation bên dưới chỉ là hệ quả của mâu thuẫn này, kể bằng một hình ảnh duy nhất: khách sạn.
+**Token tự kiểm được thì nhanh nhưng không thu hồi được; token thu hồi được thì phải tra sổ mỗi lần dùng, nên hệ thống dùng hai token: access token để gọi API, refresh token để xin access token mới.** Hết hạn, refresh và rotation bên dưới đều suy ra từ mâu thuẫn này.
 
 ::: details Câu hỏi thường gặp
 - Why do we need two tokens instead of one?
@@ -497,55 +497,52 @@ public class PayoutsController(IPayoutService payouts) : ControllerBase
 - Có những loại token nào?
 :::
 
-### Vì sao cần refresh token: suy ra từ khách sạn {#why-refresh}
+### Ví dụ khách sạn: thẻ phòng và phiếu đổi thẻ {#why-refresh}
 
-**Thẻ phòng (access token) được cửa tự đọc nên nhanh nhưng không huỷ được, nên phải sống ngắn; voucher đổi thẻ (refresh token) chỉ đổi ở quầy có sổ nên thu hồi được, và mỗi lần đổi bị xé (rotation).**
+**Access token giống thẻ phòng: cửa tự kiểm thẻ nên thẻ lộ vẫn dùng được tới lúc hết hạn; refresh token giống phiếu đổi thẻ, chỉ đổi ở quầy lễ tân nên quầy thu hồi được.**
 
 <div class="fig">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="hInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="hOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="hAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker></defs></svg>
-<svg viewBox="0 0 720 300" role="img" aria-label="Khách sạn: cửa phòng (API) tự đọc hạn trên thẻ phòng (access token), không gọi lễ tân; voucher đổi thẻ (refresh token) chỉ đổi được ở quầy lễ tân, nơi có sổ ghi voucher nên thu hồi được">
+<svg viewBox="0 0 720 300" role="img" aria-label="Khách sạn: cửa phòng (API) tự đọc hạn trên thẻ phòng (access token), không gọi lễ tân; phiếu đổi thẻ (refresh token) chỉ đổi được ở quầy lễ tân, nơi có sổ ghi phiếu nên thu hồi được">
 <text x="95" y="30" font-size="14" font-weight="600" text-anchor="middle">Cửa phòng = API</text>
 <rect class="box" x="40" y="44" width="110" height="196" rx="6"/>
 <circle class="boxAcc" cx="134" cy="150" r="5"/>
 <rect class="boxAcc" x="60" y="106" width="56" height="38" rx="5"/>
 <text x="88" y="122" font-size="11" text-anchor="middle" class="accT">đọc exp</text>
 <text x="88" y="137" font-size="11" text-anchor="middle" class="accT">trên thẻ</text>
-<text x="95" y="262" font-size="11.5" text-anchor="middle" class="badT">thẻ lạc: không huỷ được,</text>
-<text x="95" y="278" font-size="11.5" text-anchor="middle" class="badT">chỉ chờ hết hạn</text>
+<text x="95" y="262" font-size="11.5" text-anchor="middle" class="badT">thẻ lạc vẫn dùng được</text>
+<text x="95" y="278" font-size="11.5" text-anchor="middle" class="badT">đến lúc hết hạn</text>
 <line class="lnBad dash" x1="156" y1="54" x2="474" y2="54"/>
-<text x="315" y="46" font-size="11.5" text-anchor="middle" class="badT">cửa không bao giờ gọi lễ tân ✕</text>
-<text x="290" y="88" font-size="12.5" font-weight="600" text-anchor="middle">Khách (browser) cầm</text>
+<text x="315" y="46" font-size="11.5" text-anchor="middle" class="badT">cửa tự kiểm thẻ</text>
+<text x="290" y="88" font-size="12.5" font-weight="600" text-anchor="middle">Khách (client)</text>
 <rect class="boxAcc" x="226" y="100" width="128" height="48" rx="6"/>
 <text x="290" y="120" font-size="12.5" font-weight="600" text-anchor="middle" class="accT">Thẻ phòng</text>
-<text x="290" y="138" font-size="11" text-anchor="middle" class="accT">access token · 15 phút</text>
+<text x="290" y="138" font-size="11" text-anchor="middle" class="accT">access token · hạn ngắn</text>
 <line class="lnAcc" x1="224" y1="124" x2="120" y2="124" marker-end="url(#hAcc)"/>
 <rect class="boxOk" x="226" y="172" width="128" height="48" rx="6"/>
-<text x="290" y="192" font-size="12.5" font-weight="600" text-anchor="middle" class="okT">Voucher đổi thẻ</text>
-<text x="290" y="210" font-size="11" text-anchor="middle" class="okT">refresh token · lâu</text>
+<text x="290" y="192" font-size="12.5" font-weight="600" text-anchor="middle" class="okT">Phiếu đổi thẻ</text>
+<text x="290" y="210" font-size="11" text-anchor="middle" class="okT">refresh token</text>
 <line class="lnOk" x1="356" y1="190" x2="474" y2="190" marker-end="url(#hOk)"/>
 <text x="415" y="182" font-size="11" text-anchor="middle" class="okT">chỉ đổi ở quầy</text>
 <line class="ln dash" x1="478" y1="234" x2="296" y2="234" marker-end="url(#hInk)"/>
-<text x="400" y="254" font-size="11" text-anchor="middle" class="muted">thẻ mới + voucher mới</text>
+<text x="400" y="254" font-size="11" text-anchor="middle" class="muted">thẻ mới + phiếu mới</text>
 <rect class="box" x="480" y="40" width="226" height="226" rx="10"/>
 <text x="593" y="68" font-size="14" font-weight="600" text-anchor="middle">Lễ tân = auth server</text>
 <rect class="boxOk" x="498" y="86" width="190" height="124" rx="6"/>
-<text x="593" y="108" font-size="12.5" font-weight="600" text-anchor="middle">Sổ voucher</text>
-<text x="512" y="134" font-size="12" class="muted">V1 · đã xé</text>
-<text x="512" y="156" font-size="12" class="okT">V2 · đang dùng</text>
-<text x="512" y="186" font-size="11" class="badT">V1 quay lại → huỷ cả chuỗi</text>
-<text x="593" y="236" font-size="11.5" text-anchor="middle">gạch một dòng = thu hồi</text>
+<text x="593" y="108" font-size="12.5" font-weight="600" text-anchor="middle">Sổ phiếu</text>
+<text x="512" y="134" font-size="12" class="muted">Phiếu 1 · đã vô hiệu</text>
+<text x="512" y="156" font-size="12" class="okT">Phiếu 2 · còn hiệu lực</text>
+<text x="512" y="186" font-size="11" class="badT">Dùng lại → có thể thu hồi</text>
+<text x="593" y="236" font-size="11.5" text-anchor="middle">Quầy có thể thu hồi phiếu</text>
 <text x="593" y="254" font-size="11" text-anchor="middle" class="muted">logout, đổi mật khẩu</text>
 </svg>
-<p class="fig-caption">Cửa chỉ đọc thẻ, lễ tân giữ sổ. Tự hỏi: nếu thẻ phòng (access token) sống 24 giờ thì một thẻ bị lộ gây hại bao lâu, và ai chặn được?</p>
+<p class="fig-caption">Thẻ phòng dùng ở cửa. Phiếu đổi thẻ dùng ở quầy lễ tân.</p>
 </div>
 
-**Bước 1. Thẻ phòng: cửa tự đọc, nên nhanh.** Access token như thẻ từ: cửa đọc hạn in trên thẻ và chữ ký của khách sạn, **không gọi lễ tân**. Đó là JWT: API kiểm chữ ký và `exp` bằng key đã cache ([stateless](#stateless)), không chạm DB, nên mỗi request rẻ và thêm instance không cần chia sẻ gì.
-
-**Bước 2. Vì cửa không gọi lễ tân, thẻ lạc không huỷ được, nên cho thẻ sống ngắn.** Không có chỗ nào để báo "thẻ này mất rồi". Cách duy nhất để giới hạn thiệt hại là hạn ngắn: khoảng **15 phút** (Entra ID mặc định 60–90 phút).
-
-**Bước 3. Vì thẻ hết hạn mỗi 15 phút, không thể bắt khách trình giấy tờ mỗi 15 phút, nên phát voucher đổi thẻ.** Refresh token là voucher chỉ đổi được **ở quầy** (auth server hoặc IdP), không bao giờ đưa cho cửa (API). Quầy **có sổ**: mỗi lần đổi đều tra sổ, nên voucher **thu hồi được** (logout, đổi mật khẩu, khoá tài khoản: gạch dòng trong sổ). Browser giữ voucher trong cookie `HttpOnly` ([lưu ở đâu](#token-storage)).
-
-**Bước 4. Vì voucher sống lâu, bị trộm là nguy hiểm, nên mỗi lần đổi xé voucher cũ (rotation).** Quầy đưa thẻ mới **và voucher mới**, voucher cũ bị đánh dấu "đã xé". Nếu một voucher đã xé lại xuất hiện, nghĩa là **hai người cùng cầm** nó (khách thật và kẻ trộm), quầy không biết ai là ai nên **huỷ cả chuỗi**: cả hai phải đăng nhập lại, kẻ trộm mất quyền.
+1. **Nhận thẻ.** Khi nhận phòng, bạn trình giấy tờ cho lễ tân và nhận một **thẻ phòng** (access token) cùng một **phiếu đổi thẻ** (refresh token).
+2. **Vì cửa tự kiểm thẻ, không gọi lễ tân, nên thẻ lộ vẫn dùng được tới lúc hết hạn; vì vậy thẻ có hạn ngắn.** API tự kiểm chữ ký và `exp` của JWT bằng key đã cache ([stateless](#stateless)): nhanh, không chạm DB, nhưng không có chỗ nào để báo "thẻ này mất rồi".
+3. **Vì thẻ hạn ngắn mà không thể bắt khách trình giấy tờ mỗi lần, nên có phiếu đổi thẻ.** Phiếu chỉ đổi ở quầy (máy chủ xác thực), không đưa cho cửa (API). Quầy có sổ nên thu hồi được phiếu (logout, đổi mật khẩu). Client đổi ngầm; phiếu hết hạn hoặc bị thu hồi thì đăng nhập lại.
+4. **Vì phiếu sống lâu, bị trộm là nguy hiểm, nên mỗi lần đổi quầy cấp phiếu mới và vô hiệu phiếu cũ (rotation).** Phiếu cũ được dùng lại nghĩa là có hai người cùng cầm nó; quầy không biết ai là khách thật nên có thể thu hồi cả chuỗi để buộc đăng nhập lại. Xem [cách lưu token](#token-storage).
 
 ::: details Câu hỏi thường gặp
 - Why do we need refresh tokens?
@@ -557,11 +554,11 @@ public class PayoutsController(IPayoutService payouts) : ControllerBase
 
 ### Ba loại token: access, refresh, ID token khác nhau ở đâu {#token-comparison}
 
-**Access token đi tới API, refresh token chỉ đi tới IdP hoặc auth server, ID token chỉ cho app client; JWT là một định dạng, không phải một loại token.** Ba công dụng của token, đặt vào khách sạn:
+**Access token gửi tới API, refresh token chỉ gửi tới máy chủ xác thực, ID token để client đọc thông tin đăng nhập; JWT là một định dạng, không phải một loại token.**
 
-- **Access token**: thẻ phòng. Gửi tới API, mỗi request. Sống ngắn: 15–60 phút. Định dạng thường gặp: JWT, API tự kiểm chữ ký.
-- <T>Refresh token</T>: voucher đổi thẻ. Gửi **chỉ** tới IdP hoặc auth server. Sống dài: vài giờ tới 90 ngày. Định dạng thường gặp: chuỗi ngẫu nhiên (opaque), server lưu trong DB.
-- **ID token**: phiếu ghi tên khách, đưa cho chính khách. Gửi tới app client (<T>OpenID Connect</T>). Sống ngắn. Định dạng thường gặp: JWT, **không** gửi tới API.
+- **Access token**: thẻ phòng. Gửi tới API khi gọi tài nguyên cần quyền.
+- <T>Refresh token</T>: phiếu đổi thẻ. Gửi tới máy chủ xác thực để xin access token mới.
+- **ID token**: phiếu ghi tên khách. Client đọc thông tin đăng nhập qua <T>OpenID Connect</T>.
 
 **Token** là tên chung, **JWT** là một **định dạng**. Access token **thường** là JWT, nhưng hai từ không đồng nghĩa.
 
@@ -575,7 +572,7 @@ public class PayoutsController(IPayoutService payouts) : ControllerBase
 
 ## 5. Token hết hạn thì xử lý thế nào {#expiry}
 
-**Thẻ hết hạn thì khách tự ra quầy đổi voucher, không phải trình giấy tờ lại**, nên user không thấy gì; user chỉ đăng nhập lại khi voucher (refresh token) hết hạn hoặc bị gạch khỏi sổ.
+**Khi access token hết hạn, client có thể dùng refresh token còn hiệu lực để xin access token mới.** Người dùng thường chỉ cần đăng nhập lại khi phiên không thể được gia hạn.
 
 ```mermaid
 sequenceDiagram
@@ -598,7 +595,7 @@ sequenceDiagram
     end
 ```
 
-- Bước 1–2 là thẻ cũ bị cửa từ chối, bước 3–7 là đổi voucher ngầm. Interceptor (hoặc MSAL) làm hết, code gọi API không phải biết.
+- Bước 1–2 là thẻ cũ bị cửa từ chối, bước 3–7 là đổi phiếu ngầm. Interceptor (hoặc MSAL) làm hết, code gọi API không phải biết.
 - Thư viện như MSAL còn **đổi trước** khi thẻ hết hạn (đọc `exp` ngay trong token), nên phần lớn thời gian user không gặp cả bước 401.
 - Rotation khi tự làm auth server: bảng `RefreshTokens(TokenHash, UserId, FamilyId, UsedAt, RevokedAt)`. Token đến mà `UsedAt` đã có giá trị → revoke mọi dòng cùng `FamilyId`. Lưu **hash**, không lưu token gốc, giống mật khẩu.
 
@@ -616,7 +613,7 @@ sequenceDiagram
 
 - **Khó trộm**: đi qua <T>TLS</T>; không lưu ở chỗ script lạ đọc được (<T>XSS</T>), `localStorage` nguy hiểm hơn cookie `HttpOnly` (mục dưới).
 - **Thẻ bị trộm**: dùng được tới `exp`, không hơn, vì vậy [bước 2](#why-refresh) cho nó sống ngắn.
-- **Voucher bị trộm**: lần đổi thứ hai của cùng một voucher làm lộ kẻ trộm ([bước 4](#why-refresh)). Nâng cao: gắn token với key riêng của client (DPoP, mTLS), trộm token thôi chưa đủ.
+- **Phiếu đổi thẻ bị trộm**: lần đổi thứ hai của cùng một phiếu làm lộ kẻ trộm ([bước 4](#why-refresh)). Nâng cao: gắn token với key riêng của client (DPoP, mTLS), trộm token thôi chưa đủ.
 
 ::: details Câu hỏi thường gặp
 - What happens if a JWT is stolen?
@@ -807,7 +804,7 @@ Hàng rào này **thủng** khi: có <T>XSS</T> trên chính payouthub.com (scri
 Hình trên: bên trái, API key là chìa vạn năng đưa ở mọi cửa, mỗi API tra sổ key, secret đi qua mọi cửa và lộ thì dùng được tới khi bị phát hiện; bên phải, client credentials chỉ đưa hợp đồng ở quầy (token endpoint của Entra ID), nhận thẻ 15 phút, các API tự kiểm thẻ.
 
 - **API key = chìa vạn năng đưa ở mọi cửa.** Vì chính secret đi kèm mọi request, nên nó lộ ở log, proxy, máy dev nào cũng là lộ; vì không có hạn, nên dùng được tới khi bạn phát hiện; vì không tự chứa thông tin, nên mỗi API phải tra sổ mỗi lần. Nếu vẫn dùng (đối tác đơn giản, webhook): chỉ lưu **hash** của key, cho mỗi client **nhiều key cùng lúc** để xoay vòng không downtime, <T>rate limiting</T> theo từng key, gửi qua header chứ không qua query string.
-- **<T>Client credentials</T> (OAuth2) = máy trình hợp đồng ở quầy.** Máy đưa `client_id` + secret (hoặc tốt hơn: certificate, <T>managed identity</T>) **chỉ** cho token endpoint, nhận access token 15 phút mang `roles`; từ đó các cửa tự kiểm như [bước 1](#why-refresh). Không có refresh token, vì voucher sinh ra để khỏi bắt **người** gõ lại mật khẩu; máy thì chỉ việc trình hợp đồng lần nữa.
+- **<T>Client credentials</T> (OAuth2) = máy trình hợp đồng ở quầy.** Máy đưa `client_id` + secret (hoặc tốt hơn: certificate, <T>managed identity</T>) **chỉ** cho token endpoint, nhận access token 15 phút mang `roles`; từ đó các cửa tự kiểm như [bước 2](#why-refresh). Không có refresh token, vì phiếu sinh ra để khỏi bắt **người** gõ lại mật khẩu; máy thì chỉ việc trình hợp đồng lần nữa.
 - **Authorization code + <T>PKCE</T> = khách là người, check-in ở quầy Entra.** App redirect sang trang login của Entra, nhận về một **code** ngắn hạn, rồi đổi code lấy token. PKCE: app gửi kèm hash của một chuỗi bí mật lúc redirect, lúc đổi code phải trình chuỗi gốc, nên kẻ chặn được code cũng không đổi được.
 
 Phía gọi, xin thẻ bằng `Azure.Identity` (chạy trên Azure thì `DefaultAzureCredential` dùng managed identity, không cần secret):
@@ -937,7 +934,7 @@ JWT là bearer token: ai cầm cũng dùng được tới `exp`, chữ ký chỉ
 ### Access token và refresh token khác nhau thế nào? Hết hạn thì sao? {#access-vs-refresh}
 
 ::: tip Trả lời nhanh
-Access token gửi tới API mỗi request, thường là JWT, sống ngắn và **không thu hồi được**. Refresh token chỉ gửi tới auth server để đổi access token mới, sống lâu, server lưu trong DB nên **thu hồi được**. Access token hết hạn thì client tự đổi ngầm bằng refresh token; user chỉ đăng nhập lại khi refresh token hết hạn hoặc bị thu hồi. Mỗi lần đổi cấp refresh token mới (rotation), token cũ bị dùng lại là dấu hiệu bị trộm. Xem [khách sạn: thẻ phòng và voucher](#why-refresh).
+Access token gửi tới API mỗi request, thường là JWT, sống ngắn và **không thu hồi được**. Refresh token chỉ gửi tới auth server để đổi access token mới, sống lâu, server lưu trong DB nên **thu hồi được**. Access token hết hạn thì client tự đổi ngầm bằng refresh token; user chỉ đăng nhập lại khi refresh token hết hạn hoặc bị thu hồi. Mỗi lần đổi cấp refresh token mới (rotation), token cũ bị dùng lại là dấu hiệu bị trộm. Xem [ví dụ thẻ phòng và phiếu đổi thẻ](#why-refresh).
 :::
 
 ::: details Câu hỏi thường gặp
@@ -962,7 +959,7 @@ Mỗi lần đổi refresh token lấy access token mới, server cấp **refres
 :::
 
 ::: warning Bẫy & follow-up
-**"Hai tab cùng refresh một lúc thì sao?"** Tab thứ hai trình voucher vừa bị xé và bị coi là trộm. Thư viện (MSAL) khoá để chỉ một lần refresh chạy; server tự làm thì cho một khoảng ân hạn vài giây với token vừa dùng.
+**"Hai tab cùng refresh một lúc thì sao?"** Tab thứ hai trình phiếu vừa bị xé và bị coi là trộm. Thư viện (MSAL) khoá để chỉ một lần refresh chạy; server tự làm thì cho một khoảng ân hạn vài giây với token vừa dùng.
 
 **"Rotation có làm access token thu hồi được không?"** Không. Access token đã cấp vẫn sống tới `exp`; rotation chỉ chặn việc **đổi** thêm.
 :::
@@ -1077,7 +1074,7 @@ Không để refresh token ở `localStorage`: XSS đọc được và mang đi.
 2. Vì sao refresh token thu hồi được còn access token thì không, dù cả hai đều là "token"?
 
    ::: details Đáp án
-   Vì nơi kiểm khác nhau: access token được cửa (API) tự kiểm bằng chữ ký, không có sổ; refresh token chỉ được quầy (auth server) kiểm, và quầy tra DB mỗi lần. Xem [khách sạn: thẻ và voucher](#why-refresh).
+   Vì nơi kiểm khác nhau: access token được cửa (API) tự kiểm bằng chữ ký, không có sổ; refresh token chỉ được quầy (auth server) kiểm, và quầy tra DB mỗi lần. Xem [ví dụ thẻ phòng và phiếu đổi thẻ](#why-refresh).
    :::
 
 3. Một refresh token đã dùng xuất hiện lần nữa. Server nên làm gì, và vì sao không chỉ từ chối riêng request đó?
