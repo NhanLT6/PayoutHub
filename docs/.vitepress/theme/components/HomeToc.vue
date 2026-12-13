@@ -438,7 +438,7 @@ const groups: Group[] = [
         desc: 'Gửi tin có nút, lưu channel + ts, verify chữ ký webhook, trả 200 trong 3 giây, một người sửa tin, 429, debug bot Teams.',
         link: '/integrations/interactive-notifications',
         q: [
-          { text: 'Endpoint nhận webhook', link: '/integrations/interactive-notifications#webhook-endpoint' },
+          { text: 'Callback nút Duyệt', link: '/integrations/interactive-notifications#webhook-endpoint' },
           { text: 'Xử lý 429', link: '/integrations/interactive-notifications#handle-429' },
         ],
       },

@@ -306,7 +306,7 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 
 ### [Notification tương tác: Slack, Teams](/integrations/interactive-notifications#interview)
 
-- [Endpoint nhận webhook từ bên thứ ba cần làm gì?](/integrations/interactive-notifications#webhook-endpoint)
+- [Xử lý callback từ nút Duyệt trong Slack hoặc Teams thế nào?](/integrations/interactive-notifications#webhook-endpoint)
 - [Bạn gặp 429 khi gọi API bên ngoài. Xử lý thế nào?](/integrations/interactive-notifications#handle-429)
 
 ### [Đồng bộ sang CRM](/integrations/crm-sync#interview)

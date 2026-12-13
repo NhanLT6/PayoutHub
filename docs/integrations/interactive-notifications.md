@@ -161,7 +161,11 @@ Teams cũng vậy: lưu `ConversationReference` khi user cài bot hoặc nhắn 
 
 ## 4. Nhận callback khi user bấm nút {#callback}
 
-**Khi user bấm nút, Slack (hoặc Teams qua Azure Bot Service) gọi một <T>webhook</T> vào app của bạn.** Endpoint này công khai trên internet, nên phải tự trả lời ba câu hỏi theo thứ tự: request có thật từ Slack không, trả lời kịp không, người bấm có quyền không.
+**Khi user bấm Duyệt, nền tảng chuyển thao tác đó về PayoutHub để ứng dụng biết ai bấm và họ muốn làm gì.** Với Slack ở chế độ HTTP, payload tương tác đến Request URL của app. Với Teams theo mô hình bot trong trang này, thao tác trên card đi qua Azure Bot Service về endpoint của bot. Với cả hai, PayoutHub cần xác thực request và kiểm tra người bấm có quyền duyệt payout.
+
+Tên **Slack Incoming Webhook** được đặt theo góc nhìn của Slack: PayoutHub gọi URL của Slack để đăng tin. Ở chiều ngược lại, **callback tương tác** chuyển thao tác từ Slack về PayoutHub. [Tài liệu Slack về gửi tin](https://api.slack.com/messaging/webhooks) · [Tài liệu Slack về tương tác](https://docs.slack.dev/interactivity/handling-user-interaction/)
+
+Xem phần [Webhook: nhận sự kiện qua HTTP](/aspnet-core/rest-api#webhook) để đọc về cơ chế chung.
 
 ```mermaid
 sequenceDiagram
@@ -395,15 +399,15 @@ Checklist khi làm tính năng mới:
 
 ## Câu hỏi phỏng vấn về notification tương tác {#interview}
 
-### Endpoint nhận webhook từ bên thứ ba cần làm gì? <Badge type="warning" text="hay bị hỏi" /> {#webhook-endpoint}
+### Xử lý callback từ nút Duyệt trong Slack hoặc Teams thế nào? <Badge type="warning" text="hay bị hỏi" /> {#webhook-endpoint}
 
 ::: tip Trả lời nhanh
-Ba việc theo thứ tự: **xác minh** request (chữ ký HMAC trên raw body + timestamp chống replay), **trả lời nhanh** (đẩy việc vào queue, trả 200 trong vài giây), rồi **xử lý idempotent** vì bên kia có thể gửi lại. Xem [Nhận callback](#callback) và [Idempotent consumer](/architecture/messaging#idempotent-consumer).
+Với Slack, xác minh chữ ký và timestamp, nhận việc bền vững rồi xác nhận trong giới hạn của Slack. Với Teams, bot adapter xác thực request và chuyển thao tác từ card vào handler. Trong cả hai trường hợp, kiểm quyền của người bấm trước khi duyệt, xử lý idempotent, rồi cập nhật tin nhắn hoặc card. [Nhận callback](#callback) · [Webhook nhập môn](/aspnet-core/rest-api#webhook) · [Idempotent consumer](/architecture/messaging#idempotent-consumer)
 :::
 
 ::: details Câu trả lời mẫu (English)
-- Verify first: HMAC over the raw body with the shared secret, constant-time compare, reject old timestamps to stop replays.
-- Ack fast: the sender times out in seconds, so enqueue and return 200; a worker does the real work.
+- For Slack, verify its signature and timestamp. For the Teams bot, authenticate requests through the bot adapter.
+- Acknowledge according to the platform contract. For Slack, queue the work durably and return 200 promptly.
 - Assume duplicates: senders retry, so the handler must be idempotent (dedupe by event id).
 - Authorize the actor from the payload; the button being visible is not a permission check.
 :::
@@ -415,8 +419,9 @@ Ba việc theo thứ tự: **xác minh** request (chữ ký HMAC trên raw body 
 :::
 
 ::: details Câu hỏi thường gặp
+- How do you handle a button click callback from Slack or Teams?
+- Xử lý callback khi user bấm nút Duyệt thế nào?
 - What should a webhook endpoint from a third party do?
-- Endpoint nhận webhook từ bên thứ ba cần làm gì?
 - How do you secure an incoming webhook?
 - Thiết kế endpoint nhận webhook an toàn thế nào?
 :::

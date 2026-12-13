@@ -687,7 +687,49 @@ Cùng ý tưởng quay lại khi đọc message từ queue như Azure Service Bu
 - What is an idempotent consumer?
 :::
 
-## 4. Trade-off khi chọn status code và cơ chế idempotency {#trade-offs}
+## 4. Webhook: nhận sự kiện qua HTTP {#webhook}
+
+**Webhook là một HTTP request do hệ thống phát sự kiện gửi đến URL của bên nhận khi có việc xảy ra.** Ví dụ, PayoutHub gọi API FakeBank để yêu cầu chuyển tiền. Khi có kết quả, FakeBank chủ động gọi endpoint của PayoutHub. Nếu dùng polling, PayoutHub sẽ định kỳ hỏi trạng thái qua API ngân hàng.
+
+```mermaid
+sequenceDiagram
+    participant App as PayoutHub
+    participant Bank as FakeBank
+    App->>Bank: POST yêu cầu chuyển tiền
+    Bank-->>App: Đã nhận yêu cầu
+    Note over Bank: Xử lý chuyển tiền
+    Bank->>App: POST /webhooks/bank với kết quả
+    App->>App: Xác minh và lưu sự kiện hoặc đưa vào queue bền
+    App-->>Bank: 2xx xác nhận đã nhận
+```
+
+Webhook hữu ích khi cần phản ứng nhanh với sự kiện bên ngoài. API tra cứu trạng thái vẫn hữu ích để đối soát khi thông báo đến muộn hoặc bị thiếu. Trong ví dụ Durable Functions, [endpoint webhook chuyển kết quả thành external event cho instance đã tồn tại](/azure/durable-functions#evolution). Trong [Slack và Teams](/integrations/interactive-notifications#callback), callback mang thao tác của người dùng trên tin nhắn hoặc thẻ.
+
+::: details Câu hỏi thường gặp
+- What is a webhook?
+- Webhook là gì, khác polling thế nào?
+- When should you use a webhook instead of polling?
+- Khi nào dùng webhook, khi nào vẫn cần API tra cứu trạng thái?
+:::
+
+### Bên nhận webhook cần làm gì {#webhook-receiver}
+
+**Bên nhận phải xác minh nguồn gửi, chỉ xác nhận sau khi đã lưu bền, và chịu được bản gửi lại hoặc sự kiện đến lệch thứ tự.**
+
+1. **Đăng ký URL và loại sự kiện** mà bạn muốn nhận. Nhà cung cấp quy định định dạng payload, cơ chế xác thực và chính sách gửi lại.
+2. **Xác minh nguồn gửi rồi kiểm tra payload.** Nếu nhà cung cấp ký raw body, dùng nguyên byte request để xác minh theo hướng dẫn của họ. Kiểm tra loại sự kiện và ID giao dịch để tìm đúng bản ghi.
+3. **Chỉ xác nhận sau khi đã nhận bền vững.** Có thể ghi vào DB hoặc đưa vào queue bền rồi trả mã thành công theo hợp đồng. Phản hồi này xác nhận việc nhận webhook. Worker có thể xử lý nghiệp vụ sau.
+4. **Chuẩn bị cho bản gửi lại và sự kiện đến lệch thứ tự.** Ví dụ, nếu bên gửi không nhận được phản hồi, họ có thể gửi lại cùng sự kiện. Dùng **event ID** để khử trùng và **payout ID** để tìm giao dịch. Hai ID trả lời hai câu hỏi khác nhau: đã xử lý thông báo này chưa, và nó thuộc giao dịch nào? [Ví dụ về chữ ký, retry và thứ tự sự kiện trong tài liệu Stripe](https://docs.stripe.com/webhooks)
+
+::: details Câu hỏi thường gặp
+- How do you build a reliable webhook receiver?
+- Endpoint nhận webhook cần làm những gì?
+- When should a webhook endpoint return 200?
+- Webhook bị gửi lại hai lần thì xử lý thế nào?
+- Event ID và payout ID khác vai trò thế nào?
+:::
+
+## 5. Trade-off khi chọn status code và cơ chế idempotency {#trade-offs}
 
 **Mỗi lựa chọn ở đây suy ra từ cơ chế: 4xx không retry, 202 chỉ cho việc dài hơn timeout, Idempotency-Key chỉ cho thao tác mà trùng là thiệt hại thật, và bản ghi `InProgress` cần một hạn.**
 
@@ -706,7 +748,7 @@ Cùng ý tưởng quay lại khi đọc message từ queue như Azure Service Bu
 - Khi nào chọn PUT với GUID thay vì Idempotency-Key?
 :::
 
-## 5. Quy ước REST khác: URL, PUT/PATCH, phân trang, versioning, rate limit {#conventions}
+## 6. Quy ước REST khác: URL, PUT/PATCH, phân trang, versioning, rate limit {#conventions}
 
 **Ngoài status code và idempotency, API cần thống nhất vài quy ước: URL danh từ số nhiều, PUT thay cả resource còn PATCH sửa một phần, cách phân trang, cách versioning và 429 cho rate limit.**
 
