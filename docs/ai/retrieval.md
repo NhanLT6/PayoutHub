@@ -394,9 +394,9 @@ flowchart LR
 
 ## 13. Những điều chưa đo {#not-measured}
 
-**Mọi con số trên trang đo bước retrieval, chưa đo câu trả lời cuối mà người dùng thấy.**
+**Phần lớn con số trên trang đo bước retrieval; câu trả lời cuối mới được đo một lần, trên 146 câu, nên hướng cải thiện rõ hơn mức tăng.**
 
-- **Câu trả lời của LLM**: `TopK` = 5 có thể thêm nhiễu, hint có thể đổi đoạn được chọn. Sẽ chạy eval có LLM sau, khi đã có ứng viên tốt từ bộ đo local.
+- **Câu trả lời của LLM, mới đo một lượt mỗi bên**: cùng 146 câu (96 có nguồn, 50 ngoài phạm vi), model trả lời gpt-oss-20b, judge gpt-oss-120b. Judge trung bình trên 96 câu có nguồn từ 4,33 lên 4,52 trên 5; số câu có điểm từ 4 trở lên từ 76 lên 83, số câu điểm từ 2 trở xuống từ 11 xuống 6; ghép từng câu thì 21 tốt hơn, 12 xấu hơn, 63 giữ nguyên. Màn hình báo đúng "không có trong notes" cho 44/50 câu ngoài phạm vi thay vì 33. Còn một điều đáng theo dõi: số câu bị judge coi là bịa không giảm (6 so với 7), và độ trễ token đầu tăng khoảng 55 ms (836 lên 891 ms), có thể do 5 đoạn thay vì 3 hoặc do nhiễu một lượt chạy. Một lượt mỗi bên với LLM không xác định nên chưa phải bằng chứng chắc về mức tăng.
 - **Docs khác ngoài PayoutHub**: hint chỉ thử trên kho này; người viết bộ câu hỏi đã thấy tiêu đề nên kết quả có thể lạc quan.
 - **Độ trễ truy vấn khi có hint**: ước tính vài ms, chưa đo. Chi phí sinh hint trên OpenRouter cũng chưa ghi lại.
 
