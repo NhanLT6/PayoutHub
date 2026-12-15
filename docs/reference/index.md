@@ -329,6 +329,12 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [Làm sao đánh giá một feature tool calling ở quy mô lớn?](/ai/llm-tools#eval-at-scale)
 - [Làm sao để agent an toàn khi chạm tới tiền?](/ai/llm-tools#agent-money-safety)
 
+### [RAG và reranking](/ai/retrieval#interview)
+
+- [Vì sao không chạy cross-encoder trên cả kho?](/ai/retrieval#cost)
+- [Reranker có sửa được mọi lỗi tìm kiếm?](/ai/retrieval#limits)
+- [Vì sao phải có nhánh ngoài notes?](/ai/retrieval#abstain)
+
 ### [Eval: đo trước khi tin](/ai/evals#interview)
 
 - [Bắt đầu bộ eval từ đâu?](/ai/evals#start-eval)

@@ -2,6 +2,13 @@
 import type { TermDef } from './types'
 
 const terms: Record<string, TermDef> = {
+  rrf: {
+    title: 'RRF',
+    full: 'Reciprocal Rank Fusion',
+    group: 'Quy trình & khác',
+    def: 'Gộp nhiều danh sách theo thứ hạng để không cần cộng điểm khác thang đo.',
+    link: '/ai/retrieval#retrieval',
+  },
   'llm-as-judge': {
     title: 'LLM-as-judge',
     group: 'Quy trình & khác',

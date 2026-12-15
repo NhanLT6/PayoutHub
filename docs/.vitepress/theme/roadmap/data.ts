@@ -745,7 +745,7 @@ export const stages: Stage[] = [
         status: 'todo',
         kids: [
           { text: 'Context rot, attention budget', icon: 'lu:battery-low', status: 'todo' },
-          { text: 'Lấy dữ liệu đúng lúc (RAG, search)', icon: 'lu:file-search', status: 'todo' },
+          { text: 'Lấy dữ liệu đúng lúc (RAG, search)', icon: 'lu:file-search', status: 'todo', link: '/ai/retrieval' },
           { text: 'Embedding, vector store', icon: 'lu:orbit', status: 'todo' },
           { text: 'Compaction, ghi chú, sub-agent', icon: 'lu:minimize-2', status: 'todo' },
         ],

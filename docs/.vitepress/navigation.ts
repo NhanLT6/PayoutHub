@@ -111,6 +111,7 @@ export const sidebar: DefaultTheme.Sidebar = [
     items: [
       { text: 'Workflow hay agent', link: '/ai/agents' },
       { text: 'Thiết kế tool cho LLM', link: '/ai/llm-tools' },
+      { text: 'RAG và reranking', link: '/ai/retrieval' },
       { text: 'Eval: đo trước khi tin', link: '/ai/evals' },
     ],
   },

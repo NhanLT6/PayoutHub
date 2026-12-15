@@ -473,6 +473,15 @@ const groups: Group[] = [
         ],
       },
       {
+        text: 'RAG và reranking',
+        desc: 'Từ câu hỏi đến đoạn tài liệu đủ căn cứ để nhắc ý.',
+        link: '/ai/retrieval',
+        q: [
+          { text: 'Vì sao phải lọc trước?', link: '/ai/retrieval#cost' },
+          { text: 'Khi nào báo ngoài notes?', link: '/ai/retrieval#abstain' },
+        ],
+      },
+      {
         text: 'Eval: đo trước khi tin',
         desc: 'Biến lỗi thật thành task, chấm kết quả, đọc transcript và đo độ ổn định.',
         link: '/ai/evals',
