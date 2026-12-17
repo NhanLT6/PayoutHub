@@ -5,6 +5,55 @@ const design = 'Thiết kế & nguyên tắc' as const
 const web = 'Web & API' as const
 
 const terms: Record<string, TermDef> = {
+  'ci/cd': {
+    title: 'CI/CD',
+    full: 'Continuous Integration, Continuous Delivery hoặc Continuous Deployment',
+    group: design,
+    def: 'Tự động tích hợp và kiểm thay đổi, rồi đưa bản build qua các môi trường theo quy trình phát hành.',
+    link: '/system-design/safe-deployment#gates',
+  },
+  iac: {
+    title: 'IaC',
+    full: 'Infrastructure as Code',
+    group: design,
+    def: 'Khai báo hạ tầng trong code để review và tái lập qua nhiều môi trường.',
+    link: '/system-design/safe-deployment#gates',
+  },
+  cap: {
+    title: 'CAP',
+    full: 'Consistency, Availability, Partition tolerance',
+    group: design,
+    def: 'Khi các node mất liên lạc, hệ phân tán không thể vừa bảo đảm đọc linearizable vừa phục vụ thành công mọi yêu cầu tới node còn hoạt động.',
+    link: '/architecture/distributed-consistency#cap',
+  },
+  pacelc: {
+    title: 'PACELC',
+    full: 'Partition: Availability or Consistency. Else: Latency or Consistency',
+    group: design,
+    def: 'Bổ sung cho [[cap]] lựa chọn giữa độ trễ và cam kết nhất quán khi mạng hoạt động bình thường.',
+    link: '/architecture/distributed-consistency#pacelc',
+  },
+  '2pc': {
+    title: '2PC',
+    full: 'Two-phase commit',
+    group: design,
+    def: 'Các bên chuẩn bị transaction, rồi coordinator công bố quyết định commit hoặc abort chung.',
+    link: '/architecture/distributed-consistency#trade-offs',
+  },
+  sli: {
+    title: 'SLI',
+    full: 'Service Level Indicator',
+    group: design,
+    def: 'Chỉ số đo chất lượng một luồng phục vụ, ví dụ tỷ lệ request trả thành công trong thời hạn.',
+    link: '/architecture/observability#slo',
+  },
+  slo: {
+    title: 'SLO',
+    full: 'Service Level Objective',
+    group: design,
+    def: 'Mục tiêu của một [[sli]] trong cửa sổ đo đã chọn. Phần được phép chưa đạt là error budget.',
+    link: '/architecture/observability#slo',
+  },
   // --- Kiến trúc ứng dụng ---
   layer: {
     title: 'Layer',

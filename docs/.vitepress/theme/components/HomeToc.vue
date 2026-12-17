@@ -315,6 +315,33 @@ const groups: Group[] = [
     hint: 'Microservices, messaging, DDD ở mức khái niệm',
     pages: [
       {
+        text: 'Scale ngang: load balancer, stateless và leader election',
+        desc: 'Thêm instance để chia request, nhưng giữ session nhất quán và job chỉ được tạo một lần.',
+        link: '/architecture/scale-out',
+        q: [
+          { text: 'Scale ngang làm mất session?', link: '/architecture/scale-out#session-q' },
+          { text: 'Hai instance có chạy trùng job?', link: '/architecture/scale-out#job-q' },
+        ],
+      },
+      {
+        text: 'Nhất quán phân tán: strong, eventual và CAP',
+        desc: 'Đọc replica có thể trễ, chọn hành vi khi đứt mạng và bảo vệ đường ghi.',
+        link: '/architecture/distributed-consistency',
+        q: [
+          { text: 'CAP có phải chọn hai?', link: '/architecture/distributed-consistency#cap-q' },
+          { text: 'Replica đọc cũ thì xử lý sao?', link: '/architecture/distributed-consistency#replica-q' },
+        ],
+      },
+      {
+        text: 'Observability: từ cảnh báo tới request gây lỗi',
+        desc: 'Đọc log, metric và trace, rồi dùng SLO và error budget để cảnh báo theo tác động.',
+        link: '/architecture/observability',
+        q: [
+          { text: 'Metric, log, trace dùng lúc nào?', link: '/architecture/observability#signals-q' },
+          { text: 'Error budget tính ra sao?', link: '/architecture/observability#budget-q' },
+        ],
+      },
+      {
         text: 'Kiến trúc ứng dụng',
         desc: 'Layer khác tier; N-layer, Clean, Vertical slice, modular monolith, microservices: mỗi kiểu chữa đau gì, tốn gì; migrate một trang legacy thành module.',
         link: '/architecture/app-architecture',
@@ -322,6 +349,15 @@ const groups: Group[] = [
           { text: 'Clean vs N-layer', link: '/architecture/app-architecture#clean-vs-n-layer' },
           { text: 'Modular monolith', link: '/architecture/app-architecture#modular-monolith-q' },
           { text: 'Migrate trang legacy', link: '/architecture/app-architecture#migrate-legacy-page' },
+        ],
+      },
+      {
+        text: 'Nhập môn microservices',
+        desc: 'Từ một transaction duyệt payout đến hai service có thể deploy riêng.',
+        link: '/architecture/microservices-basics',
+        q: [
+          { text: 'Microservices là gì?', link: '/architecture/microservices-basics#definition-q' },
+          { text: 'Khi nào cần saga?', link: '/architecture/microservices-basics#saga-q' },
         ],
       },
       {
@@ -387,6 +423,33 @@ const groups: Group[] = [
     title: 'System design',
     hint: 'Từ đề bài tới thiết kế, rồi đào vào từng điểm nghẽn',
     pages: [
+      {
+        text: 'Deploy an toàn: rolling rollout và đổi schema',
+        desc: 'Phát hành theo đợt, giữ app cũ và mới cùng chạy, rồi thu dọn schema sau cửa sổ rollback.',
+        link: '/system-design/safe-deployment',
+        q: [
+          { text: 'Đổi schema khi hai bản cùng chạy?', link: '/system-design/safe-deployment#schema-q' },
+          { text: 'Chọn rolling hay blue-green?', link: '/system-design/safe-deployment#rolling-q' },
+        ],
+      },
+      {
+        text: 'Việc dài qua HTTP: 202, hàng đợi và worker',
+        desc: 'Tách nhận việc khỏi xử lý, trả link theo dõi và giới hạn tải để backlog rút được.',
+        link: '/system-design/async-jobs',
+        q: [
+          { text: 'HTTP 202 bảo đảm gì?', link: '/system-design/async-jobs#accepted-q' },
+          { text: 'Queue đầy thì xử lý thế nào?', link: '/system-design/async-jobs#queue-full-q' },
+        ],
+      },
+      {
+        text: 'Báo cáo nặng: CQRS, materialized view và event sourcing',
+        desc: 'Giảm truy vấn báo cáo bằng dữ liệu tính sẵn, rồi cân nhắc lưu event làm nguồn gốc.',
+        link: '/system-design/read-models',
+        q: [
+          { text: 'CQRS cần hai database?', link: '/system-design/read-models#two-stores-q' },
+          { text: 'Event sourcing khác audit log?', link: '/system-design/read-models#event-source-q' },
+        ],
+      },
       {
         text: 'Khung làm một bài',
         desc: 'Hỏi yêu cầu, ước lượng tải, API và data model, sơ đồ, đào sâu, trade-off theo năm trụ, ADR.',
@@ -454,6 +517,33 @@ const groups: Group[] = [
     title: 'AI trong app',
     hint: 'Workflow, công cụ và eval cho agent',
     pages: [
+      {
+        text: 'Context engineering: model thấy gì khi trả lời?',
+        desc: 'Chọn ngữ cảnh đúng lúc, nén lịch sử và giữ trạng thái qua nhiều lượt.',
+        link: '/ai/context',
+        q: [
+          { text: 'Vì sao context dài vẫn bỏ sót?', link: '/ai/context#long-context-q' },
+          { text: 'Nén lịch sử giữ gì?', link: '/ai/context#compaction-q' },
+        ],
+      },
+      {
+        text: 'Chọn model AI theo chi phí mỗi tác vụ đạt',
+        desc: 'Đo chất lượng, độ trễ và chi phí theo tác vụ, rồi chỉnh effort, caching và routing.',
+        link: '/ai/model-selection',
+        q: [
+          { text: 'Model rẻ có tiết kiệm hơn?', link: '/ai/model-selection#cheaper-q' },
+          { text: 'Khi nào dùng prompt caching?', link: '/ai/model-selection#cache-q' },
+        ],
+      },
+      {
+        text: 'Gọi LLM trong .NET với Microsoft.Extensions.AI',
+        desc: 'Dùng IChatClient, xác thực output, lọc PII và đo đường gọi provider.',
+        link: '/ai/dotnet-ai',
+        q: [
+          { text: 'Đổi provider có tự động tương đương?', link: '/ai/dotnet-ai#provider-q' },
+          { text: 'Trace LLM cần ghi gì?', link: '/ai/dotnet-ai#trace-q' },
+        ],
+      },
       {
         text: 'Workflow hay agent',
         desc: 'Trợ lý tra cứu affiliate và merchant, từ một lượt gọi đến workflow rồi agent.',

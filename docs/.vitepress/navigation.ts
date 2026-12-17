@@ -73,9 +73,13 @@ export const sidebar: DefaultTheme.Sidebar = [
     collapsed: false,
     items: [
       { text: 'Kiến trúc ứng dụng: layer → service', link: '/architecture/app-architecture' },
+      { text: 'Nhập môn microservices qua duyệt payout', link: '/architecture/microservices-basics' },
       { text: 'Microservices', link: '/architecture/microservices' },
       { text: 'Resilience khi gọi ra ngoài', link: '/architecture/resilience' },
+      { text: 'Nhất quán phân tán: strong, eventual và CAP', link: '/architecture/distributed-consistency' },
+      { text: 'Observability: từ cảnh báo tới request gây lỗi', link: '/architecture/observability' },
       { text: 'Messaging: queue, outbox, saga', link: '/architecture/messaging' },
+      { text: 'Scale ngang: load balancer, stateless và leader election', link: '/architecture/scale-out' },
       { text: 'DDD', link: '/architecture/ddd' },
       { text: 'Công cụ: broker, thư viện', link: '/architecture/tooling' },
       { text: 'Hệ thống legacy nhiều host', link: '/architecture/legacy-system' },
@@ -87,6 +91,9 @@ export const sidebar: DefaultTheme.Sidebar = [
     items: [
       { text: 'Khung làm một bài', link: '/system-design/framework' },
       { text: 'Flash sale: kho còn 1', link: '/system-design/flash-sale' },
+      { text: 'Deploy an toàn: rolling rollout và đổi schema', link: '/system-design/safe-deployment' },
+      { text: 'Việc dài qua HTTP: 202, hàng đợi và worker', link: '/system-design/async-jobs' },
+      { text: 'Báo cáo nặng: CQRS, materialized view và event sourcing', link: '/system-design/read-models' },
     ],
   },
   {
@@ -112,6 +119,9 @@ export const sidebar: DefaultTheme.Sidebar = [
       { text: 'Workflow hay agent', link: '/ai/agents' },
       { text: 'Thiết kế tool cho LLM', link: '/ai/llm-tools' },
       { text: 'RAG và reranking', link: '/ai/retrieval' },
+      { text: 'Context engineering: model thấy gì khi trả lời?', link: '/ai/context' },
+      { text: 'Chọn model AI theo chi phí mỗi tác vụ đạt', link: '/ai/model-selection' },
+      { text: 'Gọi LLM trong .NET với Microsoft.Extensions.AI', link: '/ai/dotnet-ai' },
       { text: 'Eval: đo trước khi tin', link: '/ai/evals' },
     ],
   },

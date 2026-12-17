@@ -77,7 +77,7 @@ Nếu tách riêng câu “bấm Gửi lại”, chatbot mất điều kiện qu
 
 BM25 chấm điểm dựa trên từ khớp, độ hiếm của từ và độ dài đoạn. “Bấm gửi lại” có thể đưa bài email lên đầu. Trong khi đó, người dùng nói “màn hình cứ quay” dù quy trình viết “chưa nhận được phản hồi”.
 
-Bi-encoder mã hóa riêng câu hỏi và đoạn văn thành vector, gọi là *embedding*. Ta tính sẵn vector tài liệu. Lúc hỏi, chatbot mã hóa câu hỏi rồi so độ gần với các vector đã lưu, chẳng hạn bằng cosine.
+Bi-encoder mã hóa riêng câu hỏi và đoạn văn thành vector, gọi là *embedding*. Ta tính sẵn vector tài liệu. *Vector store* lưu các vector cùng mã đoạn và metadata để tìm những đoạn gần truy vấn. Lúc hỏi, chatbot mã hóa câu hỏi rồi so độ gần với các vector đã lưu, chẳng hạn bằng cosine.
 
 Một cách gộp hai danh sách là **RRF** (Reciprocal Rank Fusion). Với hằng số giả định 60, mỗi lần xuất hiện ở hạng `r` đóng góp `1 / (60 + r)`. Ví dụ tính trên hai danh sách đã cắt ngắn.
 

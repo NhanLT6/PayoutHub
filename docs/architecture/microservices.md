@@ -4,6 +4,8 @@ title: "Microservices: khi nào tách, tách thế nào"
 
 # Microservices: khi nào tách, tách thế nào
 
+Nhân mới bắt đầu có thể đọc [từ một transaction đến hai service](/architecture/microservices-basics) trước, rồi dùng [bộ câu hỏi về shop online](/architecture/microservices#interview) để luyện các câu hỏi tiếp theo.
+
 **Microservices** là chia một hệ thống thành nhiều service nhỏ, mỗi service một năng lực nghiệp vụ, deploy riêng, giữ DB riêng và nói chuyện với nhau qua mạng. Nó giải quyết việc nhiều team phải chờ nhau trong một monolith lớn, đổi lại là cái giá của mạng và dữ liệu phân tán. Trang này đi theo một shop online (Order, Payment, Inventory, Shipping, Notification): khi nào nên tách, chia ranh giới ở đâu, vì sao mỗi service một DB, khi nào gọi sync và khi nào gửi message, và cách tách dần một monolith. Đọc kèm: [Messaging](/architecture/messaging), [DDD](/architecture/ddd).
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="msInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker><marker id="msAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker><marker id="msOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headOk" d="M0 0L10 5L0 10z"/></marker><marker id="msBad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headBad" d="M0 0L10 5L0 10z"/></marker></defs></svg>
@@ -599,6 +601,80 @@ Cơ chế chạy song song, proxy bằng YARP và cutover DB đã có chi tiết
 
 ## Câu hỏi phỏng vấn {#interview}
 
+**Khi giải thích một luồng qua nhiều service, hãy chỉ rõ bên nào sở hữu dữ liệu và bên nào phải chờ.**
+
+### API gateway, load balancer và service discovery khác nhau thế nào? {#gateway-q}
+
+**Gateway định tuyến theo API, service discovery tìm địa chỉ service theo tên, còn load balancer phân phối tải giữa các instance đủ điều kiện.**
+
+::: tip Trả lời nhanh
+Gateway đưa `/orders` đến Order. Order tìm Inventory theo tên. Khi có nhiều instance Inventory, load balancer chọn nơi nhận kết nối theo cấu hình. [Xem ví dụ](/architecture/microservices#api-gateway).
+:::
+
+::: details Câu trả lời mẫu (English)
+- Route requests by API
+- Resolve a logical service name
+- Balance traffic across healthy instances
+:::
+
+::: warning Bẫy & follow-up
+Một sản phẩm có thể làm nhiều vai trò. Gateway có thể kiểm token, còn Order vẫn kiểm người gọi có quyền xem đơn cụ thể hay không.
+:::
+
+::: details Câu hỏi thường gặp
+- What is the difference between API gateway and load balancer?
+- Service discovery giải quyết việc gì?
+- Ai chọn instance sau khi phân giải tên?
+:::
+
+### Gọi HTTP bằng async/await có phải giao tiếp bất đồng bộ giữa service? {#async-await-q}
+
+**Nếu Order phải đợi kết quả Inventory mới đi tiếp, hai service vẫn phụ thuộc nhau về thời gian dù code dùng await.**
+
+::: tip Trả lời nhanh
+Khi I/O chưa xong, `await` cho phép thread làm việc khác. Luồng đặt hàng vẫn cần câu trả lời. Với thông báo qua broker, Order có thể hoàn tất sau khi đã lưu ý định gửi bền vững. [Xem ví dụ](/architecture/microservices#sync-question).
+:::
+
+::: details Câu trả lời mẫu (English)
+- Async I/O can release the thread
+- The workflow may still wait for a reply
+- Messaging can decouple completion times
+:::
+
+::: warning Bẫy & follow-up
+Dùng queue rồi chờ một reply bắt buộc ngay trong request vẫn giữ phụ thuộc về thời gian.
+:::
+
+::: details Câu hỏi thường gặp
+- Is async HTTP the same as asynchronous messaging?
+- Dùng await sao vẫn timeout khi service kia sập?
+- Dùng queue có chắc hai bên hết phải đợi nhau?
+:::
+
+### REST, gRPC hay message broker cho giao tiếp giữa các service? {#protocol-q}
+
+**Chọn theo nhu cầu chờ kết quả trước, rồi xét hợp đồng dữ liệu, client và hạ tầng hỗ trợ.**
+
+::: tip Trả lời nhanh
+Shop dùng REST với JSON cho client web. Giữa hai backend kiểm soát được cả hai đầu, có thể dùng gRPC với contract Protobuf để kiểm kho. Gửi sự kiện đã đặt hàng qua broker cho các bên xử lý sau. [Xem ví dụ](/architecture/microservices#rest-vs-grpc).
+:::
+
+::: details Câu trả lời mẫu (English)
+- REST for broad client interoperability
+- gRPC for typed RPC contracts
+- Broker for deferred event processing
+:::
+
+::: warning Bẫy & follow-up
+gRPC có streaming và cũng có lời gọi một request nhận một response. Muốn kết luận nhanh hơn trong luồng này cần đo tải thật.
+:::
+
+::: details Câu hỏi thường gặp
+- How do microservices communicate?
+- When would you use gRPC over REST?
+- Đã dùng gRPC có cần message broker nữa không?
+:::
+
 ### Khi nào nên và không nên dùng microservices? <Badge type="warning" text="gần như chắc chắn bị hỏi" /> {#when-microservices}
 
 ::: tip Trả lời nhanh
@@ -792,3 +868,15 @@ Cho cả app thì không: ranh giới vẽ lần đầu trên mạng, code còn 
    ::: details Đáp án
    Lợi ích chính (team độc lập) không có, domain đổi liên tục thì ranh giới service dễ sai và sửa rất đắt. Scale thì monolith chạy nhiều instance được. Đề xuất modular monolith, tách khi có lý do cụ thể. Xem [Khi nào không nên tách](#when-not).
    :::
+
+## Nguồn {#sources}
+
+**Các tài liệu dưới đây giải thích ranh giới service và cách các service tìm, gọi và trao đổi dữ liệu với nhau.**
+
+- [Azure Architecture Center · Microservices architecture style](https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/microservices)
+- [Azure · Identify microservice boundaries](https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries)
+- [Azure · Data considerations](https://learn.microsoft.com/en-us/azure/architecture/microservices/design/data-considerations)
+- [Azure · API design](https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design)
+- [Azure · Interservice communication](https://learn.microsoft.com/en-us/azure/architecture/microservices/design/interservice-communication)
+- [Azure · API gateways](https://learn.microsoft.com/en-us/azure/architecture/microservices/design/gateway)
+- [Kubernetes · Service](https://kubernetes.io/docs/concepts/services-networking/service/)

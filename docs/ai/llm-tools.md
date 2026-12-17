@@ -469,6 +469,43 @@ Xem [Eval: đo trước khi tin](/ai/evals) để biến lỗi thành task, đo 
 - QA đóng vai trò gì trong eval chatbot?
 :::
 
+### Trả kết quả tool gọn mà vẫn đủ bằng chứng {#compact-tool-results}
+
+**Mỗi kết quả tool đi vào context, nên chỉ trả các trường model cần để quyết định hoặc dẫn nguồn.**
+
+Với câu hỏi về payout 42, trả `payoutId`, `status`, `checkedAt` và `referenceId` sau khi kiểm quyền. Nếu kết quả là danh sách, giới hạn số mục và trả cách lấy trang tiếp. Đưa tổng tiền đã tính sẵn thay vì bắt model cộng từng dòng. Khi rút gọn, giữ điều kiện và lý do cần tra thêm. [Anthropic · Writing effective tools for AI agents](https://www.anthropic.com/research/writing-tools-for-agents).
+
+::: details Câu hỏi thường gặp
+- How do you reduce token usage in tool results?
+- Tool tra payout cần trả những trường nào?
+- Cắt danh sách tool result thì model biết còn dữ liệu bằng cách nào?
+:::
+
+### MCP cho nhiều ứng dụng dùng chung công cụ {#mcp}
+
+**MCP chuẩn hóa cách ứng dụng khám phá và gọi tool, còn quyền truy cập dữ liệu do ứng dụng và server kiểm tra.**
+
+MCP (Model Context Protocol) cho phép một *host*, tức ứng dụng AI, kết nối tới server công cụ qua MCP client. Khi có hai trợ lý cùng tra payout, mỗi host có thể gọi `tools/list` để lấy tên và schema rồi dùng `tools/call` với tham số. Server vẫn kiểm danh tính, quyền và phạm vi payout. MCP còn có *resources* để cấp dữ liệu theo URI và *prompts* để server cung cấp mẫu tương tác.
+
+```mermaid
+sequenceDiagram
+    participant C as MCP client trong host
+    participant S as Payout MCP server
+    C->>S: tools/list
+    S-->>C: get_payout_status + schema
+    C->>S: tools/call cho payout 42
+    S->>S: Kiểm danh tính và phạm vi
+    S-->>C: Trạng thái hoặc lỗi quyền
+```
+
+Tool nội bộ của một app vẫn có thể gọi service qua interface C# (nhận định). MCP đáng cân nhắc khi nhiều client cần dùng lại cùng giao diện. [MCP · Architecture overview](https://modelcontextprotocol.io/docs/learn/architecture) · [MCP · Tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools).
+
+::: details Câu hỏi thường gặp
+- What does MCP standardize for AI tools?
+- Function calling và MCP nằm ở hai bước nào?
+- Ai kiểm quyền khi model gọi tool qua MCP?
+:::
+
 ## 13. Trade-off khi thiết kế tool calling {#trade-offs}
 
 **Fail closed hay lỗi là dữ liệu, có dùng `Microsoft.Extensions.AI` hay không, là lựa chọn theo hoàn cảnh; chatbot đang chạy nên cải thiện theo thứ tự từ rẻ đến đắt.**

@@ -8,6 +8,13 @@ const sec = 'Bảo mật' as const
 const rt = 'Runtime & build' as const
 
 const terms: Record<string, TermDef> = {
+  mcp: {
+    title: 'MCP',
+    full: 'Model Context Protocol',
+    group: web,
+    def: 'Giao thức chuẩn để ứng dụng AI khám phá và gọi tool, đọc resource và lấy prompt mẫu từ server.',
+    link: '/ai/llm-tools#mcp',
+  },
   // --- Tích hợp ngoài ---
   webhook: {
     title: 'Webhook',

@@ -220,6 +220,25 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 
 ## Kiến trúc phân tán
 
+### [Nhất quán phân tán: strong, eventual và CAP](/architecture/distributed-consistency#interview)
+
+- [CAP có phải cứ chọn hai trong ba thuộc tính không?](/architecture/distributed-consistency#cap-q)
+- [Vừa duyệt payout mà màn hình vẫn hiện chờ duyệt. Sửa ở đâu?](/architecture/distributed-consistency#replica-q)
+- [PACELC có ích gì khi cả hai node đều khỏe?](/architecture/distributed-consistency#pacelc-q)
+
+### [Observability: từ cảnh báo tới request gây lỗi](/architecture/observability#interview)
+
+- [Khi API chậm, metric, trace và log dùng ở bước nào?](/architecture/observability#signals-q)
+- [Error budget giúp quyết định khi nào cần làm reliability thế nào?](/architecture/observability#budget-q)
+- [Vì sao alert theo burn rate thay vì mọi lúc CPU cao?](/architecture/observability#alert-q)
+
+
+### [Scale ngang: load balancer, stateless và leader election](/architecture/scale-out#interview)
+
+- [Scale từ một lên hai instance, làm sao không mất session?](/architecture/scale-out#session-q)
+- [Hai instance cùng bật lịch, làm sao tạo một job theo kỳ?](/architecture/scale-out#job-q)
+- [Thêm instance mà p95 vẫn tăng. Nhân xem gì?](/architecture/scale-out#scale-q)
+
 ### [Kiến trúc ứng dụng](/architecture/app-architecture#interview)
 
 - [Layer và tier khác nhau thế nào?](/architecture/app-architecture#layer-vs-tier-q)
@@ -230,8 +249,18 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [Dự án mới bạn chọn kiến trúc nào?](/architecture/app-architecture#choose-architecture)
 - [Migrate một trang legacy thế nào?](/architecture/app-architecture#migrate-legacy-page)
 
+### [Nhập môn microservices qua duyệt payout](/architecture/microservices-basics#interview)
+
+- [Microservices là gì? Khác monolith ở đâu?](/architecture/microservices-basics#definition-q)
+- [Distributed monolith là gì? Nhận ra bằng cách nào?](/architecture/microservices-basics#distributed-monolith-q)
+- [Transaction qua nhiều service làm thế nào? Khi nào cần saga?](/architecture/microservices-basics#saga-q)
+- [Kiểm thử microservices thế nào khi mỗi bên deploy riêng?](/architecture/microservices-basics#contract-q)
+
 ### [Microservices](/architecture/microservices#interview)
 
+- [API gateway, load balancer và service discovery khác nhau thế nào?](/architecture/microservices#gateway-q)
+- [Gọi HTTP bằng async/await có phải giao tiếp bất đồng bộ giữa service?](/architecture/microservices#async-await-q)
+- [REST, gRPC hay message broker cho giao tiếp giữa các service?](/architecture/microservices#protocol-q)
 - [Khi nào nên và không nên dùng microservices?](/architecture/microservices#when-microservices)
 - [Chia ranh giới service thế nào?](/architecture/microservices#define-boundaries)
 - [Vì sao mỗi service một database? Query xuyên service thế nào?](/architecture/microservices#db-per-service-q)
@@ -273,6 +302,25 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [Migrate một hệ thống WebForms nhiều host lên .NET 10: bắt đầu từ đâu?](/architecture/legacy-system#legacy-migration-start)
 
 ## System design
+
+### [Việc dài qua HTTP: 202, hàng đợi và worker](/system-design/async-jobs#interview)
+
+- [HTTP 202 bảo đảm gì trong API xuất báo cáo?](/system-design/async-jobs#accepted-q)
+- [Worker lưu file xong rồi chết trước khi ACK thì sao?](/system-design/async-jobs#deliver-again-q)
+- [Queue ngày càng dài thì thêm worker có đủ không?](/system-design/async-jobs#queue-full-q)
+
+### [Báo cáo nặng: CQRS, materialized view và event sourcing](/system-design/read-models#interview)
+
+- [CQRS có bắt buộc tách hai database không?](/system-design/read-models#two-stores-q)
+- [Làm sao cập nhật bảng tổng mà không cộng cùng một payout hai lần?](/system-design/read-models#projection-q)
+- [Event sourcing khác audit log bên cạnh bảng thế nào?](/system-design/read-models#event-source-q)
+
+
+### [Deploy an toàn: rolling rollout và đổi schema](/system-design/safe-deployment#interview)
+
+- [Đổi tên cột đang dùng mà vẫn giữ app chạy thế nào?](/system-design/safe-deployment#schema-q)
+- [Khi nào chọn rolling thay vì blue-green?](/system-design/safe-deployment#rolling-q)
+- [Canary lỗi sau khi dữ liệu mới đã ghi, làm gì?](/system-design/safe-deployment#rollback-q)
 
 ### [Khung làm một bài](/system-design/framework#interview)
 
@@ -334,6 +382,25 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [Vì sao không chạy cross-encoder trên cả kho?](/ai/retrieval#cost)
 - [Reranker có sửa được mọi lỗi tìm kiếm?](/ai/retrieval#limits)
 - [Vì sao phải có nhánh ngoài notes?](/ai/retrieval#abstain)
+
+### [Context engineering: model thấy gì khi trả lời?](/ai/context#interview)
+
+- [Vì sao model vẫn bỏ sót dữ kiện dù context window còn chỗ?](/ai/context#long-context-q)
+- [Khi nào đưa sẵn dữ liệu và khi nào lấy đúng lúc?](/ai/context#retrieval-q)
+- [Compaction cần giữ gì để lượt sau không trả lời sai?](/ai/context#compaction-q)
+
+### [Chọn model AI theo chi phí mỗi tác vụ đạt](/ai/model-selection#interview)
+
+- [Model có giá token thấp hơn có chắc tiết kiệm hơn không?](/ai/model-selection#cheaper-q)
+- [Prompt caching giảm chi phí ở bước nào?](/ai/model-selection#cache-q)
+- [Làm sao chứng minh route qua hai model tốt hơn một model?](/ai/model-selection#route-q)
+
+### [Gọi LLM trong .NET với Microsoft.Extensions.AI](/ai/dotnet-ai#interview)
+
+- [Dùng IChatClient thì đổi provider có trong suốt không?](/ai/dotnet-ai#provider-q)
+- [Có thể dùng dữ liệu cấu trúc ngay khi bắt đầu streaming không?](/ai/dotnet-ai#stream-q)
+- [Trace LLM cần thu gì khi prompt chứa PII?](/ai/dotnet-ai#trace-q)
+
 
 ### [Eval: đo trước khi tin](/ai/evals#interview)
 
