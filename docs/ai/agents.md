@@ -4,11 +4,11 @@ title: Workflow hay agent
 
 # Workflow hay agent
 
-Nhân muốn trợ lý tra cứu affiliate và merchant cho back-office. Bắt đầu bằng một lượt lấy dữ liệu rồi gọi LLM (large language model). Tách thành workflow khi các bước đã rõ. Chỉ giao quyền chọn bước tiếp theo cho agent khi kết quả giữa đường thật sự quyết định việc phải làm. Vòng gọi tool đã có ở [Thiết kế tool cho LLM](/ai/llm-tools#loop).
+Trang này trả lời một câu: trong app dùng LLM (large language model), **ai quyết định bước tiếp theo, code bạn viết sẵn hay model?** Code quyết thì gọi là workflow, model quyết thì gọi là agent. Nếu bạn từng viết tool cho model gọi theo [vòng function calling](/ai/llm-tools#loop), bạn đã viết một agent đơn giản: chính model chọn gọi `lookup` trước rồi `report` sau. Trang đi từ cách đơn giản nhất (gọi model một lần) qua năm kiểu workflow tới agent, dùng chung một ví dụ: trợ lý tra cứu vì sao payout của một affiliate bị giữ.
 
 ## Bản đồ chủ đề: từ một lần gọi model tới workflow và agent {#topic-map}
 
-**Một câu hỏi tra cứu đi qua ba mức: lấy dữ kiện rồi gọi model một lần, workflow do code giữ đường đi (nối bước, rẽ nhánh, chạy song song, chia việc, chấm rồi sửa), và agent tự chọn bước theo kết quả tool.** Ba bẫy đánh dấu đỏ: một lần gọi dễ nhầm hồ sơ trùng tên, nhánh biết trước vẫn cần kiểm điều kiện, và ở vòng agent lỗi của một lượt lan sang các vòng sau.
+**Đi từ trên xuống, model được tự quyết càng nhiều: gọi một lần, rồi workflow (code quyết đường đi), rồi agent (model quyết đường đi).** Ba chữ đỏ là bẫy hay gặp ở từng mức: gọi một lần dễ chọn nhầm hồ sơ trùng tên, workflow đã chọn nhánh vẫn phải kiểm điều kiện của nhánh, và ở agent một bước sai kéo theo mọi bước sau.
 
 <div class="fig">
 <svg viewBox="0 0 500 371" style="min-width:0; max-width:610px; margin-inline:auto" role="group" aria-label="Một yêu cầu tra cứu đi từ lấy dữ liệu một lần đến workflow có đường cố định, rồi đến vòng agent theo kết quả tool.">
@@ -70,9 +70,47 @@ Nhân muốn trợ lý tra cứu affiliate và merchant cho back-office. Bắt �
 - Có những pattern nào khi xây trợ lý dùng LLM?
 :::
 
-## 1. Trợ lý tra cứu back-office: vì sao payout bị giữ {#problem}
+## 1. Ai quyết định bước tiếp theo: code hay model {#who-decides}
 
-**Chỉ đưa câu hỏi cho model thì nó thiếu dữ kiện để biết affiliate nào và payout đang ở trạng thái gì.** Với câu “Vì sao payout của affiliate AFF-42 ở merchant M-8 đang bị giữ?”, trợ lý cần đọc thông tin mà nhân viên hiện tại được phép xem. Đầu ra là giải thích có căn cứ và link đến bản ghi, để người đọc truy lại được.
+**Workflow và agent đều gọi model và gọi tool; chỗ khác duy nhất là lệnh "làm gì tiếp" nằm trong code của bạn hay trong câu trả lời của model.** So hai đoạn pseudo-code (hai tab) là thấy:
+
+::: code-group
+
+```csharp [Workflow]
+// Thứ tự các bước nằm trong code
+var fields = await llm.ExtractAsync(question);      // model làm đúng 1 việc
+if (fields.AffiliateId is null) return AskAgain();  // code rẽ nhánh
+var facts = await payouts.GetHoldAsync(fields);     // code tự gọi tool
+return await llm.ExplainAsync(question, facts);     // model làm đúng 1 việc
+```
+
+```csharp [Agent]
+// Model chọn bước tiếp theo, code chỉ chạy vòng và giữ giới hạn
+var reply = await llm.ChatAsync(history, tools);
+while (reply.FinishReason == ToolCalls && rounds++ < 8)
+{
+    history.Add(await RunToolAsync(reply.ToolCall)); // tool nào, tham số gì: model chọn
+    reply = await llm.ChatAsync(history, tools);
+}
+return reply.Text;
+```
+
+:::
+
+- Đọc code workflow là biết trước mọi đường đi, vì mỗi nhánh là một `if`. Vì vậy dễ test và dễ đoán chi phí.
+- Đọc code agent thì không biết trước sẽ gọi tool nào, gọi mấy lần, vì thứ tự đó model chọn lúc chạy. Vì vậy nó linh hoạt hơn, nhưng code phải đặt trần số vòng và kiểm quyền ở mỗi lần chạy tool.
+- Chatbot quay lại vòng mỗi khi `FinishReason = ToolCalls` ở [vòng function calling](/ai/llm-tools#loop) chính là tab Agent. "Có tool" chưa làm nên agent; "model chọn tool tiếp theo" mới làm nên agent.
+
+::: details Câu hỏi thường gặp
+- What is the real difference between a workflow and an agent?
+- Workflow khác agent ở đâu, nhìn code thế nào?
+- Is a function-calling chatbot an agent?
+- Chatbot có function calling đã là agent chưa?
+:::
+
+## 2. Trợ lý tra cứu back-office: vì sao payout bị giữ {#problem}
+
+**Model không có dữ liệu của hệ thống, nên chỉ đưa câu hỏi thì nó không biết AFF-42 là ai hay payout đang ở trạng thái gì.** Nhân viên back-office hỏi: “Vì sao payout của affiliate AFF-42 ở merchant M-8 đang bị giữ?”. Trợ lý phải đọc dữ liệu thật, trong phạm vi nhân viên đó được xem, rồi trả lời kèm link tới bản ghi để người đọc tự kiểm lại. Các mục dưới giải câu này bằng cách đơn giản nhất trước, và chỉ thêm bước khi cách trước hỏng.
 
 ::: details Câu hỏi thường gặp
 - Why does an LLM assistant need retrieved data?
@@ -81,9 +119,9 @@ Nhân muốn trợ lý tra cứu affiliate và merchant cho back-office. Bắt �
 - Trợ lý tra cứu payout cần trả về gì?
 :::
 
-## 2. Một lần lấy dữ kiện, một lần gọi model {#single-call}
+## 3. Một lần lấy dữ kiện, một lần gọi model {#single-call}
 
-**Khi đã có mã tra cứu, code tìm đúng dữ kiện trước rồi đưa cho LLM viết câu trả lời.** *Retrieval* là bước truy xuất dữ liệu liên quan, ở đây là truy vấn theo mã affiliate và merchant. Backend kiểm quyền, lấy trạng thái và lý do giữ payout rồi mới gọi model.
+**Khi câu hỏi có sẵn mã, code tự tra dữ liệu rồi đưa cho model viết câu trả lời, nên chỉ cần gọi model một lần.** Bước tra dữ liệu trước khi gọi model gọi là *retrieval*. Ở đây nó chỉ là một truy vấn theo mã affiliate và merchant, chạy sau khi backend kiểm quyền.
 
 ```mermaid
 sequenceDiagram
@@ -98,7 +136,7 @@ sequenceDiagram
     L-->>S: Giải thích ngắn
 ```
 
-Một lượt đủ với câu hỏi có mã rõ. Khi người dùng nhập tên dễ trùng hoặc hỏi nhiều ý một lúc, khó bắt một prompt vừa xác định hồ sơ vừa tự kiểm kết luận. Đó là chỗ tách bước.
+Cách này hỏng khi người dùng gõ tên thay vì mã (nhiều affiliate trùng tên) hoặc hỏi nhiều ý một lúc. Khi đó một prompt phải vừa đoán đúng hồ sơ vừa viết câu trả lời, và nếu nó đoán sai thì code không có chỗ nào để chặn. Muốn có chỗ chặn thì phải tách thành nhiều bước, tức là chuyển sang workflow.
 
 ::: details Câu hỏi thường gặp
 - What is retrieval in an LLM app?
@@ -107,20 +145,26 @@ Một lượt đủ với câu hỏi có mã rõ. Khi người dùng nhập tên
 - Khi nào một lần gọi model là đủ, khi nào phải tách bước?
 :::
 
-## 3. Workflow: tách việc khi đường đi đã biết {#workflows}
+## 4. Workflow: code sắp sẵn các bước, model làm từng bước {#workflows}
 
-**Workflow giữ luồng điều phối trong code. Model xử lý từng việc được giao, còn app quyết định bước nào có thể chạy.** Năm cách dưới đây chữa những điểm đau khác nhau của cùng trợ lý. Chọn theo việc đang vướng.
+**Workflow là chuỗi bước do code sắp sẵn: bước nào cũng có thể gọi model, nhưng bước nào chạy sau bước nào thì code quyết.** Anthropic gom thành năm kiểu hay gặp. Mỗi kiểu chữa một chỗ đau khác nhau, nên chọn theo chỗ đang đau, không cần dùng cả năm:
+
+- Model hay chọn nhầm hồ sơ: [prompt chaining](#prompt-chaining), thêm một bước kiểm ở giữa.
+- Mỗi loại câu hỏi phải tra một nguồn khác: [routing](#routing).
+- Hai việc tra độc lập mà chạy lần lượt thì chậm: [parallelization](#parallelization).
+- Không biết trước phải chia câu hỏi thành mấy việc: [orchestrator-workers](#orchestrator-workers).
+- Câu trả lời hay sai chi tiết và có tiêu chí để kiểm: [evaluator-optimizer](#evaluator-optimizer).
 
 ::: details Câu hỏi thường gặp
 - What is an LLM workflow?
-- Workflow khác agent ở chỗ ai giữ luồng điều phối?
+- Workflow khác agent ở chỗ ai quyết định bước tiếp theo?
 - Which workflow patterns exist?
 - Chọn pattern workflow nào cho trợ lý?
 :::
 
-### Prompt chaining: qua cổng kiểm trước khi tóm tắt {#prompt-chaining}
+### Prompt chaining: kiểm kết quả giữa hai lần gọi model {#prompt-chaining}
 
-**Prompt chaining đưa kết quả của lần gọi trước sang lần gọi sau.** Lượt đầu tách affiliate, merchant và kỳ cần tra. Code kiểm chúng trước khi tra dữ liệu. Lượt sau mới viết câu trả lời.
+**Prompt chaining chia một việc thành nhiều lần gọi model nối nhau, và giữa hai lần gọi code được kiểm kết quả.** Lần gọi đầu chỉ tách mã affiliate, merchant và kỳ từ câu hỏi. Code kiểm ba trường đó: thiếu mã hoặc tên khớp nhiều hồ sơ thì hỏi lại người dùng và dừng. Đủ thì code tra dữ liệu, rồi lần gọi thứ hai mới viết câu trả lời. Cái lợi nằm ở bước kiểm giữa chừng (Anthropic gọi là *gate*): lỗi bị chặn trước khi thành câu trả lời sai.
 
 ```mermaid
 sequenceDiagram
@@ -142,9 +186,9 @@ sequenceDiagram
 - Vì sao code kiểm kết quả trước khi gọi lượt sau?
 :::
 
-### Routing: đưa câu hỏi về đúng nguồn {#routing}
+### Routing: phân loại câu hỏi rồi đưa vào nhánh có sẵn {#routing}
 
-**Routing chọn một nhánh từ những nhánh đã định.** Tra cứu lý do giữ payout và tra điều kiện của merchant dùng nguồn khác nhau. Với mã rõ, dùng rule. Nếu cần phân loại câu tự nhiên, model chỉ chọn trong danh sách nhánh hợp lệ.
+**Routing phân loại câu hỏi trước, rồi đưa nó vào một trong vài nhánh đã viết sẵn.** Hỏi “vì sao bị giữ” phải tra bảng payout, hỏi “merchant này trả tiền khi nào” phải tra chính sách merchant. Phân loại được bằng rule (có mã, có từ khoá) thì dùng rule. Phải hiểu câu tự nhiên thì cho model phân loại, nhưng model chỉ được chọn trong danh sách nhánh có sẵn, không khớp nhánh nào thì hỏi lại. Bẫy: model chọn nhánh xong, code vẫn phải kiểm điều kiện của nhánh đó (đã có mã chưa, có quyền chưa) trước khi chạy.
 
 ```mermaid
 flowchart LR
@@ -160,9 +204,9 @@ flowchart LR
 - Khi nào phân nhánh bằng rule, khi nào để model chọn?
 :::
 
-### Parallelization: lấy hai phần độc lập cùng lúc {#parallelization}
+### Parallelization: chạy cùng lúc các việc không phụ thuộc nhau {#parallelization}
 
-**Parallelization chạy những phần đã biết cùng lúc rồi gom kết quả.** Ví dụ kiểm trạng thái payout và kỳ đối soát cùng lúc khi đã đủ khoá và hai truy vấn độc lập. Luồng tổng hợp vẫn chờ phần bắt buộc chậm nhất.
+**Parallelization chạy cùng lúc những việc không phụ thuộc nhau rồi gộp kết quả, nên tổng thời gian bằng việc chậm nhất chứ không bằng tổng các việc.** Đã có mã affiliate thì đọc trạng thái payout và đọc lịch đối soát là hai truy vấn độc lập, chạy cùng lúc được (như [`Task.WhenAll`](/runtime/async#async-exceptions)). Anthropic còn kể một dạng khác: gọi model nhiều lần cho cùng một việc rồi so các kết quả (*voting*), dùng khi muốn nhiều góc đánh giá.
 
 ```mermaid
 sequenceDiagram
@@ -186,9 +230,9 @@ sequenceDiagram
 - Chạy song song thì luồng tổng hợp chờ đến khi nào?
 :::
 
-### Orchestrator-workers: chia việc theo câu hỏi lần này {#orchestrator-workers}
+### Orchestrator-workers: model lập danh sách việc lúc chạy {#orchestrator-workers}
 
-**Orchestrator là model chia việc, workers là các lượt xử lý từng phần.** Câu “vì sao ba affiliate bị giữ ở các merchant khác nhau?” có số nhóm và nguồn tra khác nhau theo đầu vào. Model đầu chia nhóm. App kiểm các nhóm, chạy worker và gom kết quả theo cấu trúc định sẵn.
+**Orchestrator-workers dùng khi không biết trước phải chia câu hỏi thành mấy việc: một model (orchestrator) đọc câu hỏi rồi lập danh sách việc, các lần gọi khác (workers) làm từng việc.** “Vì sao ba affiliate này bị giữ ở ba merchant khác nhau?” thành ba việc, câu khác có thể thành năm. Khác parallelization đúng ở chỗ này: ở parallelization danh sách việc viết sẵn trong code, còn ở đây model lập danh sách lúc chạy. Code vẫn kiểm từng việc model đưa ra (nhân viên có quyền xem affiliate đó không) trước khi chạy worker, rồi gộp kết quả theo một khuôn cố định.
 
 ```mermaid
 sequenceDiagram
@@ -211,9 +255,9 @@ sequenceDiagram
 - Ai kiểm quyền khi model tự chia việc?
 :::
 
-### Evaluator-optimizer: chấm bản nháp rồi sửa {#evaluator-optimizer}
+### Evaluator-optimizer: một lần gọi viết, một lần gọi chấm {#evaluator-optimizer}
 
-**Evaluator-optimizer cho một model viết và một model chấm theo tiêu chí có thể kiểm.** Bản nháp báo AFF-42 bị giữ phải trỏ tới bản ghi đúng merchant. Code kiểm được mã. Model chấm phần diễn giải có bám dữ kiện hay không.
+**Evaluator-optimizer cho một lần gọi model viết bản nháp, một lần gọi khác chấm theo tiêu chí rõ ràng, rồi viết lại theo lời chấm.** Tiêu chí ở đây: mọi kết luận về AFF-42 phải trỏ tới bản ghi của đúng merchant M-8. Phần kiểm được bằng code (mã trong link có khớp không) thì để code kiểm. Model chấm chỉ lo phần code không kiểm được: lời giải thích có bám dữ kiện không.
 
 ```mermaid
 sequenceDiagram
@@ -225,7 +269,7 @@ sequenceDiagram
     E-->>V: Đạt tiêu chí
 ```
 
-Đặt trần số lần sửa. Nếu hết lượt mà chưa đạt, đưa nguồn đã xác nhận cho người dùng và nêu phần chưa kết luận được.
+Vòng này phải có trần. Sửa quá N lần vẫn chưa đạt thì dừng, trả những gì đã xác nhận và nói rõ phần chưa kết luận được.
 
 ::: details Câu hỏi thường gặp
 - What is the evaluator-optimizer pattern?
@@ -234,9 +278,9 @@ sequenceDiagram
 - Hết lượt sửa mà chưa đạt thì làm gì?
 :::
 
-## 4. Agent: để kết quả quyết định bước kế tiếp {#agent-loop}
+## 5. Agent: model chọn bước tiếp theo theo kết quả tool {#agent-loop}
 
-**Agent chọn tool và bước tiếp theo dựa trên kết quả vừa nhận.** Một lần tra cho thấy AFF-42 có lịch sử chuyển merchant. Lịch sử mới chỉ ra một mã tham chiếu cũ. Agent chọn tra theo mã đó khi cần, hoặc dừng để hỏi người dùng nếu còn nhiều hồ sơ không phân giải được.
+**Agent là khi model, sau mỗi kết quả tool, tự chọn gọi tool nào tiếp hoặc dừng để trả lời; code chỉ chạy vòng lặp và giữ giới hạn.** Cần agent khi chính kết quả giữa chừng mới cho biết phải làm gì tiếp, nên code không viết sẵn được `if` cho mọi trường hợp. Ví dụ: tra AFF-42 thấy affiliate này từng chuyển merchant, lịch sử chuyển có một mã tham chiếu cũ, phải tra theo mã cũ mới thấy lý do giữ. Không ai biết trước chuỗi này dài mấy bước. Còn nhiều hồ sơ không phân biệt được thì agent dừng và hỏi lại người dùng.
 
 ```mermaid
 sequenceDiagram
@@ -252,9 +296,9 @@ sequenceDiagram
     Note over L,S: Trả lời, hỏi lại, hoặc dừng khi hết lượt
 ```
 
-- Tool chỉ đọc. Backend thực thi [kiểm quyền](/ai/llm-tools#scope) và [giới hạn số vòng](/ai/llm-tools#loop-cap).
-- *Context* là phần thông tin model thấy ở lượt hiện tại. Qua mỗi lượt, giữ mã nguồn, dữ kiện đã kiểm và điều cần làm tiếp. Lấy thêm bản ghi khi mã tham chiếu chỉ tới nó.
-- Lời gọi nối tiếp tăng chi phí và độ trễ. Sai liên kết ở một lượt có thể kéo các lượt sau sang sai hồ sơ.
+- Model chỉ *đề nghị* gọi tool, backend mới là bên chạy tool. Vì vậy [kiểm quyền](/ai/llm-tools#scope) ở mỗi lần chạy và [đặt trần số vòng](/ai/llm-tools#loop-cap) là việc của code. Tool ở trợ lý này chỉ đọc.
+- Mỗi vòng, app gửi lại toàn bộ lịch sử cho model; phần model thấy ở một lần gọi gọi là *context*. Vì vậy giữ nó gọn: mã đã xác nhận, dữ kiện đã kiểm, việc còn lại. Bản ghi chi tiết chỉ lấy thêm khi một mã tham chiếu trỏ tới nó.
+- Mỗi bước dựa trên kết quả bước trước, nên một bước tra nhầm hồ sơ kéo mọi bước sau đi sai theo. Thêm vòng cũng là thêm chi phí và độ trễ.
 
 ::: details Câu hỏi thường gặp
 - What makes something an agent rather than a workflow?
@@ -264,13 +308,13 @@ sequenceDiagram
 - Agent tự chọn tool thì backend giữ quyền ra sao?
 :::
 
-## 5. Trade-off khi chọn workflow, agent hay framework {#trade-offs}
+## 6. Trade-off khi chọn workflow, agent hay framework {#trade-offs}
 
-**Chỉ tăng độ tự do khi các câu hỏi thật cần bước đi chưa thể định trước.**
+**Bắt đầu bằng cách đơn giản nhất, và chỉ thêm bước hoặc trao quyền cho model khi đo thấy cách hiện tại hỏng ở đâu.**
 
-- Đo trợ lý một lượt trên các câu thường gặp. Nếu hỏng ở khâu chọn nguồn mà nhánh đã biết, thử routing trước (nhận định).
-- Gọi API trực tiếp để kiểm soát cách ghép context ở workflow ngắn. Framework có thể gánh ghi lịch sử, gọi tool hoặc khôi phục vòng chạy, đổi lại thêm một lớp cần hiểu khi debug.
-- Với agent, đo cả tỷ lệ trả lời có căn cứ, số lượt gọi và trường hợp phải hỏi lại. Chọn bản phức tạp hơn khi nó chữa được nhóm lỗi đủ quan trọng (nhận định).
+- Thử một lần gọi model trên các câu hỏi thường gặp trước. Nếu nó hỏng vì tra sai nguồn mà các nguồn đã biết trước, thêm routing là đủ, chưa cần agent (nhận định).
+- Gọi API trực tiếp thì thấy rõ prompt và context gửi đi. Framework làm sẵn việc lưu lịch sử, gọi tool, chạy lại vòng bị đứt; đổi lại, khi lỗi bạn phải debug qua thêm một lớp mình không viết.
+- Chuyển sang agent thì đo ba thứ: tỷ lệ câu trả lời có căn cứ, số lần gọi model cho mỗi câu, số lần phải hỏi lại người dùng. Chỉ giữ agent khi nó sửa được nhóm lỗi đủ quan trọng so với chi phí tăng thêm (nhận định).
 
 ::: details Câu hỏi thường gặp
 - When is it worth adding an agent?
@@ -285,10 +329,11 @@ sequenceDiagram
 ### Khi nào workflow đủ, khi nào cần agent? {#workflow-vs-agent}
 
 ::: tip Trả lời nhanh
-Dùng [workflow](#workflows) khi code biết các nhánh. Dùng [agent](#agent-loop) khi kết quả tra cứu quyết định phải làm gì tiếp.
+Hỏi [ai quyết định bước tiếp theo](#who-decides). Nhánh biết trước để code viết `if` được thì dùng [workflow](#workflows). Phải đợi kết quả tool mới biết làm gì tiếp thì dùng [agent](#agent-loop).
 :::
 
 ::: details Câu trả lời mẫu (English)
+- The question is who picks the next step: my code or the model.
 - Start with one grounded model call.
 - Use a fixed workflow for predictable branches.
 - Introduce agent control for outcome-dependent decisions.
@@ -371,6 +416,12 @@ Framework không thay việc xác định quyền, giới hạn hay tiêu chí k
 
    ::: details Đáp án
    Evaluator-optimizer chỉ có ích khi model chấm theo tiêu chí kiểm được (vd trích dẫn phải đúng merchant), vì phản hồi đó cho model viết biết phải sửa gì. Không có tiêu chí thì mỗi vòng chỉ thêm lượt gọi; vì vậy phải đặt trần số lần sửa. Xem [Evaluator-optimizer](#evaluator-optimizer).
+   :::
+
+4. Chatbot gọi `lookup` rồi `report` theo [vòng function calling](/ai/llm-tools#loop). Nó là workflow hay agent?
+
+   ::: details Đáp án
+   Agent, vì model chọn gọi tool nào và khi nào dừng; code chỉ quay lại vòng khi `FinishReason = ToolCalls`. Nếu code luôn tự gọi `lookup` rồi `report` theo thứ tự cố định và chỉ nhờ model viết câu cuối thì đó là workflow (prompt chaining). Xem [Ai quyết định bước tiếp theo](#who-decides).
    :::
 
 ## Nguồn {#sources}
