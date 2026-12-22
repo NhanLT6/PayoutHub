@@ -8,10 +8,10 @@ Trang này trả lời một câu: trong app dùng LLM (large language model), *
 
 ## Bản đồ chủ đề: từ một lần gọi model tới workflow và agent {#topic-map}
 
-**Đi từ trên xuống, model được tự quyết càng nhiều: gọi một lần, rồi workflow (code quyết đường đi), rồi agent (model quyết đường đi).** Ba chữ đỏ là bẫy hay gặp ở từng mức: gọi một lần dễ chọn nhầm hồ sơ trùng tên, workflow đã chọn nhánh vẫn phải kiểm điều kiện của nhánh, và ở agent một bước sai kéo theo mọi bước sau.
+**Đi từ trên xuống, model được tự quyết càng nhiều: gọi một lần, rồi workflow (code quyết đường đi), rồi agent (model quyết đường đi).** Mũi tên bên phải là trục của cả trang: [ai quyết định bước tiếp theo](#who-decides). Ba chữ đỏ là bẫy hay gặp ở từng mức: gọi một lần dễ chọn nhầm hồ sơ trùng tên, routing đã chọn nhánh vẫn phải kiểm điều kiện của nhánh, và ở agent một bước sai kéo theo mọi bước sau.
 
 <div class="fig">
-<svg viewBox="0 0 500 371" style="min-width:0; max-width:610px; margin-inline:auto" role="group" aria-label="Một yêu cầu tra cứu đi từ lấy dữ liệu một lần đến workflow có đường cố định, rồi đến vòng agent theo kết quả tool.">
+<svg viewBox="0 0 570 371" style="min-width:0; max-width:690px; margin-inline:auto" role="group" aria-label="Một yêu cầu tra cứu đi từ lấy dữ liệu một lần đến workflow có đường cố định, rồi đến vòng agent theo kết quả tool.">
   <defs><marker id="assistArrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="headAcc" d="M0 0L10 5L0 10z"/></marker></defs>
   <path class="lnAcc" d="M250 58 V76" marker-end="url(#assistArrow)"/>
   <path class="lnAcc" d="M250 134 V155" marker-end="url(#assistArrow)"/>
@@ -28,7 +28,7 @@ Trang này trả lời một câu: trong app dùng LLM (large language model), *
   </a>
   <rect class="box" x="25" y="155" width="450" height="115" rx="10"/>
   <a :href="$withBase('/ai/agents#workflows')" style="text-decoration:none" aria-label="Workflow do code điều phối">
-    <text x="250" y="179" font-size="16" text-anchor="middle" font-weight="700">Workflow · code giữ đường đi</text>
+    <text x="250" y="179" font-size="16" text-anchor="middle" font-weight="700">Workflow · code quyết bước sau</text>
   </a>
   <a :href="$withBase('/ai/agents#prompt-chaining')" style="text-decoration:none" aria-label="Prompt chaining">
     <path class="lnAcc" d="M52 211 h57" marker-end="url(#assistArrow)"/><circle class="boxAcc" cx="71" cy="211" r="5"/><circle class="boxAcc" cx="93" cy="211" r="5"/>
@@ -36,7 +36,6 @@ Trang này trả lời một câu: trong app dùng LLM (large language model), *
   </a>
   <a :href="$withBase('/ai/agents#routing')" style="text-decoration:none" aria-label="Routing">
     <path class="lnAcc" d="M140 211 h20 l24 -12 M160 211 l24 12"/>
-    <path class="lnBad" d="M187 218 v10"/>
     <text x="165" y="242" font-size="13" text-anchor="middle">Rẽ nhánh</text>
   </a>
   <a :href="$withBase('/ai/agents#parallelization')" style="text-decoration:none" aria-label="Parallelization">
@@ -51,13 +50,18 @@ Trang này trả lời một câu: trong app dùng LLM (large language model), *
     <path class="lnAcc" d="M441 205 a19 12 0 1 0 0 12" marker-end="url(#assistArrow)"/>
     <text x="420" y="242" font-size="13" text-anchor="middle">Chấm rồi sửa</text>
   </a>
-  <text x="250" y="259" font-size="12" text-anchor="middle" class="badT">Nhánh biết trước vẫn cần kiểm điều kiện</text>
+  <text x="165" y="259" font-size="12" text-anchor="middle" class="badT">Vẫn kiểm điều kiện</text>
+  <a :href="$withBase('/ai/agents#who-decides')" style="text-decoration:none" aria-label="Ai quyết định bước tiếp theo: càng xuống dưới model càng tự quyết">
+    <text x="522" y="92" font-size="12" text-anchor="middle">code quyết</text>
+    <path class="lnAcc" d="M522 102 V322" marker-end="url(#assistArrow)"/>
+    <text x="522" y="342" font-size="12" text-anchor="middle" font-weight="700">model quyết</text>
+  </a>
   <a :href="$withBase('/ai/agents#agent-loop')" style="text-decoration:none" aria-label="Agent đổi bước theo kết quả tool">
     <rect class="boxAcc" x="80" y="291" width="340" height="68" rx="9"/>
     <path class="lnAcc" d="M143 316 h36" marker-end="url(#assistArrow)"/>
     <path class="lnAcc" d="M179 336 h-36" marker-end="url(#assistArrow)"/>
     <text x="109" y="330" font-size="13">LLM</text><text x="188" y="330" font-size="13">Tool</text>
-    <text x="236" y="319" font-size="16" font-weight="700">Agent chọn bước</text>
+    <text x="236" y="319" font-size="16" font-weight="700">Model quyết bước sau</text>
     <text class="badT" x="236" y="341" font-size="13">Lỗi lan qua vòng sau</text>
   </a>
 </svg>
