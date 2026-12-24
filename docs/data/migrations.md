@@ -233,7 +233,70 @@ Với dev và test local, gọi `Migrate()` lúc khởi động vẫn tiện (nh
 - Khi nào được drop cột cũ?
 :::
 
-## 6. Migration so với chạy script SQL tay ở công ty hiện tại {#vs-manual-sql}
+## 6. Staging chạy xanh mà production vẫn lỗi: ba thứ staging không có {#staging-gaps}
+
+**Chạy cùng migration qua dev rồi staging chỉ chứng minh script đúng trên dữ liệu và lượng truy cập của staging; production khác ở ba điểm, nên ba loại lỗi chỉ lộ ra ở prod.** Staging bắt tốt lỗi của chính script: sai cú pháp, thiếu cột, migration sai thứ tự. Ba thứ dưới đây thì staging không có.
+
+```mermaid
+sequenceDiagram
+    participant M as Migration (bundle)
+    participant DB as Bảng Conversions ở prod (20 triệu dòng)
+    participant A as App đang chạy
+    M->>DB: ALTER COLUMN Amount decimal(18,4)
+    Note over DB: Viết lại từng dòng, giữ khoá Sch-M
+    A->>DB: SELECT / INSERT conversion
+    Note over A: Bị chặn, chờ khoá...
+    A-->>A: Timeout sau 30 giây, user thấy lỗi 500
+    DB-->>M: Xong sau 8 phút (giả định)
+```
+
+::: details Câu hỏi thường gặp
+- Migration passed on staging, why does it fail on production?
+- Đã chạy qua dev, staging rồi mà lên prod vẫn lỗi, vì sao?
+- Staging bắt được loại lỗi migration nào, không bắt được loại nào?
+:::
+
+### Bảng ở prod lớn hơn nhiều: lệnh đổi schema khoá bảng lâu {#prod-size-locks}
+
+**Một số lệnh đổi schema phải đụng vào từng dòng, nên thời gian chạy tỉ lệ với kích thước bảng; staging có 1.000 dòng thì xong trong một giây, prod có 20 triệu dòng thì khoá bảng nhiều phút.** Trong lúc đó mọi request đọc hoặc ghi bảng ấy đều phải chờ.
+
+- Đổi kiểu cột (`ALTER COLUMN`) viết lại mọi dòng và giữ khoá Sch-M (schema modification), loại khoá chặn cả đọc lẫn ghi.
+- Tạo index ở chế độ thường (offline) chặn ghi vào bảng tới khi xong. `ONLINE = ON` tránh được, nhưng chỉ có ở bản Enterprise và Azure SQL.
+- Thêm cột `NOT NULL` có giá trị mặc định là lệnh nhanh (chỉ sửa metadata) từ SQL Server 2012 trên bản Enterprise. Ở bản khác nó cũng có thể phải viết lại cả bảng.
+
+Cách chữa: thử migration trên một bản sao dữ liệu cỡ prod và đo thời gian. Lệnh nào lâu thì tách ra chạy ngoài giờ cao điểm, hoặc chia thành nhiều bước nhỏ, xem [sửa bảng đang lớn](/data/large-tables#fix-migrate).
+
+::: details Câu hỏi thường gặp
+- Migration chạy nhanh ở staging nhưng khoá bảng ở production, vì sao?
+- Why does ALTER COLUMN block reads and writes on a large table?
+- Tạo index trên bảng lớn mà không chặn ghi được không?
+- Deploy xong app timeout vài phút rồi tự hết, có phải do migration?
+:::
+
+### Dữ liệu thật bẩn hơn dữ liệu staging: constraint mới bị từ chối {#prod-data}
+
+**Constraint mới (`NOT NULL`, `UNIQUE`, foreign key) phải đúng với mọi dòng đang có, nên nó chỉ lỗi ở nơi có dữ liệu vi phạm, mà dữ liệu vi phạm thường chỉ có ở prod.** Staging thường là dữ liệu seed sạch, còn prod có dòng `NULL` cũ hay hai affiliate trùng email từ trước khi có kiểm tra.
+
+- Triệu chứng: migration chạy ở staging ổn, lên prod báo `CREATE UNIQUE INDEX terminated because a duplicate key was found`.
+- Trước khi thêm constraint, chạy câu `SELECT ... GROUP BY ... HAVING COUNT(*) > 1` hoặc `WHERE Col IS NULL` trên prod để biết có bao nhiêu dòng vi phạm, rồi viết migration dọn dữ liệu trước (`migrationBuilder.Sql(...)`).
+
+::: details Câu hỏi thường gặp
+- Migration pass on staging but fails on production with duplicate key, why?
+- Thêm cột NOT NULL hay UNIQUE lên prod bị lỗi dữ liệu cũ thì làm sao?
+- Làm sao biết dữ liệu prod có vi phạm constraint trước khi migrate?
+:::
+
+### App bản cũ vẫn chạy trong lúc deploy {#old-app-running}
+
+**Khi deploy luôn có một khoảng app bản cũ chạy trên schema mới, nên migration xoá hay đổi tên cột làm bản cũ lỗi ngay, dù staging không báo gì.** Ở staging thường không ai dùng app đúng lúc deploy, nên không ai thấy khoảng đó. Ở prod, user đang gửi request vào bản cũ thì gặp `Invalid column name`. Staging không chữa được chuyện này; cách chữa là chia thay đổi thành nhiều release theo [expand–contract](#expand-contract).
+
+::: details Câu hỏi thường gặp
+- Why does the old app version break during a deploy with a migration?
+- Deploy xong vài giây đầu user gặp Invalid column name, vì sao?
+- Staging có bắt được lỗi đổi tên cột khi deploy không?
+:::
+
+## 7. Migration so với chạy script SQL tay ở công ty hiện tại {#vs-manual-sql}
 
 **Script tay và migration đều là SQL đổi schema; khác biệt là migration biết mình đã chạy ở đâu, còn script tay dựa vào trí nhớ người deploy.**
 
@@ -245,7 +308,7 @@ Hai cách Nhân đã gặp cho thấy rõ khác biệt:
 
 - **Công ty hiện tại:** CTO tự tay chạy script SQL lên production và chịu trách nhiệm luôn. Cách này chạy được vì có một người kiểm soát, nhưng mọi thứ phụ thuộc vào người đó: script nào đã chạy ở môi trường nào chỉ nằm trong trí nhớ hoặc ghi chú của họ.
 - **Công ty trước (EF Core):** migration tự chạy mỗi lần deploy, lần lượt qua dev, staging rồi mới tới production. Vì cùng một migration đã chạy ở môi trường trước, lỗi cú pháp, thiếu cột hay migration sai thứ tự đều lộ ra trước khi tới prod.
-- **Staging vẫn không bắt được mọi thứ.** Bảng ở prod lớn hơn nhiều, nên `ALTER` hay tạo index có thể khoá bảng lâu hoặc timeout dù ở staging chạy trong một giây. App bản cũ vẫn đang chạy trong lúc deploy, nên migration xoá hay đổi tên cột vẫn làm nó lỗi. Hai chỗ này cần [expand–contract](/system-design/safe-deployment#schema) và thử migration trên một bản sao dữ liệu cỡ prod, không chỉ dựa vào staging.
+- **Staging vẫn không bắt được mọi thứ:** ba loại lỗi chỉ lộ ra ở prod nằm ở [mục 6](#staging-gaps).
 
 ::: details Câu hỏi thường gặp
 - Migrations vs hand-written SQL scripts: what is the difference?
@@ -253,7 +316,7 @@ Hai cách Nhân đã gặp cho thấy rõ khác biệt:
 - Can I add raw SQL inside an EF Core migration?
 :::
 
-## 7. Trade-off khi chọn cách áp migration {#trade-offs}
+## 8. Trade-off khi chọn cách áp migration {#trade-offs}
 
 **Mỗi bậc đổi sự tiện của dev lấy khả năng kiểm soát lúc deploy, nên chọn theo việc ai cần duyệt SQL và có bao nhiêu instance.**
 

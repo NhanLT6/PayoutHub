@@ -77,13 +77,26 @@ Cách tìm single point of failure là đi dọc đường của một request v
 
 Các bậc sau thêm bản dự phòng cho từng chặng, đi từ rẻ tới đắt.
 
-<!-- TODO(Nhân): hệ thống back-office ở công ty hiện tại có chặng nào chỉ một bản (một SQL Server, một máy IIS)? Đã từng sập vì nó chưa? Một câu chuyện thật ở đây giúp trả lời phỏng vấn. -->
-
 ::: details Câu hỏi thường gặp
 - What is a single point of failure?
 - Một VM chết làm cả hệ thống sập, sửa thế nào?
 - How do you find single points of failure in a system?
 - Thành phần bên ngoài không nhân bản được thì làm gì?
+:::
+
+### Monolith không có nghĩa là chỉ một bản {#monolith-not-spof}
+
+**Single point of failure là chuyện mỗi chặng có mấy bản, không phải chuyện app là monolith hay microservices, nên một monolith chạy hai bản sau load balancer đã hết là điểm chết ở tầng app.** Ở các công ty Nhân từng làm, app là monolith chạy trên một máy, nên máy đó chết là cả hệ thống ngừng. Nguyên nhân là chỉ có một máy, không phải vì app là monolith.
+
+- Monolith chạy được nhiều instance nếu nó [stateless](/architecture/scale-out#stateless). Ở Web Forms, thứ hay chặn việc này là session lưu trong bộ nhớ của process (`InProc`): request sau rơi sang máy khác thì mất session. Chuyển session sang SQL Server hoặc Redis là gỡ được.
+- Microservices không tự cho bản dự phòng. Mỗi service chạy một bản thì hệ thống còn nhiều điểm chết hơn, vì một request đi qua nhiều service, service nào chết cũng làm request hỏng.
+- "Tự phục hồi" cũng không cần microservices. Health check cộng với cơ chế tự khởi động lại process (IIS app pool recycle, App Service, Kubernetes) áp dụng cho monolith y như cho service nhỏ.
+
+::: details Câu hỏi thường gặp
+- Can a monolith be highly available?
+- App monolith chạy một máy, máy chết là sập hết, có phải do monolith?
+- Có cần microservices mới chạy được nhiều instance không?
+- Web Forms chạy hai máy IIS sau load balancer thì vướng gì?
 :::
 
 ## 2. Nhiều instance sau load balancer: instance chết thì instance khác nhận {#instances}
