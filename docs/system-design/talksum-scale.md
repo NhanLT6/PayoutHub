@@ -30,7 +30,7 @@ Talksum là app ghi chi tiêu bằng giọng nói cho người Việt, sản ph�
 
 **Câu hỏi đáng hỏi là câu làm đổi thiết kế, và với Talksum câu quan trọng nhất là user có chịu chờ kết quả AI hay không.** Phần còn lại của bài phụ thuộc vào câu trả lời đó.
 
-- **User có cần thấy khoản chi ngay sau khi nói không?** Hôm nay parse mất khoảng 2–4 giây và user chờ trên màn hình. Nếu chờ vài chục giây vẫn chấp nhận được thì [hàng đợi phía server](#rung-queue) mở ra; nếu không thì mọi bậc phải giữ đường gọi đồng bộ.
+- **User có cần thấy khoản chi ngay sau khi nói không?** Hôm nay parse mất khoảng 2–4 giây (đo trên vài lần gọi thật, chưa có p95) và user chờ trên màn hình. Nếu chờ vài chục giây vẫn chấp nhận được thì [hàng đợi phía server](#rung-queue) mở ra; nếu không thì mọi bậc phải giữ đường gọi đồng bộ.
 - **Mất kết quả AI có làm mất dữ liệu không?** Không, vì app lưu SQLite trước và có đường nhập tay. Thiết kế: AI quá tải là lỗi trải nghiệm, không phải lỗi mất tiền, nên không cần độ sẵn sàng kiểu hệ thống thanh toán.
 - **Gửi lại một câu có bị tính hai lần không?** Không: mỗi câu mang request id, server giữ kết quả 24 giờ, nên lần gửi lại trả kết quả cũ mà không gọi AI. Đây là [idempotency](/aspnet-core/rest-api#idempotency) áp vào lời gọi LLM.
 - **Dữ liệu của user có được gửi ra nước ngoài không?** Câu nói về chi tiêu là dữ liệu cá nhân, và provider LLM thường đặt máy chủ ở nước ngoài. Luật Bảo vệ dữ liệu cá nhân của Việt Nam (hiệu lực từ 1/1/2026) đặt điều kiện riêng cho việc chuyển dữ liệu cá nhân ra nước ngoài, nên câu này có thể quyết định chọn provider hay vùng đặt máy, trước cả chuyện scale. Đây là câu hỏi pháp lý: hỏi người hiểu luật, đừng tự kết luận (nhận định).
@@ -43,14 +43,15 @@ Talksum là app ghi chi tiêu bằng giọng nói cho người Việt, sản ph�
 
 ## 2. Ước lượng: câu mỗi phút giờ cao điểm nhân 5.900 token {#estimation}
 
-**Hạn mức của provider LLM tính theo cả request và token mỗi phút, nên phải đổi tải ra cả hai đơn vị rồi xem đơn vị nào chạm trần trước.** Mọi số về user dưới đây là giả định để luyện bài, không phải số đo của Talksum.
+**Hạn mức của provider LLM tính theo cả request và token mỗi phút, nên phải đổi tải ra cả hai đơn vị rồi xem đơn vị nào chạm trần trước.** Mọi số về user và hạn mức dưới đây là giả định để luyện bài. Riêng số token mỗi câu là ước từ prompt thật của Talksum, nên được ghi rõ nguồn.
 
 ```text
 GIẢ ĐỊNH (không phải số đo thật)
   A1  hôm nay 1.000 user hoạt động mỗi ngày; gấp 100 = 100.000      (giả định)
   A2  mỗi user nói 5 câu mỗi ngày                                  (giả định)
   A3  20% số câu dồn vào giờ cao điểm buổi tối                     (giả định)
-  A4  mỗi câu ≈ 5.900 token đầu vào: 3.665 system + 2.200 schema tool + câu nói
+  A4  mỗi câu ≈ 5.900 token đầu vào: khoảng 3.700 system + 2.200 schema tool + câu nói
+      (ước từ prompt thật của Talksum ngày 13/11/2026; prompt có thể đã đổi)
 
 HÔM NAY   1.000 × 5 = 5.000 câu/ngày → 5.000 × 20% / 60 ≈ 17 câu/phút
           17 × 5.900 ≈ 100.000 token/phút, 17 request/phút
@@ -58,8 +59,8 @@ GẤP 100   1.700 câu/phút → ≈ 10 triệu token/phút, 1.700 request/phút
 
 MỘT HẠN MỨC CHỞ ĐƯỢC BAO NHIÊU CÂU MỖI PHÚT
   theo request: R câu/phút; theo token: T / 5.900 câu/phút → token gãy trước khi T < 5.900 × R
-  vd bảng cơ bản của Groq cho openai/gpt-oss-20b: R = 10, T = 8.000
-     → 8.000 / 5.900 ≈ 1,4 câu/phút, cạn từ lâu trước khi tới 10 request
+  vd một gói cho R = 30, T = 60.000                               (giả định)
+     → 60.000 / 5.900 ≈ 10 câu/phút, cạn từ lâu trước khi tới 30 request
 ```
 
 - **Vì một câu nặng gần 6.000 token**, hạn mức token mỗi phút (TPM) luôn cạn trước hạn mức request mỗi phút (RPM), trừ khi provider cho TPM lớn hơn 5.900 lần RPM. Groq còn có hạn mức theo ngày (RPD, TPD), và áp hạn mức ở cấp tổ chức, không theo từng user của app.
@@ -190,7 +191,7 @@ hoà vốn khi               số user trả tiền × lãi / user ≥ chi phí 
 
 ### Bậc 1: cắt system prompt và schema tool {#rung-trim}
 
-**Vì 5.865 trên khoảng 5.900 token là phần cố định, mỗi 1.000 token cắt được cho thêm khoảng 20% số câu dưới cùng một TPM.** Phép tính: 5.900 / 4.900 ≈ 1,2.
+**Vì gần hết khoảng 5.900 token là phần cố định, mỗi 1.000 token cắt được cho thêm khoảng 20% số câu dưới cùng một TPM.** Phép tính: 5.900 / 4.900 ≈ 1,2.
 
 - **Chữa**: TPM và hoá đơn đầu vào cùng giảm, không cần đổi code gọi provider.
 - **Trả giá**: bỏ ví dụ hay mô tả field có thể làm model tách sai. Phải chạy [regression eval](/ai/evals#suites) trên bộ câu thật trước và sau khi cắt.
@@ -204,9 +205,9 @@ hoà vốn khi               số user trả tiền × lãi / user ≥ chi phí 
 
 ### Bậc 2: prompt caching cho phần đầu cố định {#rung-caching}
 
-**Provider cache được phần đầu prompt khớp chính xác giữa các request, nên đặt system prompt và schema lên đầu, câu nói của user xuống cuối.** Trên Groq, prompt caching tự bật cho các model gpt-oss, giảm 50% giá token đầu vào trúng cache, và token trúng cache không tính vào rate limit. Cơ chế chung ở [Prompt caching và Batch](/ai/model-selection#caching-batch).
+**Provider cache được phần đầu prompt khớp chính xác giữa các request, nên đặt system prompt và schema lên đầu, câu nói của user xuống cuối.** Trên Groq, prompt caching tự bật với một số model (xem danh sách ở trang Prompt Caching của Groq), giảm 50% giá token đầu vào trúng cache, và token trúng cache không tính vào rate limit. Cơ chế chung ở [Prompt caching và Batch](/ai/model-selection#caching-batch).
 
-- **Chữa**: phần cố định 5.865 token gần như không còn ăn TPM khi trúng cache, và rẻ một nửa.
+- **Chữa**: phần cố định gần 5.900 token gần như không còn ăn TPM khi trúng cache, và rẻ một nửa.
 - **Trả giá**: chỉ có ở model hỗ trợ; trúng cache không được bảo đảm; chèn dữ liệu riêng từng user (vd danh mục chi tiêu) lên đầu prompt là phá cache, nên phần đó phải đặt sau phần cố định.
 - **Leo lên khi**: đổi provider hoặc model không có caching, hoặc tải vẫn vượt dù tỷ lệ trúng cache cao.
 
