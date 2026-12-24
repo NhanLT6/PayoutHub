@@ -115,7 +115,6 @@ stateDiagram-v2
 
 - `Paid` là trạng thái cuối: webhook `Failed` tới sau `Paid` cập nhật 0 dòng, được ghi log để người xem chứ không đổi tiền. Bank thật cũng không bảo đảm thứ tự: Stripe ghi rõ sự kiện có thể tới không theo thứ tự tạo.
 - `Failed → Approved` là quyết định của người, không tự động, vì lý do lỗi (sai số tài khoản) thường cần sửa dữ liệu trước.
-- Khung gọi `Processing` là `Sending`; trang này dùng tên trong `plan.md`.
 
 ::: details Câu hỏi thường gặp
 - What states does a payout go through?

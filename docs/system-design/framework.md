@@ -209,7 +209,7 @@ BankEvents  (BankEventId PK, PayoutId, Type, ReceivedAt)   -- webhook tới hai 
 
 - **<T>Idempotency key</T> trên `POST /payout-runs`**: finance bấm hai lần hoặc client timeout rồi gửi lại thì nhận lại đúng đợt đã tạo, không mở đợt thứ hai. Cơ chế và code: [Idempotency-Key](/aspnet-core/rest-api#idempotency-key).
 - **`UNIQUE (AffiliateId, Period)` là lưới cuối**: dù key bị mất hay code có lỗi, DB vẫn từ chối payout thứ hai cho cùng kỳ.
-- `Status` đi theo một đường: `Pending → Approved → Sending → Paid | Failed`. Chuyển trạng thái bằng câu `UPDATE` có điều kiện, dùng ở [bước 4](#double-payout).
+- `Status` đi theo một đường: `Pending → Approved → Processing → Paid | Failed`. Chuyển trạng thái bằng câu `UPDATE` có điều kiện, dùng ở [bước 4](#double-payout).
 
 ::: details Câu hỏi thường gặp
 - How do you design the API and data model for a payout system?
@@ -252,7 +252,7 @@ Ba chỗ đỏ là ba hướng đào sâu. Mỗi hướng kết thúc ở một 
 
 - **Hàng đợi chưa cần là message broker**: bảng `Payouts` với `Status = Approved` đã là hàng đợi. Worker lấy từng lô, giới hạn 10 lệnh song song (số từ [bước 2](#estimation)). Lý do và cái giá của việc thêm broker nằm ở [bước 5](#trade-offs).
 - **Bank chậm hay sập thì worker không được kéo cả hệ thống theo**: timeout, retry có backoff, <T>circuit breaker</T>. Xem [Cascading failure](/architecture/microservices#cascading-failure).
-- **Nếu sau này dùng broker**, đổi trạng thái payout và gửi message phải nằm trong cùng một transaction, nếu không sẽ có payout `Sending` mà không có message nào. Xem [Outbox](/architecture/messaging#outbox).
+- **Nếu sau này dùng broker**, đổi trạng thái payout và gửi message phải nằm trong cùng một transaction, nếu không sẽ có payout `Processing` mà không có message nào. Xem [Outbox](/architecture/messaging#outbox).
 
 ::: details Câu hỏi thường gặp
 - How do you handle a slow external bank API in a batch payout?
@@ -272,7 +272,7 @@ sequenceDiagram
     participant DB as SQL Server
     participant B as Bank API
     participant API as PayoutHub.Api
-    W->>DB: UPDATE Status=Sending WHERE Id=42 AND Status=Approved
+    W->>DB: UPDATE Status=Processing WHERE Id=42 AND Status=Approved
     DB-->>W: 1 dòng (worker khác nhận 0 dòng → bỏ qua)
     W->>B: chuyển 500, Idempotency-Key: payout-42
     B--xW: timeout: tiền đã đi chưa?
@@ -377,7 +377,7 @@ Các lựa chọn: (a) bảng Payouts + BackgroundService, (b) Azure Service Bus
 Quyết định: (a). Worker lấy lô Status=Approved bằng UPDATE có điều kiện,
 tối đa 10 lệnh song song, gửi Idempotency-Key payout-{Id} sang bank.
 
-Trade-off: tự viết retry và theo dõi lệnh kẹt ở Sending; một instance worker.
+Trade-off: tự viết retry và theo dõi lệnh kẹt ở Processing; một instance worker.
 Được: không thêm thành phần, cùng transaction với dữ liệu payout.
 
 Độ tự tin: cao ở quy mô hiện tại.
