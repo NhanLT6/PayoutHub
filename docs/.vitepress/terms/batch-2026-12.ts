@@ -476,6 +476,42 @@ const terms: Record<string, TermDef> = {
     def: 'DevOps Research and Assessment: khảo sát hằng năm về hiệu quả giao phần mềm (số liệu là tương quan).',
     link: '/ai/coding-agents',
   },
+  tpm: {
+    title: 'TPM',
+    group: 'Thiết kế & nguyên tắc',
+    def: 'Tokens per minute: hạn mức số token provider LLM cho xử lý mỗi phút; với prompt dài, TPM thường cạn trước RPM.',
+    link: '/system-design/talksum-scale',
+  },
+  rpm: {
+    title: 'RPM',
+    group: 'Thiết kế & nguyên tắc',
+    def: 'Requests per minute: hạn mức số request mỗi phút gửi tới provider LLM.',
+    link: '/system-design/talksum-scale',
+  },
+  hyperdrive: {
+    title: 'Hyperdrive',
+    group: 'Thiết kế & nguyên tắc',
+    def: 'Dịch vụ của Cloudflare giữ pool kết nối ấm tới Postgres để Worker không phải mở kết nối mới mỗi request.',
+    link: '/system-design/talksum-scale',
+  },
+  subrequest: {
+    title: 'Subrequest',
+    group: 'Thiết kế & nguyên tắc',
+    def: 'Lời gọi ra ngoài (fetch, KV, R2, D1...) trong một lần chạy Worker; số lượng mỗi lần chạy có giới hạn.',
+    link: '/system-design/talksum-scale',
+  },
+  'local-first': {
+    title: 'Local-first',
+    group: 'Thiết kế & nguyên tắc',
+    def: 'App ghi dữ liệu vào máy trước rồi đồng bộ lên server sau, nên mất mạng vẫn dùng được.',
+    link: '/system-design/talksum-scale',
+  },
+  'unit economics': {
+    title: 'Unit economics',
+    group: 'Thiết kế & nguyên tắc',
+    def: 'Chi phí và doanh thu tính trên một đơn vị (một user, một tháng), dùng để biết quy mô nào thì có lãi.',
+    link: '/system-design/talksum-scale',
+  },
 }
 
 export default terms

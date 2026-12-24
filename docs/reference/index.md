@@ -387,6 +387,11 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [Thiết kế hệ thống gửi thông báo cho 1 triệu user qua email, push, SMS](/system-design/notifications#design-notifications)
 - [User báo nhận cùng một email 3 lần. Bạn điều tra và sửa thế nào?](/system-design/notifications#duplicate-email)
 
+### [Bài mẫu: Talksum gấp 100 lần](/system-design/talksum-scale#interview)
+
+- [App dùng LLM của bạn tăng 100 lần user. Cái gì gãy trước?](/system-design/talksum-scale#ai-app-100x)
+- [Provider LLM trả 429 vào giờ cao điểm. Bạn làm gì?](/system-design/talksum-scale#llm-rate-limit)
+
 ## Web & sản phẩm
 
 ### [SEO](/web/seo#interview)

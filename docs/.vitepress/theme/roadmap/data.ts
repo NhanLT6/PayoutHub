@@ -816,7 +816,7 @@ export const stages: Stage[] = [
             status: 'todo',
             link: '/system-design/notifications',
           },
-          { text: 'Talksum gấp 100 lần', icon: 'lu:mic', status: 'todo' },
+          { text: 'Talksum gấp 100 lần', icon: 'lu:mic', status: 'todo', link: '/system-design/talksum-scale' },
         ],
       },
       {

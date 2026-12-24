@@ -104,6 +104,7 @@ export const sidebar: DefaultTheme.Sidebar = [
       { text: 'Báo cáo nặng: CQRS, materialized view và event sourcing', link: '/system-design/read-models' },
       { text: 'Bài mẫu: hệ thống payout', link: '/system-design/payout-system' },
       { text: 'Bài mẫu: gửi thông báo cho triệu user', link: '/system-design/notifications' },
+      { text: 'Bài mẫu: Talksum gấp 100 lần', link: '/system-design/talksum-scale' },
     ],
   },
   {

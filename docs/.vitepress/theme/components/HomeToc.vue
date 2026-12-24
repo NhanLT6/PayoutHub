@@ -585,6 +585,15 @@ const groups: Group[] = [
           },
         ],
       },
+      {
+        text: 'Bài mẫu: Talksum gấp 100 lần',
+        desc: 'App gọi LLM khi user tăng 100 lần: token mỗi phút cạn trước, hoá đơn AI, chi phí mỗi user, cái thang chữa.',
+        link: '/system-design/talksum-scale',
+        q: [
+          { text: 'Tăng 100 lần, gãy gì trước?', link: '/system-design/talksum-scale#ai-app-100x' },
+          { text: 'Provider trả 429', link: '/system-design/talksum-scale#llm-rate-limit' },
+        ],
+      },
     ],
   },
   {
