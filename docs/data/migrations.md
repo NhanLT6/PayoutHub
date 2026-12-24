@@ -241,7 +241,11 @@ Với dev và test local, gọi `Migrate()` lúc khởi động vẫn tiện (nh
 - Script tay không tự ghi lịch sử, nên chạy lại hay chạy thiếu đều có thể. Migration ghi vào `__EFMigrationsHistory`, và script `--idempotent` an toàn khi chạy lại.
 - Với hệ cũ không dùng EF Core, các công cụ như DbUp hay SSDT database project cũng giải cùng bài toán "ghi lại script nào đã chạy" (nhận định).
 
-<!-- TODO(Nhân): ghi một dòng cách công ty hiện tại đang đưa script SQL lên production (ai chạy, có bảng ghi lịch sử không) để mục này khớp chuyện thật. -->
+Hai cách Nhân đã gặp cho thấy rõ khác biệt:
+
+- **Công ty hiện tại:** CTO tự tay chạy script SQL lên production và chịu trách nhiệm luôn. Cách này chạy được vì có một người kiểm soát, nhưng mọi thứ phụ thuộc vào người đó: script nào đã chạy ở môi trường nào chỉ nằm trong trí nhớ hoặc ghi chú của họ.
+- **Công ty trước (EF Core):** migration tự chạy mỗi lần deploy, lần lượt qua dev, staging rồi mới tới production. Vì cùng một migration đã chạy ở môi trường trước, lỗi cú pháp, thiếu cột hay migration sai thứ tự đều lộ ra trước khi tới prod.
+- **Staging vẫn không bắt được mọi thứ.** Bảng ở prod lớn hơn nhiều, nên `ALTER` hay tạo index có thể khoá bảng lâu hoặc timeout dù ở staging chạy trong một giây. App bản cũ vẫn đang chạy trong lúc deploy, nên migration xoá hay đổi tên cột vẫn làm nó lỗi. Hai chỗ này cần [expand–contract](/system-design/safe-deployment#schema) và thử migration trên một bản sao dữ liệu cỡ prod, không chỉ dựa vào staging.
 
 ::: details Câu hỏi thường gặp
 - Migrations vs hand-written SQL scripts: what is the difference?
