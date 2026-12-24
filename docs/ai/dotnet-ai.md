@@ -134,6 +134,13 @@ Kiểm streaming, structured output và hành vi lỗi trước khi đổi. [Xem
 Fallback sang model thiếu hỗ trợ schema có thể phá hợp đồng của endpoint.
 :::
 
+::: details Câu hỏi thường gặp
+- Does IChatClient make switching LLM providers transparent?
+- Đổi provider qua IChatClient có cần test lại không?
+- Microsoft.Extensions.AI provider portability
+- Đổi sang model khác là structured output bị hỏng
+:::
+
 ### Có thể dùng dữ liệu cấu trúc ngay khi bắt đầu streaming không? {#stream-q}
 
 **App chỉ nên dùng đối tượng cấu trúc sau khi đã nhận đủ và qua kiểm tra nghiệp vụ.**
@@ -151,6 +158,13 @@ UI hiện lời giải thích dần, còn dữ liệu mà code dùng phải hoà
 JSON hợp lệ vẫn có thể chỉ đến payout ngoài phạm vi người dùng.
 :::
 
+::: details Câu hỏi thường gặp
+- Can I use structured output while it's still streaming?
+- Đang stream JSON thì dùng object luôn được không?
+- Streaming and structured output validation in .NET
+- UI hiện dần câu trả lời nhưng code đọc JSON dở dang bị lỗi
+:::
+
 ### Trace LLM cần thu gì khi prompt chứa PII? {#trace-q}
 
 **Metadata cho biết model, lỗi và độ trễ mà không cần chép nội dung nhạy cảm của cuộc gọi.**
@@ -166,6 +180,13 @@ Ghép trace ID với thời gian, model và lượng token có sẵn. [Xem cơ c
 
 ::: warning Bẫy & follow-up
 Lọc prompt trước provider và lọc telemetry là hai điểm xử lý khác nhau.
+:::
+
+::: details Câu hỏi thường gặp
+- What should LLM telemetry capture when prompts contain PII?
+- Trace LLM có nên ghi nội dung prompt không?
+- OpenTelemetry for LLM calls without sensitive data
+- Log chứa nguyên prompt có thông tin cá nhân của affiliate
 :::
 
 ## Tự kiểm tra về gọi LLM trong .NET {#self-check}

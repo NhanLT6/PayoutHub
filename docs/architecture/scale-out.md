@@ -131,6 +131,13 @@ Nếu DB hết khả năng đọc, kiểm query, cache hoặc [read replica](/ar
 Readiness giúp phân phối request, nhưng không sửa được dữ liệu chỉ tồn tại trong process cũ.
 :::
 
+::: details Câu hỏi thường gặp
+- Scaling from one to two instances, how not to lose sessions?
+- Thêm instance thì session bị mất, sửa sao?
+- Stateless app and shared Data Protection keys
+- Lên hai instance thì user bị đăng xuất ngẫu nhiên
+:::
+
 ### Hai instance cùng bật lịch, làm sao tạo một job theo kỳ? {#job-q}
 
 **Unique key theo kỳ phòng việc tạo trùng ngay tại DB, kể cả khi các instance tranh quyền chạy lịch.**
@@ -148,6 +155,13 @@ Leader có thể giảm tranh chấp. Khóa duy nhất chặn cùng kỳ khi lea
 Tạo một job và tác động bên ngoài đúng một lần là hai bài toán khác nhau.
 :::
 
+::: details Câu hỏi thường gặp
+- Two instances run the same scheduler, how to create one job per period?
+- Hai instance cùng chạy lịch thì tạo trùng job, chặn thế nào?
+- Leader election vs unique constraint for scheduled jobs
+- Mỗi kỳ bị tạo hai batch payout
+:::
+
 ### Thêm instance mà p95 vẫn tăng. Nhân xem gì? {#scale-q}
 
 **Tăng instance chỉ giúp tầng còn khả năng mở rộng, nên cần lần tới dependency đang bão hòa.**
@@ -163,6 +177,13 @@ So trace, tải DB và thời gian chờ kết nối rồi cân nhắc giới h�
 
 ::: warning Bẫy & follow-up
 Đừng lấy tải web thấp để kết luận hệ thống còn dư sức.
+:::
+
+::: details Câu hỏi thường gặp
+- Added instances but p95 latency still rises, what to check?
+- Thêm instance mà vẫn chậm thì xem gì?
+- Finding the saturated dependency when scaling out
+- Scale web lên mà DB connection pool cạn
 :::
 
 ## Tự kiểm tra về scale ngang {#self-check}

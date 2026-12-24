@@ -148,6 +148,13 @@ Trả job ID hoặc Location sau khi đã lưu request, rồi expose trạng th�
 Một `202` không cho biết job đã chạy thành công.
 :::
 
+::: details Câu hỏi thường gặp
+- What does HTTP 202 guarantee for a report export API?
+- Trả 202 Accepted nghĩa là gì?
+- Async request-reply pattern with status URL
+- Client nhận 202 rồi không biết báo cáo xong chưa
+:::
+
 ### Worker lưu file xong rồi chết trước khi ACK thì sao? {#deliver-again-q}
 
 **Job cần kết quả idempotent để lần giao lại nhận ra công việc đã hoàn tất.**
@@ -165,6 +172,13 @@ Dùng job ID để đọc lại kết quả đã lưu rồi xác nhận message.
 Nếu lưu file và cập nhật trạng thái ở hai hệ thống, phải nghĩ thêm về khoảng lỗi ở giữa.
 :::
 
+::: details Câu hỏi thường gặp
+- Worker saved the file then crashed before ACK, what happens?
+- Worker chết trước khi ACK thì message bị xử lý lại sao?
+- Idempotent job processing with at-least-once delivery
+- Báo cáo bị tạo hai lần sau khi worker restart
+:::
+
 ### Queue ngày càng dài thì thêm worker có đủ không? {#queue-full-q}
 
 **Thêm worker chỉ tăng sức xử lý khi dependency phía sau còn dư khả năng phục vụ.**
@@ -180,6 +194,13 @@ So tốc độ nhận với tốc độ hoàn tất, đo tuổi job và mức t�
 
 ::: warning Bẫy & follow-up
 Queue chuyển đỉnh tải thành thời gian chờ. Nó có giới hạn dung lượng và thời hạn.
+:::
+
+::: details Câu hỏi thường gặp
+- Queue keeps growing, is adding workers enough?
+- Queue dài ra thì thêm worker có giải quyết không?
+- Backpressure and load leveling with queues
+- Thêm worker xong DB quá tải còn job vẫn chờ lâu
 :::
 
 ## Tự kiểm tra về việc dài qua HTTP {#self-check}

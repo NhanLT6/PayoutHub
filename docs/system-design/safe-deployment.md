@@ -128,6 +128,13 @@ Thêm, ghi kép, backfill, đối chiếu, đổi đọc, rồi dọn sau cửa 
 Backfill trước khi mọi đường ghi chuyển có thể để lại giá trị mới đã cũ.
 :::
 
+::: details Câu hỏi thường gặp
+- How to rename a column in use without downtime?
+- Đổi tên cột mà app vẫn chạy thì làm sao?
+- Expand and contract migration
+- Deploy migration đổi tên cột xong bản cũ lỗi hàng loạt
+:::
+
 ### Khi nào chọn rolling thay vì blue-green? {#rolling-q}
 
 **Rolling dùng một pool thay dần, còn blue-green trả thêm chi phí cho pool tách để kiểm và đổi traffic.**
@@ -143,6 +150,13 @@ Cả hai cần kiểm bản mới và giữ tương thích nếu dùng chung DB.
 
 ::: warning Bẫy & follow-up
 Blue-green ở tầng app vẫn không tự đảo thay đổi dữ liệu.
+:::
+
+::: details Câu hỏi thường gặp
+- When to choose rolling deployment over blue-green?
+- Rolling hay blue-green, chọn khi nào?
+- Rolling vs blue-green trade-offs
+- Không đủ tiền chạy song song hai môi trường đầy đủ
 :::
 
 ### Canary lỗi sau khi dữ liệu mới đã ghi, làm gì? {#rollback-q}
@@ -161,6 +175,13 @@ Tắt hành vi mới nếu an toàn, đánh giá dữ liệu đã ghi và dùng 
 
 ::: warning Bẫy & follow-up
 Xóa một cột hoặc gửi một lệnh ra ngoài có thể cần biện pháp phục hồi riêng.
+:::
+
+::: details Câu hỏi thường gặp
+- Canary fails after new data was written, what now?
+- Canary lỗi mà dữ liệu mới đã ghi thì rollback thế nào?
+- Rollback vs roll forward with data changes
+- Rollback xong bản cũ không đọc được dữ liệu bản mới ghi
 :::
 
 ## Tự kiểm tra về deploy an toàn {#self-check}

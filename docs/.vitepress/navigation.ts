@@ -24,6 +24,7 @@ export const sidebar: DefaultTheme.Sidebar = [
       { text: 'SOLID & pattern', link: '/dotnet/solid-patterns' },
       { text: 'C# hiện đại', link: '/dotnet/modern-csharp' },
       { text: 'Collections & LINQ', link: '/dotnet/collections-linq' },
+      { text: 'Tiền và thời gian: decimal, DateTimeOffset', link: '/dotnet/money-time' },
     ],
   },
   {
@@ -33,6 +34,7 @@ export const sidebar: DefaultTheme.Sidebar = [
       { text: 'Memory & GC', link: '/runtime/memory' },
       { text: 'Async & Concurrency', link: '/runtime/async' },
       { text: 'Async: từ nút bấm tới DB', link: '/runtime/async-flow' },
+      { text: 'Channel: producer, consumer', link: '/runtime/channels' },
     ],
   },
   {
@@ -59,11 +61,16 @@ export const sidebar: DefaultTheme.Sidebar = [
     collapsed: false,
     items: [
       { text: 'EF Core: query, tracking, concurrency', link: '/data/ef-core' },
+      { text: 'EF Core migration: script, bundle, deploy', link: '/data/migrations' },
       { text: 'SQL chậm và index', link: '/data/sql-performance' },
       { text: 'Phân trang: OFFSET, keyset, cursor', link: '/data/pagination' },
       { text: 'Transaction và lock', link: '/data/transactions' },
       { text: 'Cache trong PayoutHub', link: '/data/caching' },
       { text: 'Bảng phình to: partition, sharding', link: '/data/large-tables' },
+      { text: 'SQL hay NoSQL: chọn theo mẫu truy cập', link: '/data/sql-vs-nosql' },
+      { text: 'Multi-tenancy: tách dữ liệu khách', link: '/data/multi-tenancy' },
+      { text: 'Sổ cái và đối soát tiền', link: '/data/ledger' },
+      { text: 'Audit log: ai sửa gì, lúc nào', link: '/data/audit-log' },
       { text: 'LINQ to SQL vs EF Core', link: '/data/linq-to-sql' },
       { text: 'Semantic layer: sinh SQL thống kê', link: '/data/semantic-layer' },
     ],
@@ -80,6 +87,7 @@ export const sidebar: DefaultTheme.Sidebar = [
       { text: 'Observability: từ cảnh báo tới request gây lỗi', link: '/architecture/observability' },
       { text: 'Messaging: queue, outbox, saga', link: '/architecture/messaging' },
       { text: 'Scale ngang: load balancer, stateless và leader election', link: '/architecture/scale-out' },
+      { text: 'Dự phòng: bỏ điểm chết duy nhất', link: '/architecture/redundancy' },
       { text: 'DDD', link: '/architecture/ddd' },
       { text: 'Công cụ: broker, thư viện', link: '/architecture/tooling' },
       { text: 'Hệ thống legacy nhiều host', link: '/architecture/legacy-system' },
@@ -94,6 +102,8 @@ export const sidebar: DefaultTheme.Sidebar = [
       { text: 'Deploy an toàn: rolling rollout và đổi schema', link: '/system-design/safe-deployment' },
       { text: 'Việc dài qua HTTP: 202, hàng đợi và worker', link: '/system-design/async-jobs' },
       { text: 'Báo cáo nặng: CQRS, materialized view và event sourcing', link: '/system-design/read-models' },
+      { text: 'Bài mẫu: hệ thống payout', link: '/system-design/payout-system' },
+      { text: 'Bài mẫu: gửi thông báo cho triệu user', link: '/system-design/notifications' },
     ],
   },
   {
@@ -110,6 +120,7 @@ export const sidebar: DefaultTheme.Sidebar = [
     items: [
       { text: 'Notification tương tác: Slack, Teams', link: '/integrations/interactive-notifications' },
       { text: 'Đồng bộ sang CRM qua queue', link: '/integrations/crm-sync' },
+      { text: 'Job định kỳ: PeriodicTimer, Hangfire, Quartz', link: '/integrations/scheduled-jobs' },
     ],
   },
   {
@@ -123,12 +134,33 @@ export const sidebar: DefaultTheme.Sidebar = [
       { text: 'Chọn model AI theo chi phí mỗi tác vụ đạt', link: '/ai/model-selection' },
       { text: 'Gọi LLM trong .NET với Microsoft.Extensions.AI', link: '/ai/dotnet-ai' },
       { text: 'Eval: đo trước khi tin', link: '/ai/evals' },
+      { text: 'Giao việc code cho agent', link: '/ai/coding-agents' },
     ],
   },
   {
     text: '9 · Azure',
     collapsed: false,
-    items: [{ text: 'Azure Functions & Durable Functions', link: '/azure/durable-functions' }],
+    items: [
+      { text: 'Azure Functions & Durable Functions', link: '/azure/durable-functions' },
+      { text: 'App Service và Key Vault', link: '/azure/app-service-key-vault' },
+      { text: 'Chọn dịch vụ Azure', link: '/azure/choose-services' },
+    ],
+  },
+  {
+    text: '10 · Testing',
+    collapsed: false,
+    items: [
+      { text: 'Chiến lược test: unit hay integration', link: '/testing/test-strategy' },
+      { text: 'Integration test: WebApplicationFactory, Testcontainers', link: '/testing/integration-tests' },
+    ],
+  },
+  {
+    text: '11 · DevOps',
+    collapsed: false,
+    items: [
+      { text: 'Docker và Compose', link: '/devops/docker' },
+      { text: 'Kubernetes cơ bản', link: '/devops/kubernetes' },
+    ],
   },
   {
     text: 'Legacy',

@@ -131,6 +131,13 @@ Tính cả lượt lỗi, retry và fallback rồi chia cho số tác vụ đạ
 Một cấu hình thật rẻ mà không đưa gợi ý kịp thời vẫn không đạt.
 :::
 
+::: details Câu hỏi thường gặp
+- Is a cheaper per-token model always cheaper overall?
+- Model rẻ hơn có thật sự tiết kiệm không?
+- Cost per successful task vs token price
+- Đổi sang model rẻ mà hóa đơn không giảm vì retry nhiều
+:::
+
 ### Prompt caching giảm chi phí ở bước nào? {#cache-q}
 
 **Prompt caching tái sử dụng phần xử lý đầu vào ổn định ở những lượt khớp tiền tố.**
@@ -148,6 +155,13 @@ Một cấu hình thật rẻ mà không đưa gợi ý kịp thời vẫn khôn
 Sửa phần đầu prompt có thể làm mất cache hit.
 :::
 
+::: details Câu hỏi thường gặp
+- Where does prompt caching save cost?
+- Prompt caching giảm chi phí ở phần nào?
+- How to structure prompts for cache hits?
+- Sửa system prompt xong thì cache hit tụt hẳn
+:::
+
 ### Làm sao chứng minh route qua hai model tốt hơn một model? {#route-q}
 
 **Routing phải được chấm theo kết quả cuối và tính đủ chi phí của bộ định tuyến cùng các lần gọi lại.**
@@ -163,6 +177,13 @@ So trên cùng bộ eval, gồm ca gắn nhầm nhánh. [Xem cơ chế](/ai/mode
 
 ::: warning Bẫy & follow-up
 Đo riêng chất lượng model mạnh sẽ bỏ qua câu khó bị chuyển nhầm sang nhánh nhỏ.
+:::
+
+::: details Câu hỏi thường gặp
+- How do you prove routing between two models beats one model?
+- Route câu dễ sang model nhỏ có tốt hơn thật không?
+- Evaluating model routing end to end
+- Câu khó bị chuyển nhầm sang model nhỏ nên trả lời sai
 :::
 
 ## Tự kiểm tra về chọn model và chi phí {#self-check}

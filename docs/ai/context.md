@@ -130,6 +130,14 @@ Minh họa bằng hai phiên bản quy trình và nhiều kết quả tool cũ. 
 Context rot phụ thuộc model và dữ liệu thử. Dùng eval để tìm ngưỡng hữu ích của hệ thống.
 :::
 
+::: details Câu hỏi thường gặp
+- Why does the model miss facts even though the context window isn't full?
+- Context còn chỗ mà model vẫn bỏ sót dữ kiện, vì sao?
+- What is context rot?
+- Nhét càng nhiều tool result cũ vào prompt thì bot càng trả lời lệch
+- Bot đọc nhầm phiên bản quy trình cũ dù bản mới có trong prompt
+:::
+
 ### Khi nào đưa sẵn dữ liệu và khi nào lấy đúng lúc? {#retrieval-q}
 
 **Tài liệu ổn định có thể nạp sẵn, còn trạng thái thay đổi cần tra ở lượt sử dụng.**
@@ -147,6 +155,13 @@ Giữ hướng dẫn cố định trong prompt, tìm quy trình theo câu hỏi 
 Lookup trạng thái vẫn cần server kiểm quyền và phạm vi.
 :::
 
+::: details Câu hỏi thường gặp
+- Should I preload data into the prompt or fetch it just in time?
+- Khi nào nạp sẵn tài liệu, khi nào tra lúc cần?
+- Just-in-time retrieval vs upfront context
+- Bot trả lời trạng thái payout cũ vì dữ liệu nạp từ đầu phiên
+:::
+
 ### Compaction cần giữ gì để lượt sau không trả lời sai? {#compaction-q}
 
 **Bản nén cần giữ quyết định, điều kiện, việc còn thiếu và tham chiếu nguồn.**
@@ -162,6 +177,13 @@ Minh họa bằng ghi chú giữ mã payout và lý do phải chờ đối soát
 
 ::: warning Bẫy & follow-up
 Nếu trạng thái có thể đã đổi, tra lại trước khi trả lời.
+:::
+
+::: details Câu hỏi thường gặp
+- What should a compaction summary keep?
+- Nén hội thoại thì giữ lại gì để không trả lời sai?
+- How to summarize long agent context safely?
+- Sau khi tóm tắt, bot quên mất lý do payout đang chờ đối soát
 :::
 
 ## Tự kiểm tra về context engineering {#self-check}

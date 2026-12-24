@@ -74,6 +74,18 @@ const groups: Group[] = [
           { text: 'Dictionary', link: '/dotnet/collections-linq#dictionary' },
         ],
       },
+      {
+        text: 'Tiền và thời gian',
+        desc: 'decimal thay double, làm tròn, DateTimeOffset, lưu UTC, ranh giới tháng theo giờ VN, TimeProvider.',
+        link: '/dotnet/money-time',
+        q: [
+          { text: 'Vì sao không dùng double cho tiền?', link: '/dotnet/money-time#double-vs-decimal' },
+          {
+            text: 'DateTime và DateTimeOffset khác nhau thế nào? Lưu giờ ra sao?',
+            link: '/dotnet/money-time#datetime-vs-datetimeoffset',
+          },
+        ],
+      },
     ],
   },
   {
@@ -108,6 +120,18 @@ const groups: Group[] = [
           { text: 'Luồng đầy đủ', link: '/runtime/async-flow#flow' },
           { text: 'I/O hay CPU-bound', link: '/runtime/async-flow#io-vs-cpu' },
           { text: 'Thread bị chặn', link: '/runtime/async-flow#sync-vs-async' },
+        ],
+      },
+      {
+        text: 'Channel: producer, consumer',
+        desc: 'Hàng đợi trong process, bounded và backpressure, worker nền, khi nào cần queue thật.',
+        link: '/runtime/channels',
+        q: [
+          {
+            text: 'Channel giải quyết vấn đề gì so với ConcurrentQueue?',
+            link: '/runtime/channels#channel-vs-concurrentqueue',
+          },
+          { text: 'Producer nhanh hơn consumer thì làm gì?', link: '/runtime/channels#backpressure-q' },
         ],
       },
     ],
@@ -308,6 +332,60 @@ const groups: Group[] = [
           { text: 'LLM viết SQL?', link: '/data/semantic-layer#llm-text-to-sql' },
         ],
       },
+      {
+        text: 'EF Core migration',
+        desc: 'Script idempotent, bundle, áp lúc deploy thay vì lúc khởi động, đổi tên cột không mất dữ liệu.',
+        link: '/data/migrations',
+        q: [
+          { text: 'Bạn áp EF Core migration lên production thế nào?', link: '/data/migrations#apply-in-production' },
+          {
+            text: 'Đổi tên một property rồi add migration, chuyện gì có thể xảy ra?',
+            link: '/data/migrations#rename-property',
+          },
+        ],
+      },
+      {
+        text: 'SQL hay NoSQL',
+        desc: 'Chọn theo mẫu truy cập, nhất quán và schema; partition key, RU, cross-partition.',
+        link: '/data/sql-vs-nosql',
+        q: [
+          { text: 'Hệ thống của bạn nên dùng SQL hay NoSQL?', link: '/data/sql-vs-nosql#sql-or-nosql' },
+          { text: 'Chọn partition key cho Cosmos DB thế nào?', link: '/data/sql-vs-nosql#choose-partition-key' },
+        ],
+      },
+      {
+        text: 'Multi-tenancy',
+        desc: 'DB riêng, schema riêng hay cột TenantId; global query filter, RLS, noisy neighbor.',
+        link: '/data/multi-tenancy',
+        q: [
+          {
+            text: 'Thiết kế SaaS nhiều tenant, bạn tách dữ liệu khách thế nào?',
+            link: '/data/multi-tenancy#choose-tenancy-model',
+          },
+          {
+            text: 'Làm sao chắc chắn khách A không bao giờ thấy dữ liệu của khách B?',
+            link: '/data/multi-tenancy#prevent-cross-tenant',
+          },
+        ],
+      },
+      {
+        text: 'Sổ cái và đối soát',
+        desc: 'Double-entry, số dư bằng tổng bút toán, bút toán đảo, idempotency key, đối soát với ngân hàng.',
+        link: '/data/ledger',
+        q: [
+          { text: 'Vì sao không lưu số dư trong một cột rồi UPDATE?', link: '/data/ledger#why-not-balance-column' },
+          {
+            text: 'Bank báo đã chuyển tiền nhưng hệ thống ghi pending. Bạn thiết kế thế nào để không xảy ra?',
+            link: '/data/ledger#reconciliation-design',
+          },
+        ],
+      },
+      {
+        text: 'Audit log',
+        desc: 'Ai đổi gì lúc nào: SaveChanges interceptor, bảng append-only, temporal table.',
+        link: '/data/audit-log',
+        q: [{ text: 'Thiết kế audit log cho hệ thống trả tiền thế nào?', link: '/data/audit-log#design-audit-log' }],
+      },
     ],
   },
   {
@@ -417,6 +495,15 @@ const groups: Group[] = [
           { text: 'Migrate bắt đầu từ đâu', link: '/architecture/legacy-system#legacy-migration-start' },
         ],
       },
+      {
+        text: 'Dự phòng',
+        desc: 'Bỏ điểm chết duy nhất: nhiều instance, availability zone, geo-replication, RPO/RTO, diễn tập failover.',
+        link: '/architecture/redundancy',
+        q: [
+          { text: 'Làm sao hệ thống không sập khi một máy chết?', link: '/architecture/redundancy#no-spof' },
+          { text: 'RPO và RTO là gì, áp vào hệ thống payout thế nào?', link: '/architecture/redundancy#rpo-rto-q' },
+        ],
+      },
     ],
   },
   {
@@ -468,6 +555,36 @@ const groups: Group[] = [
           { text: 'Sao không RowVersion', link: '/system-design/flash-sale#optimistic-hot-row' },
         ],
       },
+      {
+        text: 'Bài mẫu: hệ thống payout',
+        desc: 'Duyệt, gửi bank, webhook; data model, máy trạng thái, năm điểm hỏng và cách chữa.',
+        link: '/system-design/payout-system',
+        q: [
+          {
+            text: 'Thiết kế hệ thống trả tiền cho affiliate, đi từ lúc duyệt tới lúc tiền tới nơi',
+            link: '/system-design/payout-system#design-payout-system',
+          },
+          {
+            text: 'Webhook Failed tới sau Paid. Hệ thống của bạn làm gì?',
+            link: '/system-design/payout-system#late-webhook',
+          },
+        ],
+      },
+      {
+        text: 'Bài mẫu: thông báo cho triệu user',
+        desc: 'Fan-out qua queue, mỗi kênh một worker, opt-out, dedupe, rate limit của provider, DLQ.',
+        link: '/system-design/notifications',
+        q: [
+          {
+            text: 'Thiết kế hệ thống gửi thông báo cho 1 triệu user qua email, push, SMS',
+            link: '/system-design/notifications#design-notifications',
+          },
+          {
+            text: 'User báo nhận cùng một email 3 lần. Bạn điều tra và sửa thế nào?',
+            link: '/system-design/notifications#duplicate-email',
+          },
+        ],
+      },
     ],
   },
   {
@@ -510,6 +627,21 @@ const groups: Group[] = [
         desc: 'Lưu nội bộ trước, queue mang ID, giữ ID bên kia, đọc body lỗi, dropdown thiếu option, sai thứ tự, nhiều đường ghi.',
         link: '/integrations/crm-sync',
         q: [{ text: 'Thiết kế đồng bộ', link: '/integrations/crm-sync#design-sync' }],
+      },
+      {
+        text: 'Job định kỳ',
+        desc: 'PeriodicTimer, Hangfire, Quartz, timer trigger; chạy trùng khi nhiều instance, job idempotent.',
+        link: '/integrations/scheduled-jobs',
+        q: [
+          {
+            text: 'Deploy hai instance, job định kỳ chạy hai lần. Xử lý thế nào?',
+            link: '/integrations/scheduled-jobs#two-instances-q',
+          },
+          {
+            text: 'App restart đúng giờ chạy, job cuối tháng bị lỡ. Thiết kế lại thế nào?',
+            link: '/integrations/scheduled-jobs#missed-run-q',
+          },
+        ],
       },
     ],
   },
@@ -580,6 +712,15 @@ const groups: Group[] = [
           { text: 'pass@k và pass^k', link: '/ai/evals#compare-pass-metrics' },
         ],
       },
+      {
+        text: 'Giao việc code cho agent',
+        desc: 'Duyệt plan, check pass/fail, hook và deny rule, reviewer context mới, cổng prod, giữ hiểu code.',
+        link: '/ai/coding-agents',
+        q: [
+          { text: 'Bạn kiểm soát chất lượng code do AI agent viết thế nào?', link: '/ai/coding-agents#control-agent' },
+          { text: 'Dùng AI có làm developer kém đi không?', link: '/ai/coding-agents#ai-skill-q' },
+        ],
+      },
     ],
   },
   {
@@ -596,6 +737,68 @@ const groups: Group[] = [
           { text: 'Pause, override agent', link: '/azure/durable-functions#control-agent-run' },
         ],
       },
+      {
+        text: 'App Service và Key Vault',
+        desc: 'Plan, slot, scale out, app settings, Key Vault reference qua managed identity, xoay secret.',
+        link: '/azure/app-service-key-vault',
+        q: [
+          {
+            text: 'Bạn giữ connection string production ở đâu và app đọc nó thế nào?',
+            link: '/azure/app-service-key-vault#where-secrets',
+          },
+          {
+            text: 'Deploy không downtime trên App Service thế nào?',
+            link: '/azure/app-service-key-vault#zero-downtime',
+          },
+        ],
+      },
+      {
+        text: 'Chọn dịch vụ Azure',
+        desc: 'Service Bus, Event Grid hay Event Hubs; App Service, Functions, Container Apps hay AKS.',
+        link: '/azure/choose-services',
+        q: [
+          {
+            text: 'Service Bus, Event Grid và Event Hubs khác nhau thế nào?',
+            link: '/azure/choose-services#messaging-choice',
+          },
+          {
+            text: 'Bạn chạy một .NET API và một worker trên Azure ở đâu?',
+            link: '/azure/choose-services#compute-choice',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    title: 'Testing',
+    hint: 'Unit, integration, SQL thật trong container',
+    pages: [
+      {
+        text: 'Chiến lược test',
+        desc: 'Unit cho rule nghiệp vụ, integration cho controller + EF + SQL, test double, vì sao không dùng EF InMemory.',
+        link: '/testing/test-strategy',
+        q: [
+          {
+            text: 'Unit test và integration test khác nhau thế nào, khi nào dùng loại nào?',
+            link: '/testing/test-strategy#unit-vs-integration',
+          },
+          {
+            text: 'Vì sao không nên test bằng EF Core InMemory provider?',
+            link: '/testing/test-strategy#why-not-inmemory',
+          },
+        ],
+      },
+      {
+        text: 'Integration test',
+        desc: 'WebApplicationFactory thay service, Testcontainers dựng SQL Server thật, fixture, reset dữ liệu.',
+        link: '/testing/integration-tests',
+        q: [
+          {
+            text: 'Bạn viết integration test cho ASP.NET Core API thế nào?',
+            link: '/testing/integration-tests#how-integration-test',
+          },
+        ],
+      },
     ],
   },
   {
@@ -603,8 +806,28 @@ const groups: Group[] = [
     hint: 'Container, Kubernetes',
     soon: { text: 'Sắp học ở M8', link: '/progress/plan#m8' },
     pages: [
-      { text: 'Container & Docker', desc: 'Dockerfile multi-stage, docker compose, config qua env var.' },
-      { text: 'Kubernetes', desc: 'Pod, Deployment, Service, probe chạy thật trên cluster local.' },
+      {
+        text: 'Docker và Compose',
+        desc: 'Image và container, Dockerfile multi-stage, layer cache, compose chạy Api + FakeBank + SQL Server.',
+        link: '/devops/docker',
+        q: [
+          {
+            text: 'Image và container khác nhau thế nào? Viết Dockerfile cho app .NET ra sao?',
+            link: '/devops/docker#image-container-q',
+          },
+        ],
+      },
+      {
+        text: 'Kubernetes cơ bản',
+        desc: 'Pod, Deployment, Service, Ingress, ConfigMap/Secret, rolling update, CrashLoopBackOff.',
+        link: '/devops/kubernetes',
+        q: [
+          {
+            text: 'Giải thích pod, deployment, service. Rolling update tránh downtime thế nào?',
+            link: '/devops/kubernetes#k8s-basics-q',
+          },
+        ],
+      },
     ],
   },
 ]

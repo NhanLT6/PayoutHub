@@ -168,7 +168,7 @@ const terms: Record<string, TermDef> = {
     title: 'Filtered index',
     full: 'PostgreSQL: partial index',
     group: data,
-    def: 'Index chỉ chứa những dòng khớp một điều kiện (`WHERE Status = \'Pending\'`): nhỏ và rẻ khi giá trị cần tìm là phần nhỏ của bảng. Query phải dùng hằng số khớp filter, không phải tham số.',
+    def: "Index chỉ chứa những dòng khớp một điều kiện (`WHERE Status = 'Pending'`): nhỏ và rẻ khi giá trị cần tìm là phần nhỏ của bảng. Query phải dùng hằng số khớp filter, không phải tham số.",
     link: '/data/sql-performance#filtered-index',
   },
   'keyset pagination': {
@@ -200,7 +200,7 @@ const terms: Record<string, TermDef> = {
     title: 'Sargable',
     full: 'Search ARGument ABLE',
     group: data,
-    def: 'Điều kiện mà index seek được: so sánh trên **cột trần** (`CreatedAt >= @from`). Bọc cột trong hàm (`YEAR(CreatedAt) = 2026`), `LIKE \'%son\'` hay implicit conversion thì SQL phải tính lại cho từng dòng, thành Scan.',
+    def: "Điều kiện mà index seek được: so sánh trên **cột trần** (`CreatedAt >= @from`). Bọc cột trong hàm (`YEAR(CreatedAt) = 2026`), `LIKE '%son'` hay implicit conversion thì SQL phải tính lại cho từng dòng, thành Scan.",
     link: '/data/sql-performance#sargable',
   },
   'extended events': {
@@ -210,7 +210,7 @@ const terms: Record<string, TermDef> = {
     def: 'Cơ chế bắt sự kiện nhẹ của SQL Server (vd mọi câu chạy quá 1 giây), thay cho SQL Profiler đã deprecated và nặng trên production. Dùng để bắt chuyện **đang xảy ra**; Query Store dùng để xem lịch sử.',
     link: '/data/sql-performance#extended-events',
   },
-  'dbcommandinterceptor': {
+  dbcommandinterceptor: {
     title: 'DbCommandInterceptor',
     group: data,
     def: 'Class của EF Core để chen vào trước/sau mỗi lần chạy một `DbCommand`. Hay dùng để log riêng các câu chạy quá N ms. Đăng ký bằng `AddInterceptors(...)`.',

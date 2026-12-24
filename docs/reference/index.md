@@ -60,6 +60,11 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [Các cặp toán tử LINQ hay bị hỏi](/dotnet/collections-linq#linq-pairs)
 - [Big-O và các bẫy O(n²) ẩn trong code business](/dotnet/collections-linq#hidden-on2)
 
+### [Tiền và thời gian](/dotnet/money-time#interview)
+
+- [Vì sao không dùng double cho tiền?](/dotnet/money-time#double-vs-decimal)
+- [DateTime và DateTimeOffset khác nhau thế nào? Lưu giờ ra sao?](/dotnet/money-time#datetime-vs-datetimeoffset)
+
 ## Runtime & Async
 
 ### [Runtime & Memory](/runtime/memory)
@@ -87,6 +92,12 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [ValueTask vs Task](/runtime/async#valuetask)
 - [Thread safety: race condition và các công cụ đồng bộ](/runtime/async#thread-safety)
 - [Task.Yield() dùng để làm gì?](/runtime/async#task-yield)
+
+### [Channel: producer, consumer](/runtime/channels#interview)
+
+- [Channel giải quyết vấn đề gì so với ConcurrentQueue?](/runtime/channels#channel-vs-concurrentqueue)
+- [Producer nhanh hơn consumer thì làm gì?](/runtime/channels#backpressure-q)
+- [Khi nào dùng Channel, khi nào dùng Service Bus?](/runtime/channels#channel-vs-service-bus)
 
 ## ASP.NET Core
 
@@ -218,6 +229,30 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [Query thống kê trả số lớn hơn thực tế sau khi thêm JOIN. Vì sao?](/data/semantic-layer#inflated-count)
 - [Cho LLM trả lời câu hỏi thống kê: có để nó viết SQL không?](/data/semantic-layer#llm-text-to-sql)
 
+### [EF Core migration](/data/migrations#interview)
+
+- [Bạn áp EF Core migration lên production thế nào?](/data/migrations#apply-in-production)
+- [Đổi tên một property rồi add migration, chuyện gì có thể xảy ra?](/data/migrations#rename-property)
+
+### [SQL hay NoSQL](/data/sql-vs-nosql#interview)
+
+- [Hệ thống của bạn nên dùng SQL hay NoSQL?](/data/sql-vs-nosql#sql-or-nosql)
+- [Chọn partition key cho Cosmos DB thế nào?](/data/sql-vs-nosql#choose-partition-key)
+
+### [Multi-tenancy](/data/multi-tenancy#interview)
+
+- [Thiết kế SaaS nhiều tenant, bạn tách dữ liệu khách thế nào?](/data/multi-tenancy#choose-tenancy-model)
+- [Làm sao chắc chắn khách A không bao giờ thấy dữ liệu của khách B?](/data/multi-tenancy#prevent-cross-tenant)
+
+### [Sổ cái và đối soát](/data/ledger#interview)
+
+- [Vì sao không lưu số dư trong một cột rồi UPDATE?](/data/ledger#why-not-balance-column)
+- [Bank báo đã chuyển tiền nhưng hệ thống ghi pending. Bạn thiết kế thế nào để không xảy ra?](/data/ledger#reconciliation-design)
+
+### [Audit log](/data/audit-log#interview)
+
+- [Thiết kế audit log cho hệ thống trả tiền thế nào?](/data/audit-log#design-audit-log)
+
 ## Kiến trúc phân tán
 
 ### [Nhất quán phân tán: strong, eventual và CAP](/architecture/distributed-consistency#interview)
@@ -301,6 +336,12 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [Hệ thống của bạn có điểm yếu kiến trúc nào, và bạn sẽ cải thiện gì trước?](/architecture/legacy-system#legacy-weaknesses)
 - [Migrate một hệ thống WebForms nhiều host lên .NET 10: bắt đầu từ đâu?](/architecture/legacy-system#legacy-migration-start)
 
+### [Dự phòng: bỏ điểm chết duy nhất](/architecture/redundancy#interview)
+
+- [Làm sao hệ thống không sập khi một máy chết?](/architecture/redundancy#no-spof)
+- [RPO và RTO là gì, áp vào hệ thống payout thế nào?](/architecture/redundancy#rpo-rto-q)
+- [Active-active hay active-passive?](/architecture/redundancy#active-active-q)
+
 ## System design
 
 ### [Việc dài qua HTTP: 202, hàng đợi và worker](/system-design/async-jobs#interview)
@@ -336,6 +377,16 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [Đưa tồn kho lên Redis được không?](/system-design/flash-sale#redis-stock)
 - [Làm sao để hệ thống không sập lúc 12:00?](/system-design/flash-sale#flash-sale-spike)
 
+### [Bài mẫu: hệ thống payout](/system-design/payout-system#interview)
+
+- [Thiết kế hệ thống trả tiền cho affiliate, đi từ lúc duyệt tới lúc tiền tới nơi](/system-design/payout-system#design-payout-system)
+- [Webhook Failed tới sau Paid. Hệ thống của bạn làm gì?](/system-design/payout-system#late-webhook)
+
+### [Bài mẫu: gửi thông báo cho triệu user](/system-design/notifications#interview)
+
+- [Thiết kế hệ thống gửi thông báo cho 1 triệu user qua email, push, SMS](/system-design/notifications#design-notifications)
+- [User báo nhận cùng một email 3 lần. Bạn điều tra và sửa thế nào?](/system-design/notifications#duplicate-email)
+
 ## Web & sản phẩm
 
 ### [SEO](/web/seo#interview)
@@ -360,6 +411,12 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 ### [Đồng bộ sang CRM](/integrations/crm-sync#interview)
 
 - [Đồng bộ dữ liệu sang một hệ thống bên ngoài, bạn thiết kế thế nào?](/integrations/crm-sync#design-sync)
+
+### [Job định kỳ](/integrations/scheduled-jobs#interview)
+
+- [Deploy hai instance, job định kỳ chạy hai lần. Xử lý thế nào?](/integrations/scheduled-jobs#two-instances-q)
+- [App restart đúng giờ chạy, job cuối tháng bị lỡ. Thiết kế lại thế nào?](/integrations/scheduled-jobs#missed-run-q)
+- [Hangfire và Quartz.NET khác nhau thế nào?](/integrations/scheduled-jobs#hangfire-vs-quartz)
 
 ## AI trong app
 
@@ -408,6 +465,11 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [Vì sao chấm kết quả thay vì chấm đúng đường đi?](/ai/evals#grade-outcomes)
 - [Khi nào dùng pass@k, khi nào dùng pass^k?](/ai/evals#compare-pass-metrics)
 
+### [Giao việc code cho agent](/ai/coding-agents#interview)
+
+- [Bạn kiểm soát chất lượng code do AI agent viết thế nào?](/ai/coding-agents#control-agent)
+- [Dùng AI có làm developer kém đi không?](/ai/coding-agents#ai-skill-q)
+
 ## Azure
 
 ### [Azure Functions và Durable Functions](/azure/durable-functions#interview)
@@ -425,6 +487,38 @@ Nói định nghĩa trong 1 câu (Trả lời nhanh), rồi nối ngay sang 1 ca
 - [Cloudflare Durable Objects có giống Azure Durable Functions không?](/azure/durable-functions#cf-durable-objects)
 - [Deploy code mới khi còn instance đang chạy thì sao?](/azure/durable-functions#orchestration-versioning)
 
+### [App Service và Key Vault](/azure/app-service-key-vault#interview)
+
+- [Bạn giữ connection string production ở đâu và app đọc nó thế nào?](/azure/app-service-key-vault#where-secrets)
+- [Deploy không downtime trên App Service thế nào?](/azure/app-service-key-vault#zero-downtime)
+- [App settings trên portal và appsettings.json, cái nào thắng?](/azure/app-service-key-vault#config-precedence)
+
+### [Chọn dịch vụ Azure](/azure/choose-services#interview)
+
+- [Service Bus, Event Grid và Event Hubs khác nhau thế nào?](/azure/choose-services#messaging-choice)
+- [Bạn chạy một .NET API và một worker trên Azure ở đâu?](/azure/choose-services#compute-choice)
+
+## Testing
+
+### [Chiến lược test](/testing/test-strategy#interview)
+
+- [Unit test và integration test khác nhau thế nào, khi nào dùng loại nào?](/testing/test-strategy#unit-vs-integration)
+- [Vì sao không nên test bằng EF Core InMemory provider?](/testing/test-strategy#why-not-inmemory)
+
+### [Integration test](/testing/integration-tests#interview)
+
+- [Bạn viết integration test cho ASP.NET Core API thế nào?](/testing/integration-tests#how-integration-test)
+
+## DevOps
+
+### [Docker và Compose](/devops/docker#interview)
+
+- [Image và container khác nhau thế nào? Viết Dockerfile cho app .NET ra sao?](/devops/docker#image-container-q)
+
+### [Kubernetes cơ bản](/devops/kubernetes#interview)
+
+- [Giải thích pod, deployment, service. Rolling update tránh downtime thế nào?](/devops/kubernetes#k8s-basics-q)
+
 ## Chưa viết
 
-AuthN/AuthZ · Testing · Migration Framework → .NET · Kiến trúc mức senior · Question bank
+AuthN/AuthZ · Migration Framework → .NET · Kiến trúc mức senior · Question bank

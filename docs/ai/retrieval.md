@@ -351,6 +351,13 @@ MeetA dùng regex để định tuyến tới tài liệu kỹ thuật (technica
 Rút danh sách còn hai đoạn sẽ loại mất quy trình cần tìm trong ví dụ.
 :::
 
+::: details Câu hỏi thường gặp
+- Why not run a cross-encoder over the whole corpus?
+- Sao không dùng reranker chấm toàn bộ kho tài liệu?
+- Bi-encoder vs cross-encoder cost
+- Chấm lại từng đoạn với câu hỏi thì quá chậm
+:::
+
 ### Reranker có sửa được mọi lỗi tìm kiếm? {#limits}
 
 ::: tip Trả lời nhanh
@@ -364,6 +371,13 @@ Rút danh sách còn hai đoạn sẽ loại mất quy trình cần tìm trong v
 
 ::: warning Bẫy & follow-up
 Nếu prompt đã đủ tài liệu, hãy đọc lại câu trả lời và kiểm tra từng khẳng định.
+:::
+
+::: details Câu hỏi thường gặp
+- Can a reranker fix every retrieval failure?
+- Reranker có cứu được khi đoạn đúng không nằm trong ứng viên?
+- Why reranking doesn't improve recall
+- Đã thêm reranker mà bot vẫn không tìm ra quy trình
 :::
 
 ### Khi nào chatbot cần hỏi lại hoặc tra cứu thêm? {#abstain}
@@ -381,6 +395,13 @@ Nếu prompt đã đủ tài liệu, hãy đọc lại câu trả lời và ki�
 Một kết quả tìm kiếm điểm cao vẫn có thể nói về gửi email.
 :::
 
+::: details Câu hỏi thường gặp
+- When should a chatbot ask a clarifying question or look up more data?
+- Khi nào bot nên hỏi lại thay vì trả lời luôn?
+- RAG abstention and clarification
+- Hỏi “sao chưa nhận tiền” mà bot trả lời bằng quy trình gửi email
+:::
+
 ### Người dùng chỉ mô tả triệu chứng thì tìm thế nào? {#symptom-gap}
 
 ::: tip Trả lời nhanh
@@ -394,6 +415,13 @@ Một kết quả tìm kiếm điểm cao vẫn có thể nói về gửi email.
 
 ::: warning Bẫy & follow-up
 Một hint ghi “đã bị từ chối” sẽ làm lẫn hai tình huống có và chưa có kết quả.
+:::
+
+::: details Câu hỏi thường gặp
+- How to retrieve docs when users only describe symptoms?
+- Người dùng chỉ kể triệu chứng thì tìm tài liệu kiểu gì?
+- Vocabulary mismatch in retrieval, doc2query
+- Hỏi “tiền treo mãi” mà không ra trang chờ xác minh
 :::
 
 ### Làm sao biết một thay đổi retrieval tốt hơn? {#measure-change}
@@ -411,7 +439,16 @@ Một hint ghi “đã bị từ chối” sẽ làm lẫn hai tình huống có
 Số câu có nguồn trong top 3 tăng vẫn có thể đi kèm nhiều câu trả lời suy diễn hơn.
 :::
 
+::: details Câu hỏi thường gặp
+- How do you know a retrieval change is actually better?
+- Đổi cách tìm kiếm thì đo thế nào cho chắc?
+- Evaluating retrieval changes with paired comparison
+- Top 3 tăng mà câu trả lời lại suy diễn nhiều hơn
+:::
+
 ## Tự kiểm tra {#self-check}
+
+**Mỗi câu dưới đây kèm đáp án ngắn, suy ra từ các mục trên trang.**
 
 - Quy trình đứng hạng 12. Chatbot tìm 10 ứng viên rồi gửi 3 đoạn. Tăng số đoạn gửi lên 5 có giúp không?
 

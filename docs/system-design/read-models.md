@@ -133,6 +133,13 @@ Cho ví dụ command duyệt kiểm luật, query báo cáo chỉ cần tổng t
 Tách database và cập nhật async mới phát sinh chuyện đồng bộ hai store.
 :::
 
+::: details Câu hỏi thường gặp
+- Does CQRS require two separate databases?
+- CQRS có phải tách hai database không?
+- CQRS with a single data store
+- Tách read DB xong báo cáo bị lệch với dữ liệu gốc
+:::
+
 ### Làm sao cập nhật bảng tổng mà không cộng cùng một payout hai lần? {#projection-q}
 
 **Projection cần xử lý idempotent vì message có thể xuất hiện lại sau lần ghi thành công.**
@@ -150,6 +157,13 @@ Ghi dấu event đã xử lý và số tổng cùng một transaction tại read
 Phân biệt cùng event được giao lại với hai event nghiệp vụ khác nhau cho một payout.
 :::
 
+::: details Câu hỏi thường gặp
+- How to update a summary table without counting a payout twice?
+- Cập nhật bảng tổng sao cho không cộng trùng?
+- Idempotent projections with processed event IDs
+- Message giao lại làm tổng tiền báo cáo bị gấp đôi
+:::
+
 ### Event sourcing khác audit log bên cạnh bảng thế nào? {#event-source-q}
 
 **Trong event sourcing, chuỗi event có thẩm quyền để dựng trạng thái, còn audit log có thể chỉ là lịch sử phụ.**
@@ -165,6 +179,13 @@ Chỉ ra hệ thống đọc nguồn nào khi cần dựng lại payout từ đ�
 
 ::: warning Bẫy & follow-up
 Phát event cho report worker vẫn có thể dùng dòng payout làm nguồn chính.
+:::
+
+::: details Câu hỏi thường gặp
+- How is event sourcing different from an audit log table?
+- Event sourcing khác audit log thế nào?
+- Event store as source of truth
+- Có bảng lịch sử rồi thì có phải là event sourcing chưa?
 :::
 
 ## Tự kiểm tra về read model cho báo cáo {#self-check}

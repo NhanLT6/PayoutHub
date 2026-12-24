@@ -144,6 +144,13 @@ Dùng ví dụ replica không xác nhận được primary vừa ghi gì. [Xem c
 CAP availability là bảo đảm theo mô hình của định lý, khác chỉ số uptime đo theo tháng.
 :::
 
+::: details Câu hỏi thường gặp
+- Does CAP mean pick two out of three?
+- CAP có đúng là chọn 2 trong 3 không?
+- What does CAP really say during a network partition?
+- Mạng giữa hai node bị cắt thì hệ thống nên trả lời hay từ chối?
+:::
+
 ### Vừa duyệt payout mà màn hình vẫn hiện chờ duyệt. Sửa ở đâu? {#replica-q}
 
 **Đường đọc sau write cần đúng cam kết của use case nếu replica bất đồng bộ có thể còn cũ.**
@@ -161,6 +168,13 @@ CAP availability là bảo đảm theo mô hình của định lý, khác chỉ 
 Hiện đúng trên UI vẫn cần kiểm điều kiện khi thực thi lệnh.
 :::
 
+::: details Câu hỏi thường gặp
+- Approved a payout but the screen still shows pending, why?
+- Vừa duyệt mà màn hình vẫn pending
+- Read-your-writes with async replicas
+- Đọc từ read replica bị trễ nên thấy trạng thái cũ
+:::
+
 ### PACELC có ích gì khi cả hai node đều khỏe? {#pacelc-q}
 
 **PACELC nhắc rằng thời gian phối hợp qua mạng vẫn góp vào độ trễ lúc vận hành bình thường.**
@@ -176,6 +190,13 @@ Cho ví dụ write phải chờ được xác nhận ở vùng khác. [Xem cơ c
 
 ::: warning Bẫy & follow-up
 Hỏi rõ cam kết của thao tác và cấu hình replication trước khi kết luận.
+:::
+
+::: details Câu hỏi thường gặp
+- What does PACELC add beyond CAP?
+- PACELC dùng làm gì khi không có partition?
+- Latency vs consistency in normal operation
+- Write chậm vì phải chờ replica ở vùng khác xác nhận
 :::
 
 ## Tự kiểm tra về nhất quán phân tán {#self-check}

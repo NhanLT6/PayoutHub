@@ -134,6 +134,13 @@ Khoanh route và thời điểm, lấy trace mẫu rồi tìm log cùng trace ID
 Trace phụ thuộc instrumentation và sampling. Không thấy span chưa đủ để kết luận dependency không được gọi.
 :::
 
+::: details Câu hỏi thường gặp
+- API is slow: when do I use metrics, traces and logs?
+- API chậm thì xem metric, trace hay log trước?
+- Three pillars of observability in troubleshooting
+- p95 tăng mà không biết chậm ở công đoạn nào
+:::
+
 ### Error budget giúp quyết định khi nào cần làm reliability thế nào? {#budget-q}
 
 **Error budget biến mức lỗi chấp nhận được thành ngưỡng để ưu tiên việc cải thiện độ tin cậy.**
@@ -152,6 +159,13 @@ Tính số lượt được phép không đạt từ SLO và theo dõi tốc đ�
 Chọn SLI theo trải nghiệm người dùng trước khi dùng tỷ lệ để quy trách nhiệm.
 :::
 
+::: details Câu hỏi thường gặp
+- How does an error budget decide when to work on reliability?
+- Error budget là gì, dùng để quyết định gì?
+- SLO and error budget policy
+- Team cứ ship feature trong khi lỗi người dùng tăng dần
+:::
+
 ### Vì sao alert theo burn rate thay vì mọi lúc CPU cao? {#alert-q}
 
 **Burn rate phản ánh tốc độ vi phạm cam kết với người dùng, còn CPU giúp tìm nguyên nhân.**
@@ -167,6 +181,13 @@ Cho ví dụ CPU cao trong job nền mà API vẫn đúng thời hạn, rồi x�
 
 ::: warning Bẫy & follow-up
 CPU cao vẫn đáng cảnh báo khi chính nó báo trước giới hạn nghiêm trọng có hành động rõ ràng.
+:::
+
+::: details Câu hỏi thường gặp
+- Why alert on burn rate instead of high CPU?
+- Sao không cảnh báo mỗi khi CPU cao?
+- Burn rate alerting vs resource alerts
+- Bị page lúc nửa đêm vì CPU cao mà API vẫn bình thường
 :::
 
 ## Tự kiểm tra về observability {#self-check}
