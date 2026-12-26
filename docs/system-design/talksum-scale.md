@@ -157,7 +157,13 @@ hoà vốn khi               số user trả tiền × lãi / user ≥ chi phí 
 - **Neon pooler** (thêm `-pooler` vào hostname): PgBouncer nhận tối đa 10.000 kết nối client và chia sẻ một nhóm nhỏ kết nối thật, mỗi pool tối đa 90% `max_connections` của compute. Transaction mode không hỗ trợ `SET`, `LISTEN`/`NOTIFY`, advisory lock theo session; migration nên dùng kết nối trực tiếp.
 - **Hyperdrive** (Cloudflare khuyên dùng cho Workers nối Neon): bắt tay ở gần Worker, giữ pool kết nối ấm ở gần database, và giới hạn tổng số kết nối tới DB gốc. Nó còn cache câu đọc theo `max_age` nhưng **không** xoá cache khi có ghi, nên endpoint đọc ngay sau ghi (pull sau push của sync) cần cấu hình tắt cache.
 
-<!-- TODO(Nhân): ghi Talksum đang nối Neon bằng cách nào (Neon serverless driver, pooler hay Hyperdrive) để mục này nói đúng hiện trạng. -->
+**Talksum hiện chưa dùng cả hai: Worker gọi Neon bằng serverless driver (`@neondatabase/serverless`) qua HTTP, nên mỗi câu SQL là một request HTTP và Worker không giữ kết nối Postgres nào giữa các request.** Đọc từ code `api/`:
+
+- Truy vấn thường đi qua Drizzle với `drizzle-orm/neon-http`. Chỗ cần ghi nhiều lệnh cùng lúc dùng `db.batch`.
+- Sync gọi thẳng driver: `sql.transaction([...])` gửi cả lô lệnh trong một transaction Postgres bằng đúng một request HTTP. Vì cả lô đi một lần, transaction không thể đọc kết quả giữa chừng rồi mới quyết lệnh sau (non-interactive).
+- Repo không cho biết chuỗi kết nối production có trỏ vào pooler hay không, vì `DATABASE_URL` là secret.
+
+Hệ quả khi scale: Worker không tự làm cạn kết nối như khi mở TCP mỗi request, nên bài toán đổi thành số round trip HTTP mỗi request. Endpoint nào chạy nhiều câu SQL nối tiếp thì gộp vào `batch` hoặc `transaction`. Khi cần transaction tương tác hay độ trễ thấp hơn, chuyển sang WebSocket của driver hoặc Hyperdrive mới đáng cân nhắc (nhận định).
 
 ::: details Câu hỏi thường gặp
 - How do Cloudflare Workers connect to Postgres at scale?
