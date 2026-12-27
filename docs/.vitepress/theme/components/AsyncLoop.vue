@@ -15,13 +15,15 @@ const steps = [
   { h: '#why-async', d: 'SQL đang chạy query mà **không thread nào của app đứng chờ**. DB xong thì OS reo chuông (**IOCP**).' },
   { h: '#how-await-works', d: 'Chuông đẩy phần code sau `await` (**continuation**) của #42 vào hàng đợi, như một việc mới. Phiếu này trỏ tới đồ dở trên heap (cùng màu tím).' },
   { h: '#configureawait', d: 'Thread rảnh nào cũng nhặt được, lần này là **W5**, không phải W2. W5 lấy đồ dở trên heap, chạy tiếp phần sau await tới hết method: **Task ✓**, caller nhận kết quả.' },
+  { h: '#how-await-works', d: '**Gộp lại:** thread chỉ đi qua lại **pool ⇄ CPU**; đồ dở của method nằm trên **heap**; I/O báo về bằng **chuông** rồi thành một việc mới trong hàng đợi. W2 chạy phần trước `await`, W5 chạy phần sau.' },
 ]
 const step = ref(1)
 const md = (t: string) => t.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>')
-const on = (k: number) => step.value === k || (k === 1 && step.value === 7)
+const on = (k: number) => step.value === k || (k === 1 && step.value === 7) || step.value === 8
+const S = computed(() => step.value === 8) // bước tổng kết: hiện mọi đường cùng lúc
 
 // Ai đang ngồi CPU, ai nằm trong pool.
-const cpu = computed(() => (step.value <= 3 ? 'W2' : step.value === 7 ? 'W5' : 'W3')) // bước 4–6: W3 nhặt một việc khác trong hàng đợi
+const cpu = computed(() => (step.value <= 3 ? 'W2' : step.value >= 7 ? 'W5' : 'W3')) // bước 4–6: W3 nhặt một việc khác trong hàng đợi
 const pool = computed(() => {
   if (step.value <= 3) return ['W3', 'W5']
   if (step.value <= 6) return ['W2', 'W5']
@@ -35,7 +37,7 @@ const smState = computed(() => (step.value === 7 ? 2 : 1))
   <div class="al">
     <div class="al-steps">
       <button v-for="(s, i) in steps" :key="i" :class="['al-btn', { on: step === i + 1 }]" @click="step = i + 1">
-        Bước {{ i + 1 }}
+        {{ i === steps.length - 1 ? 'Tổng kết' : 'Bước ' + (i + 1) }}
       </button>
     </div>
     <p class="al-cap">
@@ -56,7 +58,7 @@ const smState = computed(() => (step.value === 7 ? 2 : 1))
           <rect x="160" y="116" width="66" height="24" rx="3" class="job gone" />
           <text class="tag dimt" x="193" y="133" text-anchor="middle">{{ step === 1 ? '#42' : 'tiếp' }}</text>
         </g>
-        <g v-if="step === 6">
+        <g v-if="step === 6 || S">
           <rect x="160" y="114" width="118" height="28" rx="4" class="job cont" />
           <text class="tag cont-t" x="219" y="133" text-anchor="middle">tiếp #42</text>
         </g>
@@ -72,15 +74,24 @@ const smState = computed(() => (step.value === 7 ? 2 : 1))
         <text class="lbl" x="640" y="68">CPU</text>
         <rect x="706" y="104" width="86" height="86" rx="10" fill="#334155" />
         <rect x="722" y="120" width="54" height="54" rx="4" fill="#22c55e" />
-        <path d="M676 196 q-8 -12 0 -24 t0 -24 t0 -24 t0 -24" class="strand big" :style="{ stroke: color(cpu) }" />
-        <text class="tag big" x="676" y="222" text-anchor="middle" :style="{ fill: color(cpu) }">{{ cpu }}</text>
-        <text class="sub" x="640" y="252">{{ cpu === 'W3' ? 'W3 chạy request khác' : cpu + ' chạy code của #42' }}</text>
+        <template v-if="!S">
+          <path d="M676 196 q-8 -12 0 -24 t0 -24 t0 -24 t0 -24" class="strand big" :style="{ stroke: color(cpu) }" />
+          <text class="tag big" x="676" y="222" text-anchor="middle" :style="{ fill: color(cpu) }">{{ cpu }}</text>
+          <text class="sub" x="640" y="252">{{ cpu === 'W3' ? 'W3 chạy request khác' : cpu + ' chạy code của #42' }}</text>
+        </template>
+        <template v-else>
+          <path d="M656 196 q-8 -12 0 -24 t0 -24 t0 -24 t0 -24" class="strand big" :style="{ stroke: color('W2') }" />
+          <path d="M688 196 q-8 -12 0 -24 t0 -24 t0 -24 t0 -24" class="strand big" :style="{ stroke: color('W5') }" />
+          <text class="tag" x="656" y="222" text-anchor="middle" :style="{ fill: color('W2') }">W2</text>
+          <text class="tag" x="688" y="222" text-anchor="middle" :style="{ fill: color('W5') }">W5</text>
+          <text class="sub" x="640" y="252">W2 phần trước, W5 phần sau</text>
+        </template>
 
         <!-- Mũi tên 1 (và 7): pool → CPU, thread nhặt việc -->
         <g :class="['ar', { on: on(1) }]">
           <path d="M336 118 H606" class="line" />
           <path d="M614 118 l-14 -8 v16 Z" class="head" />
-          <text class="verb" x="470" y="104" text-anchor="middle">{{ step === 7 ? '7  W5 nhặt continuation' : '1  W2 nhặt #42' }}</text>
+          <text class="verb" x="470" y="104" text-anchor="middle">{{ S ? '1  W2 nhặt #42 · 7  W5 nhặt tiếp' : step === 7 ? '7  W5 nhặt continuation' : '1  W2 nhặt #42' }}</text>
         </g>
         <!-- Mũi tên 4: CPU → pool, thread về pool -->
         <g :class="['ar', { on: on(4) }]">
@@ -128,7 +139,7 @@ const smState = computed(() => (step.value === 7 ? 2 : 1))
           <text class="verb" x="470" y="626" text-anchor="middle">6  đẩy continuation vào hàng đợi</text>
         </g>
         <text v-if="step >= 5" class="sub warn" x="690" y="590" text-anchor="middle">
-          {{ step === 5 ? 'lúc này: 0 thread của app đang chờ DB' : '' }}
+          {{ step === 5 ? 'lúc này: 0 thread của app đang chờ DB' : S ? 'trong lúc chờ DB: 0 thread của app chờ' : '' }}
         </text>
 
         <!-- ===== Heap: state machine (tím) + Task ===== -->
@@ -144,7 +155,7 @@ const smState = computed(() => (step.value === 7 ? 2 : 1))
           <rect x="348" y="456" width="134" height="84" rx="8" class="sm-box" />
           <rect x="356" y="466" width="56" height="26" rx="5" class="part done" />
           <text class="part-t" x="384" y="484" text-anchor="middle">trước</text>
-          <rect x="418" y="466" width="56" height="26" rx="5" :class="['part', { run: step === 7 }]" />
+          <rect x="418" y="466" width="56" height="26" rx="5" :class="['part', { run: step >= 7 }]" />
           <text class="part-t" x="446" y="484" text-anchor="middle">sau</text>
           <path v-if="step < 7" d="M415 460 v-10 h12 l-4 5 l4 5 h-12" fill="#ef4444" />
           <text class="tiny" x="415" y="512" text-anchor="middle">id=42, payout</text>
@@ -153,34 +164,34 @@ const smState = computed(() => (step.value === 7 ? 2 : 1))
         <g v-if="step >= 4">
           <rect x="498" y="462" width="106" height="60" rx="6" fill="#f8fafc" stroke="#94a3b8" />
           <text class="code ink" x="512" y="486">Task</text>
-          <text :class="['task-s', step === 7 ? 'ok' : 'wait']" x="512" y="508">{{ step === 7 ? '✓ xong' : '⏳ chưa xong' }}</text>
+          <text :class="['task-s', step >= 7 ? 'ok' : 'wait']" x="512" y="508">{{ step >= 7 ? '✓ xong' : '⏳ chưa xong' }}</text>
         </g>
 
         <!-- Bước 6–7: phiếu continuation trỏ tới đồ dở trên heap -->
-        <g v-if="step === 6" class="ar on">
+        <g v-if="step === 6 || S" class="ar on">
           <path d="M280 128 H400 V448" class="line thin purple" />
           <path d="M400 456 l-7 -12 h14 Z" class="head purple" />
-          <text class="verb sm purple" x="408" y="330">trỏ tới</text>
-          <text class="verb sm purple" x="408" y="348">đồ dở</text>
+          <text class="verb sm purple" x="392" y="330" text-anchor="end">trỏ tới</text>
+          <text class="verb sm purple" x="392" y="348" text-anchor="end">đồ dở</text>
         </g>
         <!-- Bước 7: W5 lấy lại đồ dở từ heap -->
-        <g v-if="step === 7" class="ar on">
+        <g v-if="step >= 7" class="ar on">
           <path d="M440 412 V300 H650 V284" class="line purple" />
           <path d="M650 274 l-8 14 h16 Z" class="head purple" />
           <text class="verb purple" x="452" y="290">W5 lấy đồ dở, chạy tiếp</text>
         </g>
 
         <!-- ===== Caller ===== -->
-        <g v-if="step >= 4" :class="['ar', { on: step === 4 || step === 7 }]">
+        <g v-if="step >= 4" :class="['ar', { on: step === 4 || step >= 7 }]">
           <path d="M496 548 V578 H242" class="line thin" />
           <path d="M234 578 l14 -8 v16 Z" class="head" />
-          <text class="verb sm" x="320" y="570" text-anchor="middle">{{ step === 7 ? 'kết quả' : 'Task ⏳' }}</text>
+          <text class="verb sm" x="320" y="570" text-anchor="middle">{{ step >= 7 ? 'kết quả' : 'Task ⏳' }}</text>
         </g>
         <rect class="blk" x="50" y="470" width="180" height="120" rx="12" />
         <text class="lbl" x="66" y="500">Caller</text>
         <text class="sub" x="66" y="524">vd ASP.NET Core</text>
-        <text class="sub" x="66" y="546">{{ step < 4 ? 'đã gọi method' : step === 7 ? 'chạy tiếp trên W5,' : 'cũng await Task này' }}</text>
-        <text v-if="step === 7" class="sub" x="66" y="566">trả response</text>
+        <text class="sub" x="66" y="546">{{ step < 4 ? 'đã gọi method' : step >= 7 ? 'chạy tiếp trên W5,' : 'cũng await Task này' }}</text>
+        <text v-if="step >= 7" class="sub" x="66" y="566">trả response</text>
       </svg>
     </div>
     <p class="al-legend">
