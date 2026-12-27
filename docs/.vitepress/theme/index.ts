@@ -10,6 +10,7 @@ import SecurityMap from './components/SecurityMap.vue'
 import Term from './components/Term.vue'
 import ThreadMap from './components/ThreadMap.vue'
 import AsyncConceptMap from './components/AsyncConceptMap.vue'
+import AsyncLoop from './components/AsyncLoop.vue'
 import FilterMap from './components/FilterMap.vue'
 import Timeline from './components/Timeline.vue'
 import './custom.css'
@@ -30,6 +31,7 @@ export default {
     app.component('T', Term)
     app.component('ThreadMap', ThreadMap)
     app.component('AsyncConceptMap', AsyncConceptMap)
+    app.component('AsyncLoop', AsyncLoop)
     app.component('FilterMap', FilterMap)
     app.component('Timeline', Timeline)
     if (typeof window !== 'undefined') enableDiagramZoom()

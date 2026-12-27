@@ -13,7 +13,7 @@ Chủ đề hỏi sâu nhất và cũng có nhiều chỗ liên quan trực ti�
 
 **Các khái niệm của async nằm ở 3 tầng khác nhau: logical processor ở phần cứng, thread và I/O ở OS, còn thread pool, Task, state machine và SynchronizationContext ở trong process .NET.**
 
-<AsyncConceptMap />
+<AsyncLoop />
 
 ::: details Câu hỏi thường gặp
 - Where do Task, thread, heap and SynchronizationContext live?
