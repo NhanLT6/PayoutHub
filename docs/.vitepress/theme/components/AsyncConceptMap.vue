@@ -13,40 +13,37 @@ const href = (h: string) => (h.startsWith('#') ? h : withBase(h))
 
 // Dựng hình từng bước: mỗi bước thêm một khái niệm, sinh ra để chữa cái vướng của bước trước.
 const steps = [
-  { t: 'Thread', d: 'CPU chỉ có một số chỗ chạy code cố định. Code muốn chạy phải được ngồi vào một chỗ, nên cần **thread**: thứ được **OS scheduler** đặt lên một chỗ, hết lượt thì nhấc ra cho thread khác (cả của Chrome).' },
-  { t: 'Thread pool', d: 'Mỗi request lại tạo một thread mới thì đắt. Nên process giữ sẵn một **thread pool**: việc mới vào **hàng đợi**, thread rảnh trong pool nhặt lên, xong việc thì quay về pool thay vì bị huỷ.' },
-  { t: 'Chờ I/O', d: 'W2 gửi query rồi ngồi chờ DB là chiếm thread vô ích. Với **async**, W2 rời CPU, về pool nhận việc khác; OS canh socket hộ, **đang chờ: 0 thread**. Kết quả về thì **IOCP** reo chuông.' },
-  { t: 'Task, state machine', d: 'W2 rời đi thì biến local và "đang làm tới đâu" phải được cất ở chỗ không thuộc thread nào: **state machine** trên **heap**. Caller cần biết bao giờ xong, nên nhận về một **Task**: object có trạng thái, **không phải thread**.' },
-  { t: 'Continuation, SyncContext', d: 'Chuông reo thì phần sau `await` (**continuation**) vào hàng đợi của pool, thread rảnh nào cũng chạy tiếp được. Đó là ASP.NET Core. App có **SyncContext** (WinForms, WPF, ASP.NET Framework) thì khác: continuation bị bắt về đúng nơi SyncContext chỉ, vd UI thread.' },
-  { t: 'Deadlock', d: 'Đổi sang một app WinForms để thấy hậu quả. UI thread gọi `.Result` nên đứng chờ Task xong. Task chỉ xong khi continuation chạy, mà SyncContext bắt continuation chạy trên chính UI thread đang đứng chờ: hai bên chờ nhau mãi, **deadlock**. PayoutHub chạy Core không có SyncContext nên không treo kiểu này, nhưng `.Result` vẫn giữ chết một thread của pool.' },
+  { t: 'Thread', h: '#os-scheduler', d: 'CPU chỉ có vài **chỗ ngồi** chạy code. Thread nhiều hơn chỗ, nên **OS scheduler** cho chúng thay nhau ngồi; thread mờ là đang **chờ lượt**.' },
+  { t: 'Thread pool', h: '#thread-pool', d: 'Tạo thread mới cho mỗi request thì đắt, nên process giữ sẵn một **thread pool**: việc vào **hàng đợi**, thread **rảnh** (mờ) nhặt lên.' },
+  { t: 'Chờ I/O', h: '#why-async', d: 'W2 chờ DB mà vẫn ngồi giữ chỗ là phí. Với **async**, W2 đứng dậy, chỗ đó cho W3 dùng; OS canh socket hộ (**0 thread**), xong thì **IOCP** reo.' },
+  { t: 'Task, state machine', h: '#how-await-works', d: 'Biến local nằm trên **stack** của W2, mà W2 đã đi làm việc khác. Nên chúng được cất vào **state machine** trên **heap**; caller cầm **Task** để biết bao giờ xong.' },
+  { t: 'Continuation, SyncContext', h: '#configureawait', d: 'Chuông reo: phần sau `await` (**continuation**) vào hàng đợi, thread rảnh nào cũng chạy tiếp. Chỉ app có **SyncContext** (WinForms, ASP.NET Framework) mới bắt nó về đúng một chỗ.' },
+  { t: 'Deadlock', h: '#deadlock', d: 'App WinForms: UI thread đứng chờ `.Result`, còn continuation chỉ được chạy trên chính UI thread đó. Hai bên chờ nhau: **deadlock**.' },
 ]
 const step = ref(1)
-// W2 rời CPU từ bước 3 (đang chờ I/O); Chrome được thay bằng app WinForms ở bước 6.
-const seatWho = (s: { who?: string }) =>
-  (s.who === 'W2' && step.value >= 3) || (s.who === 'T1' && step.value >= 6) ? '' : s.who
 // Bước đang xem rõ nét, các bước trước mờ đi; bước cuối hiện đủ.
 const cls = (k: number) => (k > 1 && k < step.value && step.value < steps.length ? 'old' : '')
 const md = (t: string) =>
   t.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>')
 
-// 8 logical processor vẽ ra (máy thật 16). x = tâm ô.
-const seats = [
-  { x: 120, who: 'W2', api: true },
-  { x: 220 },
-  { x: 320 },
-  { x: 420 },
-  { x: 520 },
-  { x: 610 },
-  { x: 700, who: 'T1' },
-  { x: 790 },
-] as { x: number; who?: string; api?: boolean }[]
+// 2 core × 2 logical processor = 4 chỗ (vẽ gọn; máy thật 16). x = tâm ô.
+const seats = [{ x: 120 }, { x: 190 }, { x: 700 }, { x: 790 }]
+const seatWho = (x: number) => {
+  if (x === 120) return step.value < 3 ? 'W2' : 'W3' // bước 3: W2 đứng dậy chờ I/O, W3 ngồi vào
+  if (x === 190) return 'W4'
+  if (x === 700) return step.value < 6 ? 'T1' : '' // bước 6: Chrome đổi thành app WinForms
+  return 'T2'
+}
 
+// Thread của PayoutHub. W2 là thread ta theo dõi (cam).
 const strands = [
   { name: 'W1', x: 85 },
   { name: 'W2', x: 120, hot: true },
   { name: 'W3', x: 155 },
   { name: 'W4', x: 190 },
 ]
+const running = (name: string) =>
+  name === 'W4' || (name === 'W2' && step.value < 3) || (name === 'W3' && step.value >= 3)
 </script>
 
 <template>
@@ -61,7 +58,10 @@ const strands = [
         <b>Bước {{ i + 1 }}</b> {{ st.t }}
       </button>
     </div>
-    <p class="acm-cap" v-html="md(steps[step - 1].d)" />
+    <p class="acm-cap">
+      <span v-html="md(steps[step - 1].d)" />
+      <a class="acm-more" :href="steps[step - 1].h">Chi tiết ↓</a>
+    </p>
     <div class="acm-scroll">
       <svg class="acm-svg" viewBox="0 0 1100 810" role="img" aria-label="Bản đồ khái niệm async: OS chứa các process, process chứa thread pool và heap, thread chạy trên logical processor của CPU dùng chung, IOCP báo I/O xong">
         <!-- ===== OS ===== -->
@@ -84,20 +84,23 @@ const strands = [
           <path d="M54 166 L72 282 L238 282 L256 166 Z" fill="#1e3a8a" stroke="#60a5fa" stroke-width="2" />
           <path d="M58 182 q14 -8 28 0 t28 0 t28 0 t28 0 t28 0 t28 0 t26 0 L252 186 L238 282 L72 282 Z" fill="#2563eb" opacity="0.6" />
           </g>
-          <g v-for="s in strands.filter((t) => t.hot || step >= 2)" :key="s.name" :class="cls(s.hot ? 1 : 2)">
+          <g v-for="s in strands" :key="s.name" :class="{ wait: !running(s.name) }">
             <path :d="`M${s.x} 270 q-7 -11 0 -22 t0 -22 t0 -22 t0 -22`" :class="['strand', { hot: s.hot }]" />
             <text :class="['tag', { hot: s.hot }]" :x="s.x" y="166" text-anchor="middle">{{ s.name }}</text>
           </g>
+          <text v-for="s in strands.filter((t) => !running(t.name))" :key="'w' + s.name" class="cap" :x="s.x" y="300" text-anchor="middle">{{ step === 1 ? 'chờ lượt' : 'rảnh' }}</text>
         </a>
 
         <!-- 2. Thread + stack riêng -->
         <a :href="href('#os-scheduler')" class="hit">
-          <text class="lbl" x="172" y="330">Thread</text>
-          <text class="sub" x="150" y="350">sợi chạy code</text>
+          <text class="lbl" x="160" y="330">Thread</text>
+          <text class="sub" x="160" y="350">sợi chạy code</text>
+          <g v-if="step >= 4" :class="cls(4)">
           <ellipse cx="196" cy="398" rx="34" ry="7" class="plate" />
           <ellipse cx="196" cy="386" rx="34" ry="7" class="plate" />
           <ellipse cx="196" cy="374" rx="34" ry="7" class="plate top" />
           <text class="cap" x="196" y="426" text-anchor="middle">stack riêng của W2</text>
+          </g>
         </a>
 
         <g v-if="step >= 4" :class="cls(4)">
@@ -177,7 +180,6 @@ const strands = [
         <path d="M790 210 q-7 -11 0 -22 t0 -22 t0 -22 t0 -22" class="strand grey" />
         <text class="tag" x="716" y="200">T1</text>
         <text class="tag" x="806" y="186">T2</text>
-        <text class="cap" x="806" y="204">chờ lượt</text>
         </g>
         <!-- Bước 6: thay Chrome bằng một app WinForms (có SyncContext) để thấy deadlock -->
         <a v-else :href="href('#deadlock')" class="hit">
@@ -204,20 +206,23 @@ const strands = [
         </a>
 
         <!-- ===== Đường "đang chạy trên" ===== -->
-        <path v-if="step < 3" d="M120 282 V650" class="run hot" />
-        <path v-if="step < 6" d="M700 210 V650" class="run" />
+        <path v-if="step < 3" d="M120 282 V656" class="run hot" />
+        <path d="M190 282 V656" class="run" />
+        <path v-if="step >= 3" d="M155 282 V594 H120 V656" class="run" />
+        <path v-if="step < 6" d="M700 210 V656" class="run" />
+        <path d="M790 210 V656" class="run" />
 
         <!-- 6. OS scheduler -->
         <a :href="href('#os-scheduler')" class="hit">
-          <circle cx="176" cy="520" r="24" fill="#0f172a" stroke="#94a3b8" stroke-width="2" />
-          <rect x="169" y="490" width="14" height="5" rx="2" fill="#94a3b8" />
-          <line x1="176" y1="520" x2="176" y2="503" stroke="#f8fafc" stroke-width="3" stroke-linecap="round" />
-          <line x1="176" y1="520" x2="188" y2="526" stroke="#f59e0b" stroke-width="3" stroke-linecap="round" />
-          <path d="M150 520 h-18" stroke="#f59e0b" stroke-width="3" />
-          <path d="M128 520 l9 -6 v12 Z" fill="#f59e0b" />
-          <text class="lbl" x="236" y="512">OS scheduler</text>
-          <text class="sub" x="214" y="534">đặt thread lên một chỗ trống của CPU,</text>
-          <text class="sub" x="214" y="552">mỗi lượt một time slice rồi đổi người</text>
+          <circle cx="300" cy="532" r="24" fill="#0f172a" stroke="#94a3b8" stroke-width="2" />
+          <rect x="293" y="502" width="14" height="5" rx="2" fill="#94a3b8" />
+          <line x1="300" y1="532" x2="300" y2="515" stroke="#f8fafc" stroke-width="3" stroke-linecap="round" />
+          <line x1="300" y1="532" x2="312" y2="538" stroke="#f59e0b" stroke-width="3" stroke-linecap="round" />
+          <path d="M274 532 H206" stroke="#f59e0b" stroke-width="3" />
+          <path d="M198 532 l10 -6 v12 Z" fill="#f59e0b" />
+          <text class="lbl" x="340" y="526">OS scheduler</text>
+          <text class="sub" x="340" y="546">cho thread thay nhau ngồi vào chỗ trống,</text>
+          <text class="sub" x="340" y="564">mỗi lượt một time slice</text>
         </a>
 
         <g v-if="step >= 3" :class="cls(3)">
@@ -258,14 +263,19 @@ const strands = [
         <a :href="href('#hardware-threads')" class="hit">
           <rect class="box cpu" x="10" y="604" width="890" height="196" rx="14" />
           <text class="box-t" x="30" y="632">CPU</text>
-          <text class="box-s" x="140" y="632">chỗ ngồi chung của mọi process</text>
+          <text class="box-s" x="260" y="632">chỗ ngồi chung của mọi process</text>
+          <rect class="core" x="78" y="644" width="154" height="84" rx="10" />
+          <rect class="core" x="658" y="644" width="174" height="84" rx="10" />
+          <text class="cap" x="155" y="742" text-anchor="middle">core 0</text>
+          <text class="cap" x="745" y="742" text-anchor="middle">core 1</text>
           <g v-for="(s, i) in seats" :key="i">
-            <rect :x="s.x - 38" y="650" width="76" height="76" rx="8" :class="['seat', { busy: seatWho(s), api: s.api && seatWho(s) }]" />
-            <text :class="['seat-t', { api: s.api && seatWho(s), dim: !seatWho(s) }]" :x="s.x" y="694" text-anchor="middle">{{ seatWho(s) || 'trống' }}</text>
+            <rect :x="s.x - 30" y="656" width="60" height="60" rx="8" :class="['seat', { busy: seatWho(s.x), api: seatWho(s.x) === 'W2' }]" />
+            <text :class="['seat-t', { api: seatWho(s.x) === 'W2', dim: !seatWho(s.x) }]" :x="s.x" y="692" text-anchor="middle">{{ seatWho(s.x) || 'trống' }}</text>
           </g>
-          <text class="lbl" x="52" y="764">Logical processor</text>
-          <text class="sub" x="210" y="764">1 ô = 1 chỗ chạy code. Máy "8 core 16 thread" có 16 ô, cố định.</text>
-          <text class="sub" x="210" y="784">Thread không nằm trong ô: nó được đặt lên, hết lượt thì nhấc ra.</text>
+          <text class="sub" x="445" y="680" text-anchor="middle">vẽ gọn: 2 core × 2 = 4 chỗ</text>
+          <text class="sub" x="445" y="700" text-anchor="middle">máy "8 core 16 thread" có 16 chỗ</text>
+          <text class="lbl" x="52" y="772">Logical processor</text>
+          <text class="sub" x="210" y="772">1 chỗ = 1 thread chạy trong một tích tắc. Số chỗ cố định; thread nhiều hơn nên phải thay nhau.</text>
         </a>
 
       </svg>
@@ -526,6 +536,20 @@ text {
 .tiny-l {
   font-size: 12.5px;
   fill: var(--vp-c-text-1);
+}
+.wait {
+  opacity: 0.35;
+}
+.core {
+  fill: none;
+  stroke: #22c55e;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+.acm-more {
+  margin-left: 6px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 .old {
   opacity: 0.35;
