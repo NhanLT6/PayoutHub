@@ -70,41 +70,45 @@ const smState = computed(() => (step.value === 7 ? 2 : 1))
         </g>
 
         <!-- ===== CPU ===== -->
-        <rect class="blk" x="620" y="40" width="200" height="230" rx="14" />
+        <rect class="blk" x="620" y="40" width="200" height="214" rx="14" />
         <text class="lbl" x="640" y="68">CPU</text>
         <rect x="706" y="104" width="86" height="86" rx="10" fill="#334155" />
         <rect x="722" y="120" width="54" height="54" rx="4" fill="#22c55e" />
         <template v-if="!S">
           <path d="M676 196 q-8 -12 0 -24 t0 -24 t0 -24 t0 -24" class="strand big" :style="{ stroke: color(cpu) }" />
           <text class="tag big" x="676" y="222" text-anchor="middle" :style="{ fill: color(cpu) }">{{ cpu }}</text>
-          <text class="sub" x="640" y="252">{{ cpu === 'W3' ? 'W3 chạy request khác' : cpu + ' chạy code của #42' }}</text>
+          <text class="sub" x="640" y="242">{{ cpu === 'W3' ? 'W3 chạy request khác' : cpu + ' chạy code của #42' }}</text>
         </template>
         <template v-else>
           <path d="M656 196 q-8 -12 0 -24 t0 -24 t0 -24 t0 -24" class="strand big" :style="{ stroke: color('W2') }" />
           <path d="M688 196 q-8 -12 0 -24 t0 -24 t0 -24 t0 -24" class="strand big" :style="{ stroke: color('W5') }" />
           <text class="tag" x="656" y="222" text-anchor="middle" :style="{ fill: color('W2') }">W2</text>
           <text class="tag" x="688" y="222" text-anchor="middle" :style="{ fill: color('W5') }">W5</text>
-          <text class="sub" x="640" y="252">W2 phần trước, W5 phần sau</text>
+          <text class="sub" x="640" y="242">W2 phần trước, W5 phần sau</text>
         </template>
 
         <!-- Mũi tên 1 (và 7): pool → CPU, thread nhặt việc -->
         <g :class="['ar', { on: on(1) }]">
           <path d="M336 118 H606" class="line" />
           <path d="M614 118 l-14 -8 v16 Z" class="head" />
-          <text class="verb" x="470" y="104" text-anchor="middle">{{ S ? '1  W2 nhặt #42 · 7  W5 nhặt tiếp' : step === 7 ? '7  W5 nhặt continuation' : '1  W2 nhặt #42' }}</text>
+          <text class="verb" x="470" y="104" text-anchor="middle">{{ S ? 'W2 nhặt #42 · W5 nhặt tiếp' : step === 7 ? 'W5 nhặt continuation' : 'W2 nhặt #42' }}</text>
+          <template v-if="S"><g class="nb"><circle cx="450" cy="118" r="14" /><text x="450" y="123" text-anchor="middle">1</text></g><g class="nb"><circle cx="490" cy="118" r="14" /><text x="490" y="123" text-anchor="middle">7</text></g></template>
+          <g v-else class="nb"><circle cx="470" cy="118" r="14" /><text x="470" y="123" text-anchor="middle">{{ step === 7 ? 7 : 1 }}</text></g>
         </g>
         <!-- Mũi tên 4: CPU → pool, thread về pool -->
         <g :class="['ar', { on: on(4) }]">
           <path d="M614 196 H344" class="line" />
           <path d="M336 196 l14 -8 v16 Z" class="head" />
-          <text class="verb" x="470" y="224" text-anchor="middle">4  W2 về pool</text>
+          <text class="verb" x="470" y="228" text-anchor="middle">W2 về pool</text>
+          <g class="nb"><circle cx="470" cy="196" r="14" /><text x="470" y="201" text-anchor="middle">4</text></g>
         </g>
 
         <!-- ===== await ===== -->
         <g :class="['ar', { on: on(2) }]">
-          <path d="M720 272 V304" class="line" />
+          <path d="M720 256 V304" class="line" />
           <path d="M720 312 l-8 -14 h16 Z" class="head" />
-          <text class="verb" x="734" y="296">2  chạy tới await</text>
+          <text class="verb" x="742" y="286">chạy tới await</text>
+          <g class="nb"><circle cx="720" cy="280" r="14" /><text x="720" y="285" text-anchor="middle">2</text></g>
         </g>
         <rect :class="['codecard', { on: on(2) || on(3) }]" x="560" y="316" width="300" height="40" rx="8" />
         <text class="code" x="578" y="342">await db.SaveChangesAsync()</text>
@@ -123,7 +127,8 @@ const smState = computed(() => (step.value === 7 ? 2 : 1))
         <g :class="['ar', { on: on(5) }]">
           <path d="M936 424 V474" class="line dash" />
           <path d="M936 482 l-8 -14 h16 Z" class="head" />
-          <text class="verb" x="924" y="458" text-anchor="end">5  DB xong</text>
+          <text class="verb" x="914" y="456" text-anchor="end">DB xong</text>
+          <g class="nb"><circle cx="936" cy="449" r="14" /><text x="936" y="454" text-anchor="middle">5</text></g>
         </g>
         <g transform="translate(918 486)">
           <path d="M18 2 C8 2 7 12 7 20 L3 29 L33 29 L29 20 C29 12 28 2 18 2 Z" fill="#facc15" stroke="#a16207" stroke-width="1.5" />
@@ -136,7 +141,8 @@ const smState = computed(() => (step.value === 7 ? 2 : 1))
         <g :class="['ar', { on: on(6) }]">
           <path d="M918 506 H860 V604 H20 V128 H44" class="line dash" />
           <path d="M54 128 l-14 -8 v16 Z" class="head" />
-          <text class="verb" x="470" y="626" text-anchor="middle">6  đẩy continuation vào hàng đợi</text>
+          <text class="verb" x="470" y="630" text-anchor="middle">đẩy continuation vào hàng đợi</text>
+          <g class="nb"><circle cx="470" cy="604" r="14" /><text x="470" y="609" text-anchor="middle">6</text></g>
         </g>
         <text v-if="step >= 5" class="sub warn" x="690" y="590" text-anchor="middle">
           {{ step === 5 ? 'lúc này: 0 thread của app đang chờ DB' : S ? 'trong lúc chờ DB: 0 thread của app chờ' : '' }}
@@ -146,7 +152,8 @@ const smState = computed(() => (step.value === 7 ? 2 : 1))
         <g :class="['ar', { on: on(3) }]">
           <path d="M640 358 L604 404" class="line" />
           <path d="M598 412 l3 -16 l12 9 Z" class="head" />
-          <text class="verb" x="640" y="398">3  cất đồ dở</text>
+          <text class="verb" x="646" y="400">cất đồ dở</text>
+          <g class="nb"><circle cx="622" cy="381" r="14" /><text x="622" y="386" text-anchor="middle">3</text></g>
         </g>
         <rect class="blk heap" x="330" y="414" width="290" height="140" rx="14" />
         <text class="lbl" x="350" y="442">Heap</text>
@@ -178,7 +185,9 @@ const smState = computed(() => (step.value === 7 ? 2 : 1))
         <g v-if="step >= 7" class="ar on">
           <path d="M440 412 V300 H650 V284" class="line purple" />
           <path d="M650 274 l-8 14 h16 Z" class="head purple" />
-          <text class="verb purple" x="452" y="290">W5 lấy đồ dở, chạy tiếp</text>
+          <text class="verb purple" x="452" y="352">W5 lấy đồ dở,</text>
+          <text class="verb purple" x="452" y="372">chạy tiếp</text>
+          <g class="nb"><circle cx="545" cy="300" r="14" /><text x="545" y="305" text-anchor="middle">7</text></g>
         </g>
 
         <!-- ===== Caller ===== -->
@@ -369,6 +378,19 @@ text {
 .ar.on .verb {
   fill: var(--vp-c-brand-1);
   font-weight: 800;
+}
+.nb circle {
+  fill: #475569;
+  stroke: var(--vp-c-bg-soft);
+  stroke-width: 3;
+}
+.nb text {
+  font-size: 15px;
+  font-weight: 800;
+  fill: #fff;
+}
+.ar.on .nb circle {
+  fill: var(--vp-c-brand-1);
 }
 .ar.on .line.purple,
 .line.purple {
