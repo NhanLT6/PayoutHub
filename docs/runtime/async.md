@@ -9,6 +9,19 @@ Chủ đề hỏi sâu nhất và cũng có nhiều chỗ liên quan trực ti�
 ::: tip Mới học async? Đọc [Async từ nút bấm tới database](/runtime/async-flow) trước: một luồng thật, giải thích từng keyword tại chỗ.
 :::
 
+## Bản đồ khái niệm: mọi thứ của async nằm ở đâu {#concept-map}
+
+**Mọi khái niệm của async có một chỗ trong cùng một căn bếp: thread là đầu bếp, Task là phiếu order trên kệ heap, CPU là dãy bếp lò dùng chung, OS là ban quản lý.**
+
+<AsyncConceptMap />
+
+::: details Câu hỏi thường gặp
+- Where do Task, thread, heap and SynchronizationContext live?
+- Task và thread nằm ở đâu, liên quan nhau thế nào?
+- Draw the big picture of async in .NET.
+- Thread pool, CPU và OS liên quan nhau ra sao?
+:::
+
 ## CPU, OS thread và ThreadPool: 3 tầng khác nhau {#cpu-os-threadpool}
 
 ::: tip Trả lời nhanh
