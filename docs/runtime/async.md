@@ -9,9 +9,11 @@ Chủ đề hỏi sâu nhất và cũng có nhiều chỗ liên quan trực ti�
 ::: tip Mới học async? Đọc [Async từ nút bấm tới database](/runtime/async-flow) trước: một luồng thật, giải thích từng keyword tại chỗ.
 :::
 
-## Bản đồ khái niệm: mọi thứ của async nằm ở đâu {#concept-map}
+## Bản đồ khái niệm: một request async đi hết một vòng {#concept-map}
 
-**Các khái niệm của async nằm ở 3 tầng khác nhau: logical processor ở phần cứng, thread và I/O ở OS, còn thread pool, Task, state machine và SynchronizationContext ở trong process .NET.**
+**Thread chỉ đi qua lại giữa thread pool và CPU; đồ dở của method nằm trên heap; I/O xong thì OS báo về bằng chuông và phần sau `await` thành một việc mới trong hàng đợi.**
+
+Bấm lần lượt từng bước, mỗi bước thêm một mũi tên mang một động từ; "Tổng kết" gộp tất cả.
 
 <AsyncLoop />
 
