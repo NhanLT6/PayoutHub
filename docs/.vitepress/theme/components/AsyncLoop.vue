@@ -1,68 +1,40 @@
 <script setup lang="ts">
-// Vòng đời một request async (runtime/async#concept-map): một vòng tròn khép kín, mỗi mũi tên mang một động từ.
-// Các vật (hàng đợi, thread, await, heap + Task, pool, chuông IOCP) đứng đúng chỗ chúng tham gia trên vòng;
-// SQL Server ở giữa, nối bằng 2 nan hoa (gửi query, kết quả về). Nút "Bước" làm sáng từng mũi tên một.
-// Bước 7 là vòng thứ hai: W5 (không phải W2) nhặt continuation, chạy tiếp, Task xong.
+// Vòng đời một request async (runtime/async#concept-map). Mỗi mũi tên một nghĩa, mang một động từ:
+// - Thread chỉ đi qua lại giữa Thread pool và CPU (cặp mũi tên ngang trên cùng).
+// - Dữ liệu: await cất đồ dở xuống heap; Task từ heap đưa cho caller.
+// - I/O: await gửi query sang SQL; SQL xong thì chuông IOCP; chuông đẩy continuation về hàng đợi của pool.
+// Màu tím = "đồ dở của #42" (state machine trên heap và phiếu continuation trong hàng đợi là cùng một việc).
+// Nút "Bước" đổi trạng thái thật của từng vật (ai ngồi CPU, ai trong pool, Task ⏳/✓).
 import { computed, ref } from 'vue'
 
-const C = { x: 500, y: 360 }
-const R = 200
-const pt = (deg: number, r = R) => {
-  const a = (deg * Math.PI) / 180
-  return { x: C.x + r * Math.sin(a), y: C.y - r * Math.cos(a) }
-}
-
 const steps = [
-  { h: '#thread-pool', d: 'Request 42 là một việc nằm trong **hàng đợi** của thread pool. Một thread đang rảnh, **W2**, nhặt nó lên.' },
-  { h: '#os-scheduler', d: 'OS cho W2 ngồi lên CPU. W2 chạy code của bạn tới `await db.SaveChangesAsync()`, gửi query sang SQL Server.' },
-  { h: '#how-await-works', d: 'Method chưa xong mà W2 sắp rời đi, nên biến local và "đang dừng ở state 1" được **cất vào state machine trên heap**.' },
-  { h: '#task-vs-thread', d: 'Caller nhận về một **Task** "chưa xong" (Task là kết quả hứa trước, không phải thread). W2 **nhả ra**, quay về pool.' },
-  { h: '#why-async', d: 'Trong lúc SQL chạy query, **không thread nào của app đứng chờ**: CPU đã cho thread khác, W2 nằm trong pool. DB xong thì OS reo chuông.' },
-  { h: '#how-await-works', d: 'Chuông (**IOCP**) đẩy phần code sau `await` (**continuation**) của #42 vào hàng đợi, như một việc mới.' },
-  { h: '#configureawait', d: 'Thread rảnh nào cũng nhặt được, lần này là **W5**, không phải W2. W5 lấy đồ dở trên heap, chạy tiếp state 2 tới hết method: **Task ✓**, caller nhận kết quả. (App có SyncContext thì bước này bị bắt về một thread cố định.)' },
+  { h: '#thread-pool', d: 'Request #42 nằm trong **hàng đợi** của thread pool. Thread rảnh **W2** nhặt nó lên và được ngồi vào CPU.' },
+  { h: '#os-scheduler', d: 'W2 chạy code của bạn tới `await db.SaveChangesAsync()`; query được gửi sang SQL Server.' },
+  { h: '#how-await-works', d: 'Method chưa xong mà W2 sắp rời đi, nên trạng thái ("đang ở state 1") và biến local được **cất vào state machine trên heap**.' },
+  { h: '#task-vs-thread', d: 'Caller nhận một **Task ⏳ chưa xong**: Task là kết quả hứa trước, nằm trên heap, **không phải thread**. W2 **về pool**; CPU chuyển cho W3 làm việc khác.' },
+  { h: '#why-async', d: 'SQL đang chạy query mà **không thread nào của app đứng chờ**. DB xong thì OS reo chuông (**IOCP**).' },
+  { h: '#how-await-works', d: 'Chuông đẩy phần code sau `await` (**continuation**) của #42 vào hàng đợi, như một việc mới. Phiếu này trỏ tới đồ dở trên heap (cùng màu tím).' },
+  { h: '#configureawait', d: 'Thread rảnh nào cũng nhặt được, lần này là **W5**, không phải W2. W5 lấy đồ dở trên heap, chạy tiếp state 2 tới hết method: **Task ✓**, caller nhận kết quả.' },
 ]
 const step = ref(1)
 const md = (t: string) => t.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>')
+const on = (k: number) => step.value === k || (k === 1 && step.value === 7)
 
-// 6 trạm trên vòng (góc tính từ đỉnh, theo chiều kim đồng hồ) và 6 mũi tên nối chúng.
-const st = { queue: 0, thread: 60, await: 120, heap: 180, pool: 240, bell: 300 }
-const arrows = [
-  { from: 0, verb: 'nhặt việc' },
-  { from: 60, verb: 'chạy tới await' },
-  { from: 120, verb: 'cất đồ dở' },
-  { from: 180, verb: 'trả Task, nhả thread' },
-  { from: 300, verb: 'đẩy continuation' },
-]
-const arcPath = (from: number) => {
-  const a = pt(from + 15)
-  const b = pt(from + 45)
-  return `M${a.x} ${a.y} A${R} ${R} 0 0 1 ${b.x} ${b.y}`
-}
-const head = (from: number) => {
-  const b = pt(from + 45)
-  return `translate(${b.x} ${b.y}) rotate(${from + 45})`
-}
-// Mũi tên nào sáng ở bước nào (bước 7 = vòng thứ hai, lại là mũi tên 1).
-// Mũi tên trên vòng: 0..3 = bước 1..4, 4 (bell → hàng đợi) = bước 6. Bước 5 là nan hoa SQL → chuông.
-const activeArrow = computed(() => ({ 1: 0, 2: 1, 3: 2, 4: 3, 6: 4, 7: 0 })[step.value] ?? -1)
-const verbAt = (i: number) => pt(arrows[i].from + 30, 132)
-const stepNo = (i: number) => (i === 0 && step.value === 7 ? 7 : i === 4 ? 6 : i + 1)
-const taskDone = computed(() => step.value === 7)
+// Ai đang ngồi CPU, ai nằm trong pool.
+const cpu = computed(() => (step.value <= 3 ? 'W2' : step.value === 7 ? 'W5' : 'W3'))
+const pool = computed(() => {
+  if (step.value <= 3) return ['W3', 'W5']
+  if (step.value <= 6) return ['W2', 'W5']
+  return ['W2']
+})
+const color = (t: string) => ({ W2: '#f97316', W5: '#ec4899', W3: '#38bdf8' })[t] ?? '#38bdf8'
 const smState = computed(() => (step.value === 7 ? 2 : 1))
-const w2InPool = computed(() => step.value >= 4)
-const onCpu = computed(() => (step.value <= 3 ? 'W2' : step.value === 7 ? 'W5' : ''))
-const P = (k: keyof typeof st) => pt(st[k])
 </script>
 
 <template>
   <div class="al">
     <div class="al-steps">
-      <button
-        v-for="(s, i) in steps"
-        :key="i"
-        :class="['al-btn', { on: step === i + 1 }]"
-        @click="step = i + 1"
-      >
+      <button v-for="(s, i) in steps" :key="i" :class="['al-btn', { on: step === i + 1 }]" @click="step = i + 1">
         Bước {{ i + 1 }}
       </button>
     </div>
@@ -71,115 +43,142 @@ const P = (k: keyof typeof st) => pt(st[k])
       <a class="al-more" :href="steps[step - 1].h">Chi tiết ↓</a>
     </p>
     <div class="al-scroll">
-      <svg class="al-svg" viewBox="0 80 1000 600" role="img" aria-label="Vòng đời một request async: hàng đợi, thread chạy code, await, cất đồ dở lên heap và trả Task, thread về pool, IOCP reo, continuation vào hàng đợi">
-        <!-- Vòng -->
-                <g v-for="(a, i) in arrows" :key="i" :class="{ act: activeArrow === i }">
-          <path :d="arcPath(a.from)" :class="['arc', { dash: a.dash }]" />
-          <path :transform="head(a.from)" d="M4 0 l-14 -8 v16 Z" class="arc-h" />
-          <text class="verb-n" :x="verbAt(i).x" :y="verbAt(i).y - 4" text-anchor="middle">{{ stepNo(i) }}</text>
-          <text class="verb" :x="verbAt(i).x" :y="verbAt(i).y + 16" text-anchor="middle">{{ i === 0 && step === 7 ? 'W5 nhặt' : a.verb }}</text>
+      <svg class="al-svg" viewBox="0 0 1000 640" role="img" aria-label="Vòng đời một request async: thread đi giữa thread pool và CPU, await cất đồ dở lên heap và trả Task cho caller, query sang SQL, IOCP đẩy continuation về hàng đợi, thread khác chạy tiếp">
+        <!-- ===== Thread pool: 2 ngăn ===== -->
+        <rect class="blk pool" x="40" y="40" width="290" height="230" rx="14" />
+        <text class="lbl" x="60" y="68">Thread pool</text>
+        <text class="sub" x="60" y="98">hàng đợi việc</text>
+        <rect class="slot" x="60" y="108" width="250" height="40" rx="6" />
+        <rect x="72" y="116" width="34" height="24" rx="3" class="job" />
+        <rect x="114" y="116" width="34" height="24" rx="3" class="job" />
+        <g v-if="step === 1 || step === 7">
+          <!-- việc vừa được nhặt: chỗ trống -->
+          <rect x="160" y="116" width="66" height="24" rx="3" class="job gone" />
+          <text class="tag dimt" x="193" y="133" text-anchor="middle">{{ step === 1 ? '#42' : 'tiếp' }}</text>
+        </g>
+        <g v-if="step === 6">
+          <rect x="160" y="114" width="118" height="28" rx="4" class="job cont" />
+          <text class="tag cont-t" x="219" y="133" text-anchor="middle">tiếp #42</text>
+        </g>
+        <text class="sub" x="60" y="174">thread rảnh</text>
+        <path d="M60 184 L74 256 L296 256 L310 184 Z" class="basin" />
+        <g v-for="(t, i) in pool" :key="t">
+          <path :d="`M${110 + i * 60} 248 q-7 -10 0 -20 t0 -20 t0 -20`" class="strand" :style="{ stroke: color(t) }" />
+          <text class="tag" :x="130 + i * 60" y="228" :style="{ fill: color(t) }">{{ t }}</text>
         </g>
 
-        <!-- Giữa vòng: SQL Server (máy khác). Mạch I/O riêng: await → SQL → chuông, không có thread nào trên đường này. -->
-        <g :class="['spk', { on: step === 2 }]">
-          <path :d="`M${P('await').x - 6} ${P('await').y - 18} L${C.x + 48} ${(C.y - 34) + 10}`" class="spoke" />
-          <path :transform="`translate(${C.x + 44} ${(C.y - 34) + 8}) rotate(208)`" d="M0 0 l-12 -7 v14 Z" class="spoke-h" />
-          <text class="spk-t" x="630" y="428" text-anchor="middle">gửi query</text>
-        </g>
-        <g :class="['spk', { on: step === 5 }]">
-          <path :d="`M${C.x - 46} ${(C.y - 34) - 22} L${P('bell').x + 26} ${P('bell').y + 18}`" class="spoke dash" />
-          <path :transform="`translate(${P('bell').x + 26} ${P('bell').y + 18}) rotate(211)`" d="M0 0 l-12 -7 v14 Z" class="spoke-h" />
-          <text class="spk-t" :x="C.x - 112" :y="(C.y - 34) - 30" text-anchor="middle"><tspan class="n">5</tspan> DB xong</text>
-        </g>
-        <rect :x="C.x - 30" :y="(C.y - 34) - 34" width="60" height="56" fill="#0284c7" />
-        <ellipse :cx="C.x" :cy="(C.y - 34) + 22" rx="30" ry="9" fill="#0369a1" />
-        <ellipse :cx="C.x" :cy="(C.y - 34) - 34" rx="30" ry="9" fill="#38bdf8" />
-        <text class="lbl" :x="C.x" :y="(C.y - 34) + 54" text-anchor="middle">SQL Server</text>
-        <text :class="['sub', { warn: step >= 2 && step <= 5 }]" :x="C.x" :y="(C.y - 34) + 72" text-anchor="middle">{{ step >= 2 && step <= 5 ? 'đang chạy query' : 'máy khác' }}</text>
-        <text v-if="step >= 2 && step <= 5" class="sub warn" :x="C.x" :y="(C.y - 34) + 90" text-anchor="middle">0 thread của app chờ</text>
+        <!-- ===== CPU ===== -->
+        <rect class="blk" x="620" y="40" width="200" height="230" rx="14" />
+        <text class="lbl" x="640" y="68">CPU</text>
+        <rect x="706" y="104" width="86" height="86" rx="10" fill="#334155" />
+        <rect x="722" y="120" width="54" height="54" rx="4" fill="#22c55e" />
+        <path d="M676 196 q-8 -12 0 -24 t0 -24 t0 -24 t0 -24" class="strand big" :style="{ stroke: color(cpu) }" />
+        <text class="tag big" x="676" y="222" text-anchor="middle" :style="{ fill: color(cpu) }">{{ cpu }}</text>
+        <text class="sub" x="640" y="252">{{ cpu === 'W3' ? 'W3 chạy request khác' : cpu + ' chạy code của #42' }}</text>
 
-        <!-- Trạm 1: hàng đợi. Việc rời hàng khi được nhặt. -->
-        <g :transform="`translate(${P('queue').x} ${P('queue').y})`">
-          <rect x="-58" y="-14" width="30" height="24" rx="3" class="job" />
-          <rect x="28" y="-14" width="30" height="24" rx="3" class="job" />
-          <g v-if="step === 1 || step === 6">
-            <rect x="-22" y="-14" width="44" height="24" rx="3" class="job hot" />
-            <text class="tag ink" x="0" y="3" text-anchor="middle">{{ step === 1 ? '#42' : 'tiếp' }}</text>
+        <!-- Mũi tên 1 (và 7): pool → CPU, thread nhặt việc -->
+        <g :class="['ar', { on: on(1) }]">
+          <path d="M336 118 H606" class="line" />
+          <path d="M614 118 l-14 -8 v16 Z" class="head" />
+          <text class="verb" x="470" y="104" text-anchor="middle">{{ step === 7 ? '7  W5 nhặt continuation' : '1  W2 nhặt #42' }}</text>
+        </g>
+        <!-- Mũi tên 4: CPU → pool, thread về pool -->
+        <g :class="['ar', { on: on(4) }]">
+          <path d="M614 196 H344" class="line" />
+          <path d="M336 196 l14 -8 v16 Z" class="head" />
+          <text class="verb" x="470" y="224" text-anchor="middle">4  W2 về pool</text>
+        </g>
+
+        <!-- ===== await ===== -->
+        <g :class="['ar', { on: on(2) }]">
+          <path d="M720 272 V304" class="line" />
+          <path d="M720 312 l-8 -14 h16 Z" class="head" />
+          <text class="verb" x="734" y="296">2  chạy tới await</text>
+        </g>
+        <rect :class="['codecard', { on: on(2) || on(3) }]" x="560" y="316" width="300" height="40" rx="8" />
+        <text class="code" x="578" y="342">await db.SaveChangesAsync()</text>
+
+        <!-- ===== SQL Server + chuông IOCP ===== -->
+        <g :class="['ar', { on: on(2) }]">
+          <path d="M862 336 H888" class="line thin" />
+          <path d="M896 336 l-12 -7 v14 Z" class="head" />
+        </g>
+        <text class="sub" x="900" y="304">gửi query</text>
+        <rect x="904" y="316" width="64" height="54" fill="#0284c7" />
+        <ellipse cx="936" cy="370" rx="32" ry="9" fill="#0369a1" />
+        <ellipse cx="936" cy="316" rx="32" ry="9" fill="#38bdf8" />
+        <text class="lbl sm" x="936" y="398" text-anchor="middle">SQL Server</text>
+        <text v-if="step >= 2 && step <= 5" class="sub warn" x="936" y="416" text-anchor="middle">đang chạy query</text>
+        <g :class="['ar', { on: on(5) }]">
+          <path d="M936 424 V474" class="line dash" />
+          <path d="M936 482 l-8 -14 h16 Z" class="head" />
+          <text class="verb" x="924" y="458" text-anchor="end">5  DB xong</text>
+        </g>
+        <g transform="translate(918 486)">
+          <path d="M18 2 C8 2 7 12 7 20 L3 29 L33 29 L29 20 C29 12 28 2 18 2 Z" fill="#facc15" stroke="#a16207" stroke-width="1.5" />
+          <circle cx="18" cy="33" r="4" fill="#a16207" />
+        </g>
+        <text class="lbl sm" x="936" y="544" text-anchor="middle">IOCP</text>
+        <text class="sub" x="936" y="562" text-anchor="middle">OS reo chuông</text>
+
+        <!-- Mũi tên 6: chuông → hàng đợi của pool (đi vòng dưới cùng rồi lên mép trái) -->
+        <g :class="['ar', { on: on(6) }]">
+          <path d="M918 506 H860 V604 H20 V128 H44" class="line dash" />
+          <path d="M54 128 l-14 -8 v16 Z" class="head" />
+          <text class="verb" x="470" y="626" text-anchor="middle">6  đẩy continuation vào hàng đợi</text>
+        </g>
+        <text v-if="step >= 5" class="sub warn" x="740" y="596" text-anchor="middle">
+          {{ step === 5 ? 'lúc này: 0 thread của app đang chờ DB' : '' }}
+        </text>
+
+        <!-- ===== Heap: state machine (tím) + Task ===== -->
+        <g :class="['ar', { on: on(3) }]">
+          <path d="M640 358 L604 404" class="line" />
+          <path d="M598 412 l3 -16 l12 9 Z" class="head" />
+          <text class="verb" x="640" y="398">3  cất đồ dở</text>
+        </g>
+        <rect class="blk heap" x="330" y="414" width="290" height="140" rx="14" />
+        <text class="lbl" x="350" y="442">Heap</text>
+        <text class="sub" x="398" y="442">không thuộc thread nào</text>
+        <g v-if="step >= 3">
+          <rect x="348" y="456" width="134" height="84" rx="8" class="sm-box" />
+          <g v-for="n in 3" :key="n">
+            <circle :cx="372 + (n - 1) * 43" cy="480" r="13" :class="['stc', { cur: n - 1 === smState }]" />
+            <text :x="372 + (n - 1) * 43" y="485" class="stn" text-anchor="middle">{{ n - 1 }}</text>
           </g>
+          <text class="tiny" x="415" y="512" text-anchor="middle">id=42, payout</text>
+          <text class="tiny dim" x="415" y="530" text-anchor="middle">state machine</text>
         </g>
-        <text class="lbl" :x="P('queue').x" y="112" text-anchor="middle">Hàng đợi của pool</text>
-        <text class="sub" :x="P('queue').x" y="130" text-anchor="middle">{{ step === 6 ? 'continuation của #42 chờ được nhặt' : step === 1 ? 'request #42 chờ được nhặt' : ' ' }}</text>
-
-        <!-- Trạm 2: CPU. Ai đang ngồi đổi theo bước. -->
-        <g :transform="`translate(${P('thread').x} ${P('thread').y})`">
-          <rect x="6" y="-14" width="34" height="34" rx="5" fill="#334155" />
-          <rect x="13" y="-7" width="20" height="20" rx="2" :fill="onCpu ? '#22c55e' : '#64748b'" />
-          <template v-if="onCpu">
-            <path d="M-8 26 q-7 -11 0 -22 t0 -22 t0 -22" :class="['strand', onCpu === 'W5' ? 'w5' : 'hot']" />
-            <text :class="['tag', onCpu === 'W5' ? 'w5' : 'hot']" x="-8" y="44" text-anchor="middle">{{ onCpu }}</text>
-          </template>
-        </g>
-        <text class="lbl" :x="P('thread').x + 56" :y="P('thread').y - 6">CPU</text>
-        <text class="sub" :x="P('thread').x + 56" :y="P('thread').y + 14">{{ onCpu ? onCpu + ' đang chạy code' : 'không còn W2: thread khác dùng' }}</text>
-
-        <!-- Trạm 3: await -->
-        <g :transform="`translate(${P('await').x} ${P('await').y})`">
-          <rect x="-4" y="-16" width="104" height="30" rx="5" class="codecard" />
-          <text class="code" x="8" y="4">await …</text>
-        </g>
-        <text class="lbl" :x="P('await').x + 112" :y="P('await').y - 2">Gặp await</text>
-        <text class="sub" :x="P('await').x + 112" :y="P('await').y + 18">query đã gửi đi</text>
-
-        <!-- Trạm 4: heap. State machine có từ bước 3, Task từ bước 4. -->
-        <g :transform="`translate(${P('heap').x} ${P('heap').y})`">
-          <rect x="-128" y="-30" width="256" height="74" rx="12" class="heap-bg" />
-          <rect x="-128" y="-30" width="256" height="74" rx="12" class="heap" />
-          <g v-if="step >= 3">
-            <g v-for="n in 3" :key="n">
-              <circle :cx="-104 + (n - 1) * 30" cy="-6" r="11" :class="['stc', { cur: n - 1 === smState }]" />
-              <text :x="-104 + (n - 1) * 30" y="-1" class="stn" text-anchor="middle">{{ n - 1 }}</text>
-            </g>
-            <rect x="-116" y="12" width="104" height="22" rx="4" class="chip" />
-            <text class="tiny" x="-64" y="27" text-anchor="middle">id=42, payout</text>
-          </g>
-          <g v-if="step >= 4">
-            <rect x="16" y="-20" width="104" height="44" rx="5" fill="#f8fafc" stroke="#94a3b8" />
-            <text class="code ink" x="26" y="-2">Task</text>
-            <text :class="['task-s', taskDone ? 'ok' : 'wait']" x="26" y="17">{{ taskDone ? '✓ xong' : '⏳ chưa xong' }}</text>
-          </g>
-        </g>
-        <text class="lbl" :x="P('heap').x" :y="P('heap').y + 70" text-anchor="middle">Heap</text>
-        <text class="sub" :x="P('heap').x" :y="P('heap').y + 90" text-anchor="middle">{{ step === 7 ? 'W5 lấy lại đồ dở ở đây, chạy tiếp state 2' : 'đồ dở (state + biến local) cất ở đây, không thuộc thread nào' }}</text>
-
-        <!-- Caller: nhận Task chưa xong ở bước 4, nhận kết quả ở bước 7 -->
-        <g v-if="step >= 4" :class="{ dim: step > 4 && step < 7 }">
-          <path :d="`M${P('heap').x + 128} ${P('heap').y + 6} H${P('heap').x + 196}`" class="give" />
-          <path :transform="`translate(${P('heap').x + 200} ${P('heap').y + 6})`" d="M0 0 l-12 -7 v14 Z" fill="#94a3b8" />
-          <text class="lbl" :x="P('heap').x + 210" :y="P('heap').y + 2">Caller</text>
-          <text class="sub" :x="P('heap').x + 210" :y="P('heap').y + 22">{{ step === 7 ? 'nhận kết quả, trả response' : 'cầm Task chưa xong' }}</text>
+        <g v-if="step >= 4">
+          <rect x="498" y="462" width="106" height="60" rx="6" fill="#f8fafc" stroke="#94a3b8" />
+          <text class="code ink" x="512" y="486">Task</text>
+          <text :class="['task-s', step === 7 ? 'ok' : 'wait']" x="512" y="508">{{ step === 7 ? '✓ xong' : '⏳ chưa xong' }}</text>
         </g>
 
-        <!-- Trạm 5: pool. W5 (hồng) ở sẵn trong pool tới bước 6; W2 (cam) về pool từ bước 4. -->
-        <g :transform="`translate(${P('pool').x} ${P('pool').y})`">
-          <path d="M-44 -18 L-34 26 L34 26 L44 -18 Z" fill="#1e3a8a" stroke="#60a5fa" stroke-width="2" />
-          <path v-if="w2InPool" d="M-20 20 q-6 -9 0 -18 t0 -18" class="strand hot" />
-          <path d="M0 20 q-6 -9 0 -18 t0 -18" class="strand" />
-          <path v-if="step < 7" d="M20 20 q-6 -9 0 -18 t0 -18" class="strand w5" />
-          <text v-if="w2InPool" class="tag hot" x="-20" y="42" text-anchor="middle">W2</text>
-          <text v-if="step < 7" class="tag w5" x="22" y="42" text-anchor="middle">W5</text>
+        <!-- Bước 7: W5 lấy lại đồ dở từ heap -->
+        <g v-if="step === 7" class="ar on">
+          <path d="M440 412 V300 H650 V284" class="line dash purple" />
+          <path d="M650 274 l-8 14 h16 Z" class="head purple" />
+          <text class="verb purple" x="452" y="290">W5 lấy đồ dở, chạy tiếp</text>
         </g>
-        <text class="lbl" :x="P('pool').x - 60" :y="P('pool').y - 2" text-anchor="end">Thread pool</text>
-        <text class="sub" :x="P('pool').x - 60" :y="P('pool').y + 18" text-anchor="end">{{ w2InPool ? 'W2 về đây, rảnh nhận việc khác' : 'thread rảnh chờ việc' }}</text>
 
-        <!-- Trạm 6: chuông IOCP -->
-        <g :transform="`translate(${P('bell').x - 16} ${P('bell').y - 18})`">
-          <path d="M16 2 C7 2 6 11 6 18 L3 26 L29 26 L26 18 C26 11 25 2 16 2 Z" fill="#facc15" stroke="#a16207" stroke-width="1.5" />
-          <circle cx="16" cy="29" r="3.5" fill="#a16207" />
+        <!-- ===== Caller ===== -->
+        <g v-if="step >= 4" :class="['ar', { on: step === 4 || step === 7 }]">
+          <path d="M496 548 V578 H226" class="line thin" />
+          <path d="M218 578 l14 -8 v16 Z" class="head" />
+          <text class="verb sm" x="360" y="596" text-anchor="middle">{{ step === 7 ? 'kết quả' : 'Task ⏳' }}</text>
         </g>
-        <text class="lbl" :x="P('bell').x - 30" :y="P('bell').y - 6" text-anchor="end">IOCP reo</text>
-        <text class="sub" :x="P('bell').x - 30" :y="P('bell').y + 14" text-anchor="end">OS reo khi DB trả kết quả</text>
+        <rect class="blk" x="60" y="470" width="156" height="120" rx="12" />
+        <text class="lbl" x="78" y="500">Caller</text>
+        <text class="sub" x="78" y="524">vd ASP.NET Core</text>
+        <text class="sub" x="78" y="546">{{ step < 4 ? 'đang chờ kết quả' : step === 7 ? 'nhận kết quả,' : 'cầm Task chưa xong' }}</text>
+        <text v-if="step === 7" class="sub" x="78" y="566">trả response</text>
       </svg>
     </div>
+    <p class="al-legend">
+      <span class="k-thread">Đường cong màu</span> = thread (W2 cam, W5 hồng, W3 xanh) ·
+      <span class="k-purple">tím</span> = đồ dở của #42 · nét đứt = báo tin, không có thread nào đi trên đó.
+    </p>
   </div>
 </template>
 
@@ -197,7 +196,7 @@ const P = (k: keyof typeof st) => pt(st[k])
 .al-svg {
   display: block;
   width: 100%;
-  min-width: 640px;
+  min-width: 680px;
   height: auto;
 }
 .al-steps {
@@ -231,100 +230,146 @@ const P = (k: keyof typeof st) => pt(st[k])
   font-weight: 600;
   white-space: nowrap;
 }
+.al-legend {
+  margin: 4px 8px 2px;
+  font-size: 13.5px;
+  color: var(--vp-c-text-2);
+}
+.k-thread {
+  color: #f97316;
+  font-weight: 700;
+}
+.k-purple {
+  color: #a78bfa;
+  font-weight: 700;
+}
 text {
   font-family: var(--vp-font-family-base);
 }
-.ring {
-  fill: none;
+.blk {
+  fill: var(--vp-c-bg);
   stroke: var(--vp-c-divider);
+  stroke-width: 1.5;
+}
+.blk.pool {
+  stroke: #3b82f6;
+}
+.blk.heap {
+  fill: rgba(167, 139, 250, 0.08);
+  stroke: #a78bfa;
+  stroke-dasharray: 7 5;
+}
+.slot {
+  fill: var(--vp-c-bg-soft);
+  stroke: var(--vp-c-divider);
+}
+.basin {
+  fill: #1e3a8a;
+  stroke: #60a5fa;
   stroke-width: 2;
 }
-.arc {
-  fill: none;
-  stroke: #64748b;
-  stroke-width: 5;
-}
-.arc.dash {
-  stroke-dasharray: 8 7;
-}
-.arc-h {
-  fill: #64748b;
-}
-.act .arc {
-  stroke: var(--vp-c-brand-1);
-  stroke-width: 8;
-}
-.act .arc-h {
-  fill: var(--vp-c-brand-1);
-}
-.verb-n {
-  font-size: 15px;
-  font-weight: 800;
-  fill: var(--vp-c-text-3);
-}
-.verb {
-  font-size: 15px;
-  font-weight: 600;
-  fill: var(--vp-c-text-2);
-}
-.act .verb,
-.act .verb-n {
-  fill: var(--vp-c-brand-1);
-  font-weight: 800;
-}
-.spoke {
-  stroke: #64748b;
-  stroke-width: 3;
-}
-.spoke.dash {
-  stroke-dasharray: 6 5;
-}
-.act2 .spoke {
-  stroke: #38bdf8;
-}
 .lbl {
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 700;
   fill: var(--vp-c-text-1);
+}
+.lbl.sm {
+  font-size: 15px;
 }
 .sub {
   font-size: 14px;
   fill: var(--vp-c-text-2);
 }
+.sub.warn {
+  fill: #38bdf8;
+  font-weight: 600;
+}
 .job {
   fill: #e2e8f0;
   stroke: #94a3b8;
 }
-.job.hot {
-  fill: #fde68a;
-  stroke: #f59e0b;
+.job.gone {
+  fill: none;
+  stroke-dasharray: 4 3;
+}
+.job.cont {
+  fill: #a78bfa;
+  stroke: #7c3aed;
   stroke-width: 2;
 }
 .tag {
   font-size: 13px;
   font-weight: 700;
   font-family: var(--vp-font-family-mono);
-  fill: var(--vp-c-text-1);
 }
-.tag.ink,
-.code.ink {
-  fill: #0f172a;
+.tag.big {
+  font-size: 16px;
 }
-.tag.hot {
-  fill: #f97316;
+.dimt {
+  fill: var(--vp-c-text-3);
+}
+.cont-t {
+  fill: #fff;
 }
 .strand {
   fill: none;
-  stroke: #38bdf8;
   stroke-width: 4;
   stroke-linecap: round;
 }
-.strand.hot {
-  stroke: #f97316;
+.strand.big {
+  stroke-width: 5;
+}
+.line {
+  fill: none;
+  stroke: #64748b;
+  stroke-width: 4;
+}
+.line.thin {
+  stroke-width: 3;
+}
+.line.dash {
+  stroke-dasharray: 8 6;
+}
+.head {
+  fill: #64748b;
+}
+.verb {
+  font-size: 15px;
+  font-weight: 600;
+  fill: var(--vp-c-text-2);
+}
+.verb.sm {
+  font-size: 13.5px;
+}
+.ar.on .line {
+  stroke: var(--vp-c-brand-1);
+  stroke-width: 6;
+}
+.ar.on .head {
+  fill: var(--vp-c-brand-1);
+}
+.ar.on .verb {
+  fill: var(--vp-c-brand-1);
+  font-weight: 800;
+}
+.ar.on .line.purple,
+.line.purple {
+  stroke: #a78bfa;
+}
+.ar.on .head.purple {
+  fill: #a78bfa;
+}
+.ar.on .verb.purple {
+  fill: #a78bfa;
 }
 .codecard {
   fill: #0f172a;
   stroke: #475569;
+  stroke-width: 1.5;
+}
+.codecard.on {
+  stroke: var(--vp-c-brand-1);
+  stroke-width: 3;
 }
 .code {
   font-family: var(--vp-font-family-mono);
@@ -332,53 +377,13 @@ text {
   font-weight: 700;
   fill: #c4b5fd;
 }
-.strand.w5 {
-  stroke: #ec4899;
+.code.ink {
+  fill: #0f172a;
 }
-.tag.w5 {
-  fill: #ec4899;
-}
-.chip {
-  fill: var(--vp-c-default-soft);
+.sm-box {
+  fill: rgba(167, 139, 250, 0.18);
   stroke: #a78bfa;
-}
-.give {
-  stroke: #94a3b8;
-  stroke-width: 3;
-}
-.dim {
-  opacity: 0.45;
-}
-.spoke-h {
-  fill: #64748b;
-}
-.spk.on .spoke {
-  stroke: var(--vp-c-brand-1);
-  stroke-width: 5;
-}
-.spk.on .spoke-h {
-  fill: var(--vp-c-brand-1);
-}
-.spk-t {
-  font-size: 14px;
-  font-weight: 600;
-  fill: var(--vp-c-text-2);
-}
-.spk.on .spk-t {
-  fill: var(--vp-c-brand-1);
-  font-weight: 800;
-}
-.sub.warn {
-  fill: #38bdf8;
-  font-weight: 600;
-}
-.heap-bg {
-  fill: var(--vp-c-bg-soft);
-}
-.heap {
-  fill: rgba(167, 139, 250, 0.1);
-  stroke: #a78bfa;
-  stroke-dasharray: 6 4;
+  stroke-width: 2;
 }
 .stc {
   fill: var(--vp-c-bg-soft);
@@ -395,11 +400,16 @@ text {
   fill: var(--vp-c-text-1);
 }
 .tiny {
-  font-size: 12px;
+  font-size: 12.5px;
+  fill: var(--vp-c-text-1);
+  font-family: var(--vp-font-family-mono);
+}
+.tiny.dim {
   fill: var(--vp-c-text-2);
+  font-family: var(--vp-font-family-base);
 }
 .task-s {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 700;
 }
 .task-s.wait {
