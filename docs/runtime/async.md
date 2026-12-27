@@ -11,7 +11,7 @@ Chủ đề hỏi sâu nhất và cũng có nhiều chỗ liên quan trực ti�
 
 ## Bản đồ khái niệm: mọi thứ của async nằm ở đâu {#concept-map}
 
-**Mọi khái niệm của async có một chỗ trong cùng một căn bếp: thread là đầu bếp, Task là phiếu order trên kệ heap, CPU là dãy bếp lò dùng chung, OS là ban quản lý.**
+**Các khái niệm của async nằm ở 3 tầng khác nhau: logical processor ở phần cứng, thread và I/O ở OS, còn thread pool, Task, state machine và SynchronizationContext ở trong process .NET.**
 
 <AsyncConceptMap />
 

@@ -1,252 +1,222 @@
 <script setup lang="ts">
-// Bản đồ khái niệm đầu trang runtime/async: mọi khái niệm của trang có MỘT chỗ trên một bức tranh căn bếp.
-// Khu bếp chung (máy chủ): ban quản lý = OS kernel, dãy bếp lò dùng chung = CPU (logical processor),
-// mỗi nhà hàng = một process. Trong nhà hàng PayoutHub.Api: đội đầu bếp = thread pool (mỗi đầu bếp = thread,
-// túi tạp dề = stack riêng), thanh ray phiếu = hàng đợi của pool, kệ chung = heap (phiếu Task, khay state machine,
-// dòng "làm tiếp" = continuation), tờ ghi chú trên ray = SynchronizationContext. Kho SQL Server là nhà khác,
-// nhân viên riêng; hàng về thì chuông IOCP reo.
-// Cùng ẩn dụ với runtime/async-flow#kitchen (đầu bếp = thread, bếp lò = core, nồi có chuông = I/O async).
-// Mỗi vật bấm được, nhảy tới mục giải thích. Dấu ! đỏ = bẫy hay bị hỏi.
+// Bản đồ khái niệm đầu trang runtime/async. Mỗi khái niệm một hình vẽ chính nó (chip, chồng stack, đồng hồ
+// scheduler, bể pool, phiếu Task, sơ đồ state, biển chỉ đường), xếp theo 3 tầng thật: phần cứng, OS, process .NET.
+// Số 1 → 8 = thứ tự đọc, theo hình chữ Z từng tầng (trên xuống, trái sang phải). Bấm một khái niệm để tới mục của nó.
+// Dấu ! đỏ = bẫy hay bị hỏi.
 import { withBase } from 'vitepress'
 
 const href = (h: string) => (h.startsWith('#') ? h : withBase(h))
 
-// Đầu bếp ngồi chờ trên ghế của đội (thread pool).
-const bench = [
-  { name: 'W1', x: 58 },
-  { name: 'W3', x: 122 },
-  { name: 'W4', x: 186 },
+interface Num {
+  n: number
+  x: number
+  y: number
+}
+// Toạ độ vòng số.
+const nums: Num[] = [
+  { n: 1, x: 44, y: 78 },
+  { n: 2, x: 44, y: 212 },
+  { n: 3, x: 364, y: 212 },
+  { n: 4, x: 684, y: 212 },
+  { n: 5, x: 44, y: 432 },
+  { n: 6, x: 372, y: 476 },
+  { n: 7, x: 560, y: 476 },
+  { n: 8, x: 806, y: 476 },
 ]
 
-// 8 bếp lò vẽ ra (máy thật có 16). Ai đang đứng ở lò: đầu bếp của nhà hàng nào.
-const stoves = [
-  { who: 'Chrome', color: '#9ca3af' },
-  { who: 'W2', color: 'var(--ph-api)', api: true },
-  { who: 'SQL', color: '#b45309' },
-  { who: '', color: '' },
-  { who: 'Rider', color: '#9ca3af' },
-  { who: 'W5', color: 'var(--ph-api)', api: true },
-  { who: 'SQL', color: '#b45309' },
-  { who: '', color: '' },
-]
-const stoveX = (i: number) => 60 + i * 115
+// Lưới 4 × 4 logical processor trong chip; ô sáng = đang chạy một thread.
+const lps = Array.from({ length: 16 }, (_, i) => ({
+  x: 96 + (i % 4) * 17,
+  y: 46 + Math.floor(i / 4) * 17,
+  on: [0, 2, 5, 6, 9, 15].includes(i),
+}))
 </script>
 
 <template>
   <div class="acm">
     <div class="acm-scroll">
-      <svg
-        class="acm-svg"
-        viewBox="0 0 1000 740"
-        role="img"
-        aria-label="Bản đồ khái niệm async vẽ như một khu bếp: OS là ban quản lý, CPU là dãy bếp lò, thread là đầu bếp, Task là phiếu order trên kệ heap"
-      >
-        <defs>
-          <!-- Đầu bếp: màu áo lấy từ color của <use>. -->
-          <symbol id="acm-chef" viewBox="0 0 40 62" overflow="visible">
-            <rect x="8" y="31" width="24" height="29" rx="9" fill="currentColor" />
-            <rect x="14" y="35" width="12" height="22" rx="2" fill="#fff" />
-            <rect x="16" y="47" width="8" height="5" rx="1" fill="none" stroke="#9ca3af" stroke-width="1.2" />
-            <circle cx="20" cy="23" r="8" fill="#f1c27d" />
-            <rect x="12" y="9" width="16" height="7" fill="#fff" stroke="#d1d5db" stroke-width="0.8" />
-            <circle cx="13" cy="9" r="5.5" fill="#fff" stroke="#d1d5db" stroke-width="0.8" />
-            <circle cx="20" cy="5.5" r="6" fill="#fff" stroke="#d1d5db" stroke-width="0.8" />
-            <circle cx="27" cy="9" r="5.5" fill="#fff" stroke="#d1d5db" stroke-width="0.8" />
-            <rect x="12.6" y="9" width="14.8" height="6" fill="#fff" />
-          </symbol>
-          <!-- Bếp lò có lửa. -->
-          <symbol id="acm-stove" viewBox="0 0 70 52">
-            <rect x="0" y="16" width="70" height="36" rx="5" fill="#4b5563" />
-            <rect x="-2" y="12" width="74" height="8" rx="3" fill="#374151" />
-            <circle cx="16" cy="36" r="3" fill="#9ca3af" />
-            <circle cx="54" cy="36" r="3" fill="#9ca3af" />
-            <rect x="26" y="28" width="18" height="16" rx="2" fill="#1f2937" />
-          </symbol>
-          <symbol id="acm-flame" viewBox="0 0 30 22">
-            <path d="M15 0 C20 7 26 9 24 16 C22 21 8 21 6 16 C4 10 11 9 15 0 Z" fill="#f97316" />
-            <path d="M15 8 C18 11 20 13 19 16 C18 19 12 19 11 16 C10 13 13 12 15 8 Z" fill="#fde047" />
-          </symbol>
-          <!-- Phiếu order kẹp trên ray. -->
-          <symbol id="acm-ticket" viewBox="0 0 40 52">
-            <rect x="1" y="5" width="38" height="46" rx="2" fill="#fffdf5" stroke="#9ca3af" />
-            <rect x="14" y="0" width="12" height="8" rx="1.5" fill="#6b7280" />
-            <line x1="7" y1="18" x2="33" y2="18" stroke="#9ca3af" stroke-width="2" />
-            <line x1="7" y1="26" x2="28" y2="26" stroke="#cbd5e1" stroke-width="2" />
-            <line x1="7" y1="34" x2="31" y2="34" stroke="#cbd5e1" stroke-width="2" />
-          </symbol>
-        </defs>
+      <svg class="acm-svg" viewBox="0 0 1000 770" role="img" aria-label="Bản đồ khái niệm async: 3 tầng phần cứng, OS, process .NET; 8 khái niệm đánh số theo thứ tự đọc">
+        <!-- ===== Tầng 1: phần cứng ===== -->
+        <rect class="acm-band" x="10" y="10" width="980" height="132" rx="12" />
+        <text class="band-t" x="976" y="34" text-anchor="end">Phần cứng</text>
 
-        <!-- ============ Tầng 1: ban quản lý = OS kernel ============ -->
-        <rect class="zone os" x="10" y="10" width="980" height="108" rx="12" />
-        <text class="zone-t" x="28" y="38">OS kernel</text>
-        <text class="zone-s" x="28" y="58">ban quản lý cả khu bếp</text>
-        <text class="zone-s" x="28" y="76">biết từng đầu bếp, không biết phiếu</text>
-
-        <!-- OS scheduler: người cầm bảng phân lò -->
-        <a :href="href('#os-scheduler')" class="hit">
-          <g transform="translate(330 22)">
-            <circle cx="20" cy="16" r="9" fill="#f1c27d" />
-            <rect x="7" y="27" width="26" height="40" rx="9" fill="#475569" />
-            <path d="M20 28 L17 40 L20 46 L23 40 Z" fill="#dc2626" />
-            <rect x="30" y="34" width="22" height="28" rx="2" fill="#fef3c7" stroke="#92400e" />
-            <line x1="34" y1="42" x2="48" y2="42" stroke="#92400e" stroke-width="1.5" />
-            <line x1="34" y1="48" x2="48" y2="48" stroke="#92400e" stroke-width="1.5" />
-            <line x1="34" y1="54" x2="44" y2="54" stroke="#92400e" stroke-width="1.5" />
-          </g>
-          <text class="lbl" x="400" y="54">OS scheduler</text>
-          <text class="sub" x="400" y="73">xếp đầu bếp lên lò,</text>
-          <text class="sub" x="400" y="90">mỗi lượt một time slice</text>
-        </a>
-
-        <!-- IOCP: chuông báo hàng về -->
-        <a :href="href('#why-async')" class="hit">
-          <g transform="translate(640 26)">
-            <path d="M22 4 C10 4 8 16 8 26 L4 36 L40 36 L36 26 C36 16 34 4 22 4 Z" fill="#facc15" stroke="#a16207" stroke-width="1.5" />
-            <circle cx="22" cy="40" r="4.5" fill="#a16207" />
-            <path d="M-4 14 Q-8 22 -4 30 M48 14 Q52 22 48 30" fill="none" stroke="#a16207" stroke-width="2" />
-          </g>
-          <text class="lbl" x="706" y="54">IOCP</text>
-          <text class="sub" x="706" y="73">chuông reo khi hàng</text>
-          <text class="sub" x="706" y="90">từ kho về (I/O xong)</text>
-        </a>
-
-        <!-- ============ Tầng 2: nhà hàng PayoutHub.Api = process ============ -->
-        <rect class="zone proc" x="10" y="132" width="760" height="362" rx="12" />
-        <!-- mái hiên sọc -->
-        <g>
-          <rect x="10" y="132" width="760" height="22" rx="6" fill="var(--ph-api)" />
-          <path
-            v-for="i in 19"
-            :key="i"
-            :d="`M${10 + (i - 1) * 40} 154 q20 16 40 0 Z`"
-            :fill="i % 2 ? 'var(--ph-api)' : '#fff'"
-          />
-        </g>
-        <text class="zone-t" x="28" y="190">Process PayoutHub.Api</text>
-        <text class="zone-s" x="28" y="210">một nhà hàng trong khu</text>
-
-        <!-- Đội đầu bếp = thread pool -->
-        <a :href="href('#thread-pool')" class="hit">
-          <g v-for="c in bench" :key="c.name">
-            <use href="#acm-chef" :x="c.x" y="232" width="56" height="87" :style="{ color: 'var(--ph-api)' }" />
-          </g>
-          <rect x="44" y="306" width="212" height="11" rx="3" fill="#a16207" />
-          <rect x="54" y="317" width="8" height="24" fill="#a16207" />
-          <rect x="238" y="317" width="8" height="24" fill="#a16207" />
-          <text v-for="c in bench" :key="'t' + c.name" class="tag" :x="c.x + 28" y="358" text-anchor="middle">{{ c.name }}</text>
-          <text class="lbl" x="44" y="392">Thread pool</text>
-          <text class="sub" x="44" y="411">đội đầu bếp của nhà hàng,</text>
-          <text class="sub" x="44" y="428">rảnh thì ngồi ghế chờ phiếu</text>
-        </a>
-        <!-- callout: thread + stack -->
-        <a :href="href('#os-scheduler')" class="hit">
-          <text class="lbl small" x="44" y="460">Thread = 1 đầu bếp</text>
-          <text class="sub" x="44" y="478">túi tạp dề = stack riêng của nó</text>
-        </a>
-
-        <!-- Thanh ray phiếu = hàng đợi của pool + tờ ghi chú SynchronizationContext -->
-        <a :href="href('#thread-pool')" class="hit">
-          <rect x="300" y="228" width="190" height="7" rx="3" fill="#6b7280" />
-          <use href="#acm-ticket" x="318" y="232" width="34" height="44" />
-          <use href="#acm-ticket" x="362" y="232" width="34" height="44" />
-          <path d="M478 252 l-16 -8 v16 Z" fill="#6b7280" />
-          <text class="lbl small" x="300" y="300">Hàng đợi của pool</text>
-          <text class="sub" x="300" y="318">ray phiếu chờ đầu bếp nhặt</text>
-        </a>
-        <a :href="href('#configureawait')" class="hit">
-          <g transform="rotate(-4 470 190)">
-            <rect x="412" y="164" width="118" height="54" fill="#fde68a" stroke="#ca8a04" />
-            <text class="note" x="471" y="186" text-anchor="middle">phiếu làm tiếp</text>
-            <text class="note" x="471" y="205" text-anchor="middle">về bếp trưởng!</text>
-          </g>
-          <text class="lbl small" x="548" y="182">SynchronizationContext</text>
-          <text class="sub" x="548" y="201">tờ dặn phiếu phải về đâu</text>
-          <text class="sub" x="548" y="218">WinForms, Framework: có</text>
-          <text class="sub" x="548" y="235">ASP.NET Core: không có</text>
-        </a>
-        <a :href="href('#deadlock')" class="hit">
-          <circle class="trap" cx="412" cy="164" r="11" />
-          <text class="trap-t" x="412" y="169" text-anchor="middle">!</text>
-        </a>
-
-        <!-- Kệ chung = heap -->
-        <rect x="300" y="352" width="455" height="9" rx="3" fill="#a16207" />
-        <rect x="300" y="474" width="455" height="9" rx="3" fill="#a16207" />
-        <rect x="300" y="352" width="7" height="131" fill="#a16207" />
-        <rect x="748" y="352" width="7" height="131" fill="#a16207" />
-        <text class="lbl" x="300" y="342">Heap</text>
-        <text class="sub" x="348" y="342">kệ chung: object nằm đây, cả bếp lấy được</text>
-
-        <!-- Task = phiếu order -->
-        <a :href="href('#task-vs-thread')" class="hit">
-          <use href="#acm-ticket" x="318" y="374" width="60" height="80" />
-          <text class="tag ink" x="348" y="424" text-anchor="middle">#42</text>
-          <text class="lbl small" x="390" y="394">Task</text>
-          <text class="sub" x="390" y="413">phiếu việc #42:</text>
-          <text class="sub" x="390" y="430">chờ / xong / lỗi</text>
-          <circle class="trap" cx="376" cy="376" r="11" />
-          <text class="trap-t" x="376" y="381" text-anchor="middle">!</text>
-        </a>
-
-        <!-- State machine = khay đồ dở + continuation -->
-        <a :href="href('#how-await-works')" class="hit">
-          <rect x="500" y="404" width="96" height="32" rx="6" fill="#d6d3d1" stroke="#78716c" />
-          <circle cx="518" cy="415" r="7" fill="#22c55e" />
-          <circle cx="537" cy="417" r="6" fill="#ef4444" />
-          <rect x="550" y="411" width="16" height="10" rx="2" fill="#f59e0b" />
-          <circle cx="579" cy="416" r="6" fill="#a855f7" />
-          <rect x="520" y="380" width="56" height="20" rx="3" fill="#fff" stroke="#78716c" />
-          <text class="tag ink" x="548" y="395" text-anchor="middle">bước 2</text>
-          <text class="lbl small" x="610" y="394">State machine</text>
-          <text class="sub" x="610" y="413">khay đồ nấu dở:</text>
-          <text class="sub" x="610" y="430">biến local + bước</text>
-          <text class="sub em" x="500" y="462">continuation = "làm tiếp bước 3"</text>
-        </a>
-
-        <!-- ============ Kho SQL Server = process khác ============ -->
-        <a :href="href('#why-async')" class="hit">
-          <rect class="zone sql" x="784" y="132" width="206" height="362" rx="12" />
-          <path d="M810 260 L887 214 L964 260 Z" fill="#b45309" />
-          <rect x="818" y="260" width="138" height="80" fill="#fcd34d" stroke="#b45309" />
-          <rect x="860" y="290" width="54" height="50" fill="#92400e" />
-          <rect x="826" y="270" width="26" height="20" fill="#fff7ed" stroke="#b45309" />
-          <rect x="922" y="270" width="26" height="20" fill="#fff7ed" stroke="#b45309" />
-          <use href="#acm-chef" x="918" y="300" width="28" height="44" :style="{ color: '#b45309' }" />
-          <text class="zone-t" x="800" y="160">Kho SQL Server</text>
-          <text class="zone-s" x="800" y="180">nhà khác, nhân viên riêng</text>
-          <text class="sub" x="800" y="372">trong lúc kho soạn hàng,</text>
-          <text class="sub" x="800" y="389">không đầu bếp nào của</text>
-          <text class="sub" x="800" y="406">PayoutHub đứng chờ</text>
-          <circle class="trap" cx="964" cy="214" r="11" />
-          <text class="trap-t" x="964" y="219" text-anchor="middle">!</text>
-        </a>
-
-        <!-- ============ Tầng 3: dãy bếp lò = CPU ============ -->
         <a :href="href('#hardware-threads')" class="hit">
-          <rect class="zone cpu" x="10" y="508" width="980" height="224" rx="12" />
-          <text class="zone-t" x="28" y="536">CPU: dãy bếp lò dùng chung</text>
-          <text class="zone-s" x="300" y="536">1 lò = 1 logical processor. Máy "8 core 16 thread" có 16 lò, cố định;</text>
-          <text class="zone-s" x="300" y="555">đầu bếp của mọi nhà hàng thay nhau đứng lò (máy thật: hàng nghìn thread chờ lượt)</text>
-          <g v-for="(s, i) in stoves" :key="i">
-            <use v-if="s.who" href="#acm-chef" :x="stoveX(i) + 7" y="572" width="56" height="87" :style="{ color: s.color }" />
-            <use href="#acm-stove" :x="stoveX(i)" y="640" width="70" height="52" />
-            <use v-if="s.who" href="#acm-flame" :x="stoveX(i) + 20" y="634" width="30" height="22" />
-            <text :class="['tag', { api: s.api, dim: !s.who }]" :x="stoveX(i) + 35" y="716" text-anchor="middle">{{ s.who || 'trống' }}</text>
+          <g>
+            <line v-for="i in 5" :key="'pt' + i" :x1="88 + i * 14" y1="30" :x2="88 + i * 14" y2="38" class="pin" />
+            <line v-for="i in 5" :key="'pb' + i" :x1="88 + i * 14" y1="118" :x2="88 + i * 14" y2="126" class="pin" />
+            <line v-for="i in 5" :key="'pl' + i" x1="76" :y1="36 + i * 14" x2="84" :y2="36 + i * 14" class="pin" />
+            <line v-for="i in 5" :key="'pr' + i" x1="166" :y1="36 + i * 14" x2="174" :y2="36 + i * 14" class="pin" />
+            <rect x="84" y="38" width="82" height="80" rx="8" fill="#334155" />
+            <rect v-for="(c, i) in lps" :key="i" :x="c.x" :y="c.y" width="12" height="12" rx="2" :fill="c.on ? '#22c55e' : '#64748b'" />
           </g>
+          <text class="lbl" x="196" y="62">Logical processor</text>
+          <text class="sub" x="196" y="84">CPU "8 core 16 thread" = 16 chỗ chạy code</text>
+          <text class="sub" x="196" y="104">trong cùng một tích tắc. Số này cố định.</text>
         </a>
+        <text class="hint" x="976" y="96" text-anchor="end">Đọc theo số 1 → 8:</text>
+        <text class="hint" x="976" y="116" text-anchor="end">từng tầng, trái sang phải</text>
+
+        <!-- ===== Tầng 2: OS ===== -->
+        <rect class="acm-band" x="10" y="152" width="980" height="200" rx="12" />
+        <text class="band-t" x="976" y="176" text-anchor="end">OS kernel</text>
+
+        <!-- 2. Thread + stack -->
+        <a :href="href('#os-scheduler')" class="hit">
+          <path d="M80 200 q12 -14 24 0 t24 0 t24 0 t24 0" class="strand" />
+          <path d="M176 200 l-10 -7 v14 Z" fill="#38bdf8" />
+          <g>
+            <ellipse cx="128" cy="262" rx="40" ry="8" class="plate" />
+            <ellipse cx="128" cy="248" rx="40" ry="8" class="plate" />
+            <ellipse cx="128" cy="234" rx="40" ry="8" class="plate top" />
+          </g>
+          <text class="cap" x="128" y="290" text-anchor="middle">stack riêng</text>
+          <text class="lbl" x="44" y="318">Thread</text>
+          <text class="sub" x="44" y="338">một luồng chạy code, OS quản lý</text>
+        </a>
+
+        <!-- 3. OS scheduler -->
+        <a :href="href('#os-scheduler')" class="hit">
+          <path d="M470 196 a48 48 0 0 1 44 28" fill="none" class="arrow" />
+          <path d="M518 226 l-12 -2 l8 -10 Z" fill="#f59e0b" />
+          <path d="M470 292 a48 48 0 0 1 -44 -28" fill="none" class="arrow" />
+          <path d="M422 262 l12 2 l-8 10 Z" fill="#f59e0b" />
+          <circle cx="470" cy="244" r="32" fill="#0f172a" stroke="#94a3b8" stroke-width="2" />
+          <line x1="470" y1="244" x2="470" y2="222" stroke="#f8fafc" stroke-width="3" stroke-linecap="round" />
+          <line x1="470" y1="244" x2="486" y2="252" stroke="#f59e0b" stroke-width="3" stroke-linecap="round" />
+          <rect x="462" y="200" width="16" height="6" rx="2" fill="#94a3b8" />
+          <text class="lbl" x="364" y="318">OS scheduler</text>
+          <text class="sub" x="364" y="338">xếp thread lên CPU, mỗi lượt 1 time slice</text>
+        </a>
+
+        <!-- 4. I/O: socket tới SQL Server + chuông IOCP -->
+        <a :href="href('#why-async')" class="hit">
+          <rect x="716" y="226" width="34" height="30" rx="4" fill="#64748b" />
+          <rect x="722" y="214" width="6" height="14" fill="#cbd5e1" />
+          <rect x="738" y="214" width="6" height="14" fill="#cbd5e1" />
+          <path d="M733 256 v14 q0 12 14 12 h34" fill="none" stroke="#64748b" stroke-width="5" />
+          <path d="M781 282 h30" class="dash" />
+          <g>
+            <rect x="834" y="216" width="68" height="62" fill="#0284c7" />
+            <ellipse cx="868" cy="278" rx="34" ry="10" fill="#0369a1" />
+            <ellipse cx="868" cy="216" rx="34" ry="10" fill="#38bdf8" />
+            <path d="M834 236 q34 14 68 0 M834 256 q34 14 68 0" fill="none" stroke="#7dd3fc" stroke-width="1.5" />
+          </g>
+          <text class="cap" x="868" y="304" text-anchor="middle">SQL Server</text>
+          <g transform="translate(780 196)">
+            <path d="M16 2 C7 2 6 11 6 18 L3 26 L29 26 L26 18 C26 11 25 2 16 2 Z" fill="#facc15" stroke="#a16207" stroke-width="1.5" />
+            <circle cx="16" cy="29" r="3.5" fill="#a16207" />
+          </g>
+          <text class="cap" x="796" y="248" text-anchor="middle">IOCP</text>
+          <text class="lbl" x="684" y="318">I/O và IOCP</text>
+          <text class="sub" x="684" y="338">chờ DB: 0 thread; xong thì OS báo chuông</text>
+          <circle class="trap" cx="756" cy="216" r="11" />
+          <text class="trap-t" x="756" y="221" text-anchor="middle">!</text>
+        </a>
+
+        <!-- ===== Tầng 3: process .NET ===== -->
+        <rect class="acm-band proc" x="10" y="362" width="980" height="398" rx="12" />
+        <text class="band-t" x="976" y="386" text-anchor="end">Process .NET (PayoutHub.Api)</text>
+
+        <!-- 5. Thread pool: bể chứa các thread + hàng đợi việc -->
+        <a :href="href('#thread-pool')" class="hit">
+          <path d="M70 540 L92 640 L246 640 L268 540 Z" fill="#1e3a8a" stroke="#60a5fa" stroke-width="2" />
+          <path d="M74 556 q16 -8 32 0 t32 0 t32 0 t32 0 t32 0 t30 0 L262 560 L246 640 L92 640 Z" fill="#2563eb" opacity="0.7" />
+          <path v-for="(x, i) in [110, 146, 182, 218]" :key="i" :d="`M${x} 618 q-8 -12 0 -24 t0 -24 t0 -24 t0 -24`" class="strand" />
+          <path d="M110 522 l-6 10 h12 Z M146 522 l-6 10 h12 Z M182 522 l-6 10 h12 Z M218 522 l-6 10 h12 Z" fill="#38bdf8" />
+          <g>
+            <rect x="96" y="452" width="26" height="20" rx="3" class="job" />
+            <rect x="130" y="452" width="26" height="20" rx="3" class="job" />
+            <rect x="164" y="452" width="26" height="20" rx="3" class="job" />
+            <path d="M200 462 h40 v54" fill="none" stroke="#94a3b8" stroke-width="2.5" />
+            <path d="M240 520 l-6 -10 h12 Z" fill="#94a3b8" />
+          </g>
+          <text class="cap" x="96" y="444">hàng đợi việc</text>
+          <text class="lbl" x="44" y="676">Thread pool</text>
+          <text class="sub" x="44" y="696">nhóm thread dùng lại, nằm trong process;</text>
+          <text class="sub" x="44" y="716">việc xếp hàng chờ một thread rảnh</text>
+        </a>
+
+        <!-- Vùng heap -->
+        <path d="M352 438 Q360 412 420 414 L940 414 Q982 414 978 450 L978 724 Q978 748 948 748 L384 748 Q352 748 352 720 Z" class="heap" />
+        <text class="lbl heap-t" x="372" y="440">Heap</text>
+        <text class="sub" x="426" y="440">object sống ở đây; thread nào cũng đọc được</text>
+
+        <!-- 6. Task: phiếu kết quả có 3 trạng thái -->
+        <a :href="href('#task-vs-thread')" class="hit">
+          <rect x="392" y="500" width="112" height="114" rx="6" fill="#f8fafc" stroke="#94a3b8" />
+          <text class="code" x="406" y="524">Task</text>
+          <g transform="translate(406 538)">
+            <path d="M0 0 h16 l-8 10 l8 10 h-16 l8 -10 Z" fill="#f59e0b" />
+            <text class="tiny" x="24" y="15">chưa xong</text>
+          </g>
+          <g transform="translate(406 564)">
+            <path d="M2 10 l5 6 l10 -13" fill="none" stroke="#16a34a" stroke-width="3.5" stroke-linecap="round" />
+            <text class="tiny" x="24" y="15">xong</text>
+          </g>
+          <g transform="translate(406 590)">
+            <path d="M3 3 l12 12 M15 3 l-12 12" stroke="#dc2626" stroke-width="3.5" stroke-linecap="round" />
+            <text class="tiny" x="24" y="15">lỗi</text>
+          </g>
+          <text class="lbl" x="372" y="652">Task</text>
+          <text class="sub" x="372" y="672">object hứa kết quả sau,</text>
+          <text class="sub" x="372" y="692">không phải thread</text>
+          <circle class="trap" cx="504" cy="500" r="11" />
+          <text class="trap-t" x="504" y="505" text-anchor="middle">!</text>
+        </a>
+
+        <!-- 7. State machine + continuation -->
+        <a :href="href('#how-await-works')" class="hit">
+          <circle cx="596" cy="530" r="18" class="st" />
+          <circle cx="666" cy="530" r="18" class="st cur" />
+          <circle cx="736" cy="530" r="18" class="st" />
+          <text class="st-n" x="596" y="536" text-anchor="middle">0</text>
+          <text class="st-n" x="666" y="536" text-anchor="middle">1</text>
+          <text class="st-n" x="736" y="536" text-anchor="middle">2</text>
+          <path d="M615 530 h28 M685 530 h28" stroke="#94a3b8" stroke-width="2.5" />
+          <path d="M647 530 l-8 -5 v10 Z M717 530 l-8 -5 v10 Z" fill="#94a3b8" />
+          <path d="M666 500 v-14 h14 l-5 6 l5 6 h-14" fill="#ef4444" stroke="#ef4444" stroke-width="1.5" />
+          <text class="cap" x="666" y="572" text-anchor="middle">đang dừng ở state 1</text>
+          <rect x="596" y="584" width="140" height="26" rx="4" class="locals" />
+          <text class="code sm" x="666" y="602" text-anchor="middle">id = 42, payout</text>
+          <text class="lbl" x="560" y="652">State machine</text>
+          <text class="sub" x="560" y="672">method async cất dở:</text>
+          <text class="sub" x="560" y="692">biến local + state đang dừng</text>
+          <text class="sub em" x="560" y="716">continuation = chạy tiếp</text>
+          <text class="sub em" x="560" y="734">từ state đã lưu</text>
+        </a>
+
+        <!-- 8. SynchronizationContext: biển chỉ continuation chạy ở đâu -->
+        <a :href="href('#configureawait')" class="hit">
+          <rect x="866" y="500" width="6" height="118" fill="#a8a29e" />
+          <path d="M836 512 h104 l14 13 l-14 13 h-104 Z" fill="#22c55e" />
+          <text class="sign" x="884" y="530" text-anchor="middle">UI thread</text>
+          <path d="M902 552 h-104 l-14 13 l14 13 h104 Z" fill="#64748b" />
+          <text class="sign" x="852" y="570" text-anchor="middle">thread pool</text>
+          <ellipse cx="869" cy="620" rx="24" ry="5" fill="#57534e" />
+          <text class="lbl" x="806" y="652">SyncContext</text>
+          <text class="sub" x="806" y="672">chỉ continuation về đâu</text>
+          <text class="sub" x="806" y="692">UI, Framework: có</text>
+          <text class="sub" x="806" y="712">ASP.NET Core: không</text>
+          <circle class="trap" cx="954" cy="512" r="11" />
+          <text class="trap-t" x="954" y="517" text-anchor="middle">!</text>
+        </a>
+
+        <!-- Đường đọc + vòng số -->
+        <g v-for="p in nums" :key="p.n">
+          <circle :cx="p.x" :cy="p.y" r="15" class="num" />
+          <text :x="p.x" :y="p.y + 6" class="num-t" text-anchor="middle">{{ p.n }}</text>
+        </g>
       </svg>
     </div>
     <p class="acm-legend">
-      Bấm vào từng thứ để tới mục giải thích. Áo xanh = đầu bếp của PayoutHub.Api. Dấu
-      <span class="dot">!</span> = bẫy hay bị hỏi: Task không phải thread · <code>.Result</code> cộng tờ dặn = deadlock ·
-      chờ kho thì không ai đứng chờ.
+      Bấm một khái niệm để tới mục của nó. Dấu <span class="dot">!</span> = bẫy hay bị hỏi: chờ I/O không giữ thread
+      nào · Task không phải thread · <code>.Result</code> khi có SyncContext = deadlock.
     </p>
   </div>
 </template>
 
 <style scoped>
 .acm {
-  --ph-api: #2563eb;
   margin: 16px 0;
   border: 1px solid var(--vp-c-divider);
   border-radius: 12px;
@@ -262,74 +232,143 @@ const stoveX = (i: number) => 60 + i * 115
   min-width: 720px;
   height: auto;
 }
-.zone {
-  stroke-width: 1.5;
-}
-.zone.os {
-  fill: var(--vp-c-default-soft);
-  stroke: var(--vp-c-text-3);
-}
-.zone.proc {
-  fill: var(--vp-c-bg);
-  stroke: #2563eb;
-}
-.zone.sql {
-  fill: var(--vp-c-bg);
-  stroke: #b45309;
-  stroke-dasharray: 6 4;
-}
-.zone.cpu {
-  fill: var(--vp-c-default-soft);
-  stroke: var(--vp-c-text-3);
+.acm a,
+.acm text {
+  text-decoration: none !important;
 }
 text {
   font-family: var(--vp-font-family-base);
 }
-.zone-t {
-  font-size: 19px;
+.acm-band {
+  fill: rgba(148, 163, 184, 0.1);
+  stroke: var(--vp-c-divider);
+}
+.acm-band.proc {
+  fill: var(--vp-c-bg);
+  stroke: #3b82f6;
+  stroke-width: 1.5;
+}
+.band-t {
+  font-size: 15px;
+  font-weight: 700;
+  fill: var(--vp-c-text-3);
+  letter-spacing: 0.5px;
+}
+.heap {
+  fill: rgba(167, 139, 250, 0.08);
+  stroke: #a78bfa;
+  stroke-width: 1.5;
+  stroke-dasharray: 7 5;
+}
+.heap-t {
+  fill: #a78bfa;
+}
+.lbl {
+  font-size: 18px;
   font-weight: 700;
   fill: var(--vp-c-text-1);
 }
-.zone-s {
+.sub {
   font-size: 14px;
   fill: var(--vp-c-text-2);
 }
-.lbl {
-  font-size: 17px;
-  font-weight: 700;
-  fill: var(--vp-c-text-1);
-}
-.lbl.small {
-  font-size: 16px;
-}
-.sub {
-  font-size: 13.5px;
-  fill: var(--vp-c-text-2);
-}
 .sub.em {
-  fill: #7c3aed;
+  fill: #a78bfa;
   font-weight: 600;
 }
-.tag {
+.cap {
   font-size: 13px;
+  fill: var(--vp-c-text-2);
+}
+.hint {
+  font-size: 14px;
+  font-weight: 600;
+  fill: var(--vp-c-brand-1);
+}
+.pin {
+  stroke: #94a3b8;
+  stroke-width: 3;
+}
+.strand {
+  fill: none;
+  stroke: #38bdf8;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.plate {
+  fill: #475569;
+  stroke: #94a3b8;
+  stroke-width: 1.5;
+}
+.plate.top {
+  fill: #64748b;
+}
+.arrow {
+  stroke: #f59e0b;
+  stroke-width: 3;
+}
+.dash {
+  stroke: #64748b;
+  stroke-width: 3;
+  stroke-dasharray: 5 4;
+}
+.job {
+  fill: #e2e8f0;
+  stroke: #94a3b8;
+}
+.code {
+  font-family: var(--vp-font-family-mono);
+  font-size: 15px;
+  font-weight: 700;
+  fill: #0f172a;
+}
+.code.sm {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--vp-c-text-1);
+}
+.tiny {
+  font-size: 13px;
+  fill: #334155;
+}
+.st {
+  fill: var(--vp-c-bg-soft);
+  stroke: #94a3b8;
+  stroke-width: 2;
+}
+.st.cur {
+  fill: #a78bfa;
+  stroke: #7c3aed;
+}
+.st-n {
+  font-size: 16px;
   font-weight: 700;
   fill: var(--vp-c-text-1);
-  font-family: var(--vp-font-family-mono);
 }
-.tag.ink {
-  fill: #1f2937;
+.locals {
+  fill: var(--vp-c-default-soft);
+  stroke: #94a3b8;
 }
-.tag.api {
-  fill: #2563eb;
-}
-.tag.dim {
-  fill: var(--vp-c-text-3);
-  font-weight: 400;
-}
-.note {
+.sign {
   font-size: 13px;
   font-weight: 700;
-  fill: #713f12;
+  fill: #fff;
+}
+.read {
+  fill: none;
+  stroke: var(--vp-c-brand-1);
+  stroke-width: 2;
+  stroke-dasharray: 2 6;
+  stroke-linecap: round;
+  opacity: 0.6;
+}
+.num {
+  fill: var(--vp-c-brand-1);
+}
+.num-t {
+  font-size: 17px;
+  font-weight: 800;
+  fill: #fff;
 }
 .trap {
   fill: #dc2626;
@@ -341,14 +380,8 @@ text {
 }
 .hit {
   cursor: pointer;
-  text-decoration: none;
 }
-.acm a,
-.acm text {
-  text-decoration: none !important;
-}
-.hit:hover .lbl,
-.hit:hover .zone-t {
+.hit:hover .lbl {
   fill: var(--vp-c-brand-1);
 }
 .acm-legend {
