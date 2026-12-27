@@ -144,7 +144,7 @@ const terms: Record<string, TermDef> = {
   synchronizationcontext: {
     title: 'SynchronizationContext',
     group: runtime,
-    def: 'Một "chính sách" tuỳ chọn trả lời câu "[[continuation]] phải chạy **ở đâu**?". Lúc `await`, nếu có context thì nó được capture và continuation được gửi về đó thay vì chạy ở thread nào cũng được. UI app và ASP.NET Framework có; ASP.NET Core thì không.',
+    def: '**Quy tắc quyết định code sau `await` chạy tiếp ở thread nào.** Vd WinForms: chỉ UI thread được sửa control, nên [[continuation]] phải quay về UI thread. Lúc `await`, .NET ghi nhớ context hiện tại rồi gửi continuation về đó. Không có context (ASP.NET Core, console) thì thread rảnh nào trong pool cũng chạy được. Có context: WinForms/WPF, ASP.NET Framework.',
     link: '/runtime/async#configureawait',
   },
   configureawait: {
